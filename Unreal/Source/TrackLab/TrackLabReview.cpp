@@ -1,6 +1,9 @@
 #include "TrackLabDrive.h"
 #include "ReviewClock.h"
 #include "TrackLabSkids.h"
+#include "TrackLabEffects.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Misc/App.h"
 #include "TrackLabWildlife.h"
 #include "TrackLabPitCrew.h"
 #include "Camera/CameraActor.h"
@@ -21,7 +24,17 @@ struct ATrackLabDrive::FReviewData
         float Spin[8]{};
         float Yaw, Fov, Width, Speed, Film;
         int32 Mode, Grade;
-        bool bOrtho, bCut;
+        bool bOrtho, bCut, bRaining;
+        int8 WindX, WindY;
+        uint8 Spray[8]{};
+
+        void WheelSpray(int32 Wheel, const TrackLab::FRaceDynamics& Run)
+        {
+            const auto& W = Run.Wheels[Wheel%4];
+            if (W.bWheelReleased || W.LoadN<20. || W.GapM>.05) return;
+            const double Pace = FMath::Clamp((Run.SpeedMps-1.)/18.,0.,1.);
+            Spray[Wheel] = uint8(255.*Pace*FMath::Clamp(W.Wetness,0.,double(Film)));
+        }
     };
     struct FSlot
     {
@@ -39,6 +52,10 @@ struct ATrackLabDrive::FReviewData
     TrackLab::FLivery Livery;
     TWeakObjectPtr<ACameraActor> Lens;
     TWeakObjectPtr<AActor> OldView;
+    TWeakObjectPtr<ATrackLabEffects> Weather;
+    bool bWet = false;
+    TArray<int32> WheelSlots;
+    TArray<ATrackLabEffects::FReviewSpray> Spray;
     TArray<TWeakObjectPtr<AActor>> Hidden;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Overlays;
     bool bRivalHidden = false, bCut = true;
@@ -52,10 +69,48 @@ struct ATrackLabDrive::FReviewData
         {
             int32 Wheel = INDEX_NONE;
             for (int32 I=0; I<4; ++I) if (Pair.Key==Keys[I]) Wheel=FirstWheel+I;
+            if (Wheel!=INDEX_NONE) WheelSlots.Add(Slots.Num());
             Slots.Add(FSlot{Pair.Value.Mesh,Wheel});
         }
         for (const auto& Shadow : Run.AmbientShadows) Slots.Add(FSlot{Shadow.Get(),INDEX_NONE});
         if (Run.PlateFrame.IsValid()) Slots.Add(FSlot{Run.PlateFrame,INDEX_NONE});
+    }
+
+    void GatherSpray(double Radius, double OtherRadius)
+    {
+        // At most 17 batches of eight drops. Sample real recorded times even
+        // at low frame rates and across a wrapped buffer, never a future pose.
+        Spray.Reset(136);
+        for (int32 Tick=int32(Clock.Cursor*Clock.Hz); Tick>=0; --Tick)
+        {
+            const double Born = double(Tick)/Clock.Hz;
+            const double Age = Clock.Cursor-Born;
+            if (Age>=.55) break;
+            const auto Pair = Clock.Sample(Born);
+            if (Frames[Pair.B].bCut && Pair.A!=Pair.B)
+            {
+                // Stop at a recovery or pit cut once playback has reached it.
+                if (Age>=(1.-Pair.Alpha)*Clock.Span(Pair)) break;
+                continue;
+            }
+            const double Dt = Clock.Span(Pair);
+            if (Dt<=0. || Dt>.11) continue;
+            for (const int32 Slot : WheelSlots)
+            {
+                const int32 W = Slots[Slot].Wheel;
+                const uint8 Strength = Frames[Pair.A].Spray[W];
+                const int32 J = Pair.A*Slots.Num()+Slot, K = Pair.B*Slots.Num()+Slot;
+                if (!Strength || !Visible[J] || !Visible[K]) continue;
+                const FVector Start = FVector(Poses[J].GetLocation())*.01;
+                const FVector Delta = FVector(Poses[K].GetLocation())*.01-Start;
+                FVector V = Delta/Dt;
+                if (V.SizeSquared()>125.*125.) continue;
+                V.Z = 0.;
+                FVector Contact = Start+Delta*Pair.Alpha-V.GetSafeNormal()*.11;
+                Contact.Z += .068-(W<4 ? Radius : OtherRadius);
+                Spray.Add(ATrackLabEffects::FReviewSpray{Contact,V,Age,Tick*8+W,Strength});
+            }
+        }
     }
 
     void Hide(AActor* Item)
@@ -72,6 +127,7 @@ struct ATrackLabDrive::FReviewData
     void HideTransient(ATrackLabDrive& Run)
     {
         Hide(Run.Skids);
+        Hide(Run.Effects);
         for (auto& Loose : Run.Debris) Hide(Loose);
         TInlineComponentArray<UProceduralMeshComponent*> Meshes(&Run);
         for (auto* Mesh : Meshes) if (!Mesh->bHiddenInGame)
@@ -131,6 +187,13 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Width = CameraLens->OrthoWidth;
     Frame.Speed = float(Car.SpeedMps);
     Frame.Film = Wetness;
+    Frame.bRaining = bRaining;
+    D.bWet |= Wetness>0.f;
+    const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
+    Frame.WindX = int8(FMath::Clamp(Wind.X*16.,-127.,127.));
+    Frame.WindY = int8(FMath::Clamp(Wind.Y*16.,-127.,127.));
+    // A hidden wheel can reuse a previously wet slot in the ring.
+    FMemory::Memzero(Frame.Spray);
     Frame.bCut = D.bCut;
     for (int32 I=0; I<D.Slots.Num(); ++I)
     {
@@ -147,6 +210,7 @@ void ATrackLabDrive::RecordReview(double Dt)
             // Preserve unwrapped spin even when the wheel exceeds half a turn per picture.
             const auto& W = (Slot.Wheel<4 ? Car : Rival->Car).Wheels[Slot.Wheel%4];
             Frame.Spin[Slot.Wheel] = float(W.SpinRad);
+            if (Wetness>0.f) Frame.WheelSpray(Slot.Wheel,Slot.Wheel<4 ? Car : Rival->Car);
             Pose.SetRotation(Pose.GetRotation()*FQuat(FVector::RightVector,-W.SpinRad));
         }
         D.Poses[J] = FTransform3f(Pose);
@@ -222,6 +286,8 @@ void ATrackLabDrive::EndReview()
     if (IsValid(Rival)) Rival->SetActorHiddenInGame(D.bRivalHidden);
     if (IsValid(Driver) && (D.OldView.IsValid() || IsValid(Camera)) && Driver->GetViewTarget()==D.Lens.Get())
         Driver->SetViewTarget(D.OldView.IsValid() ? D.OldView.Get() : Camera.Get());
+    if (D.Weather.IsValid()) D.Weather->Destroy();
+    D.Weather.Reset();
     if (D.Lens.IsValid()) D.Lens->Destroy();
     D.Lens.Reset();
     D.AppliedFilm=-1.f;
@@ -340,5 +406,31 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         const FVector Target=Origin+Rig*(70.*Forward+FVector(0,0,bChase ? 48. : 85.));
         D.Lens->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
         Lens->SetFieldOfView(bChase ? 66.f : 54.f);
+    }
+
+    if (!D.bWet || !FApp::CanEverRender()) return;
+    if (!D.Weather.IsValid() && !bMap)
+        D.Weather = GetWorld()->SpawnActor<ATrackLabEffects>();
+    if (auto* Weather = D.Weather.Get())
+    {
+        Weather->SetActorHiddenInGame(bMap);
+        if (bMap) return;
+        const FTransform View = D.Lens->GetActorTransform();
+        const double Dt = D.Clock.Span(Pair);
+        FVector Motion = FVector::ZeroVector;
+        if (Dt>0. && !Cut(A,B))
+        {
+            const FVector3f Delta = Review.Camera==0 ? B.Lens.GetLocation()-A.Lens.GetLocation() : B.Origin-A.Origin;
+            Motion = (FVector(Delta)*(.01/Dt)).GetClampedToMaxSize(125.);
+        }
+        float Backlight = 0.f;
+        if (const auto* Sun = CircuitSun.Get())
+        {
+            const double Facing = FVector::DotProduct(View.GetUnitAxis(EAxis::X),-Sun->GetForwardVector());
+            Backlight = float(FMath::SmoothStep(.55,1.,Facing))*(1.f-.74f*A.Film);
+        }
+        D.GatherSpray(Car.Spec.WheelRadius,IsValid(Rival) ? Rival->Car.Spec.WheelRadius : 0.);
+        Weather->DrawReviewWeather(View,Motion,FVector(A.WindX,A.WindY,0.)/16.,A.Origin.Z*.01,
+                                   Review.Seconds,A.bRaining ? A.Film : 0.f,Backlight,D.Spray);
     }
 }

@@ -10,6 +10,10 @@ public class TrackLab : ModuleRules
         });
         if (target.Type == TargetType.Game)
         {
+            RuntimeDependencies.Add("$(ProjectDir)/Content/CircuitCards/*.png",
+                "$(ProjectDir)/../Assets/CircuitCards/*.png", StagedFileType.UFS);
+            RuntimeDependencies.Add("$(ProjectDir)/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf",
+                "$(ProjectDir)/../Assets/BarlowCondensed-SemiBoldItalic.ttf", StagedFileType.UFS);
             RuntimeDependencies.Add("$(ProjectDir)/Content/Inspection/Radio/Recovery.pcm", StagedFileType.UFS);
         }
         if (target.Platform == UnrealTargetPlatform.Win64 && target.Type != TargetType.Server)

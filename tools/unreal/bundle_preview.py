@@ -63,6 +63,7 @@ VorbisQualityImprovements_License.txt Zlib_License.txt
 RUNTIME_SHA256 = "6fb5e1f6c3a6dc894fa6ff12713818da491f64bdb3b64f2420ee16595dfd31d7"
 # Only distribute the reviewed public export from export_brands.cs.
 CIRCUIT_SHA256 = "3f082d8c09a627af12544d7ed8197d7c08cbb278ffa7bd0e9cf46cfd559c6a22"
+PICKER_SHA256 = "5c50f564bc86faadcc8adb54eef7fd9ee64deaf1b55406da5061a8c3b74896f3"
 PRIVATE_TEXT = re.compile(rb"(?i)(?:\b[a-z]:[\\/]|\\\\[\w.-]+\\|/(?:users|home)/|privatetracks|^Log\w+: )", re.M)
 
 
@@ -120,12 +121,41 @@ def runtime_notices(third_party: Path) -> bytes:
     return data
 
 
-def check_plugins(archive: Path, engine: Path) -> None:
+def picker_data(catalogue: str) -> bytes:
+    """Supply the four ODbL plan views as used in the picker, in east/south metres."""
+    points = re.findall(r"\{(-?\d+),(-?\d+)\}", catalogue.partition("FPoint Points[] = {")[2])
+    routes = {}
+    for line in catalogue.splitlines():
+        match = re.search(r", (\d+), (\d+), 0x[\da-fA-F]+, TEXT\(\"(Indy|GP|DoningtonNational|DoningtonGP)\"\)", line)
+        if match:
+            start, count = map(int, match.groups()[:2])
+            routes[match[3]] = [[int(x), int(y)] for x, y in points[start:start+count]]
+    data = json.dumps({
+        "source": "© OpenStreetMap contributors https://www.openstreetmap.org/copyright",
+        "licence": "ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
+        "eastSouthMetres": routes,
+    }, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    if hashlib.sha256(data).hexdigest() != PICKER_SHA256:
+        raise ValueError("Public circuit previews differ from the reviewed outlines")
+    return data
+
+
+def check_gallery(catalogue: str, entries: list[str]) -> None:
+    prefix = "TrackLab/Content/CircuitCards/"
+    required = {prefix + name for name in re.findall(r'TEXT\("(circuit-[0-9a-f]{16}\.png)"\)', catalogue)}
+    if not required or {e for e in entries if e.startswith(prefix)} != required:
+        raise ValueError("Circuit cards in the UFS manifest differ from the preview catalogue")
+    if "TrackLab/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf" not in entries:
+        raise ValueError("Missing Barlow Condensed in the UFS manifest")
+
+
+def check_plugins(archive: Path, engine: Path, catalogue: str) -> None:
     """Audit cooked plugins before discarding the UAT manifest from the public ZIP."""
     manifest = archive / "Manifest_UFSFiles_Win64.txt"
     check_file(manifest)
     entries = [line.partition("\t")[0].replace("\\", "/")
                for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
+    check_gallery(catalogue, entries)
     # The wet cubemap is loaded by name and can be absent even when the map cooks.
     for sky in ("zwartkops_curve_afternoon_2k", "farmland_overcast_2k"):
         if f"TrackLab/Content/Inspection/Range/{sky}.uasset" not in entries:
@@ -201,13 +231,15 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
     missing = PAYLOAD.difference(files)
     if missing:
         raise ValueError("Incomplete UAT archive, missing " + ", ".join(sorted(missing)))
-    check_plugins(archive, engine)
+    catalogue = (project / "Unreal/Source/TrackLab/VenueCatalogue.inl").read_text(encoding="utf-8-sig")
+    check_plugins(archive, engine, catalogue)
 
     files.update({
         "README.md": project / "docs/Unreal-Preview-Windows.md",
         "LICENSE": project / "LICENSE",
         "Unreal-Preview-Credits.md": project / "docs/Unreal-Preview-Credits.md",
         "brands-hatch.json": project / ".tools/brands-hatch.json",
+        "british-outlines.json": picker_data(catalogue),
         "BUILD.txt": f"TrackLab {version}\nWindows x64 Shipping\nRevision {revision.lower()}\n".encode(),
     })
     third_party = engine / "Engine/Source/ThirdParty"

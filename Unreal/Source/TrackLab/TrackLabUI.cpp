@@ -3,11 +3,26 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Styling/CoreStyle.h"
+#include "Fonts/CompositeFont.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+
+static TSharedPtr<const FCompositeFont> DrivingTypeface()
+{
+    const FString Root = FPaths::ProjectContentDir() / TEXT("Fonts");
+    const FString File = TEXT("BarlowCondensed-SemiBoldItalic.ttf");
+    FString Path = Root / File;
+#if WITH_EDITOR
+    Path = FPaths::ProjectDir() / TEXT("../Assets") / File;
+#endif
+    if (!IFileManager::Get().FileExists(*Path)) return nullptr;
+    return MakeShared<FStandaloneCompositeFont>(NAME_None,Path,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+}
 
 // Request glyphs at output resolution so 960-wide windows and high DPI screens
 // both use the font rasterizer at their actual size.
 void ATrackLabHUD::Type(const FString& Text,float X,float Mid,float Height,FLinearColor Color,
-                       float Limit,float Align,bool bBold)
+                       float Limit,float Align,bool bBold,bool bRace)
 {
     if (!Canvas || Text.IsEmpty() || Limit<=0.f) return;
     const FName Weight(bBold ? TEXT("Bold") : TEXT("Regular"));
@@ -22,11 +37,16 @@ void ATrackLabHUD::Type(const FString& Text,float X,float Mid,float Height,FLine
     if (!Face) return;
     FLabel Item(FVector2D::ZeroVector,FText::FromString(Text),Face,Color);
     Item.SlateFontInfo = FCoreStyle::GetDefaultFontStyle(Weight,Points);
+    if (bRace)
+    {
+        static const TSharedPtr<const FCompositeFont> RaceFont=DrivingTypeface();
+        if (RaceFont) Item.SlateFontInfo = FSlateFontInfo(RaceFont,Points);
+    }
     FVector2D Size = Item.GetTextSize(1.f);
     if (Size.X>Limit)
     {
         Points = FMath::Max(7.f,FMath::FloorToFloat(float(Points*Limit/Size.X)));
-        Item.SlateFontInfo = FCoreStyle::GetDefaultFontStyle(Weight,Points);
+        Item.SlateFontInfo.GetValue().Size = Points;
         Size = Item.GetTextSize(1.f);
     }
     Item.Position = {FMath::RoundToDouble(X-Size.X*Align),FMath::RoundToDouble(Mid-Size.Y*.5)};

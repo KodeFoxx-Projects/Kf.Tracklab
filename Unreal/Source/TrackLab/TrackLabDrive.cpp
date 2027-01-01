@@ -184,7 +184,13 @@ void ATrackLabDrive::BeginPlay()
     Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
     Lens->PostProcessSettings.MotionBlurAmount = .055f;
     Lens->PostProcessSettings.bOverride_AutoExposureBias = true;
-    Lens->PostProcessSettings.AutoExposureBias = .15f;
+    // Hold highlights in the spray and deepen painted shadows. Apply before
+    // broadcast saves the base response so replay and clean chase agree.
+    Lens->PostProcessSettings.AutoExposureBias = -.12f;
+    Lens->PostProcessSettings.bOverride_ColorContrast = true;
+    Lens->PostProcessSettings.ColorContrast = FVector4(1.,1.,1.,1.08);
+    Lens->PostProcessSettings.bOverride_ColorGainHighlights = true;
+    Lens->PostProcessSettings.ColorGainHighlights = FVector4(.99,1.,1.015,.96);
     const TCHAR* Args = FCommandLine::Get();
     bCanRumble = !FApp::IsUnattended() && !FParse::Param(Args,TEXT("RenderOffScreen")) &&
                  !FParse::Param(Args,TEXT("TrackLabUITest"));
@@ -291,6 +297,14 @@ void ATrackLabDrive::BeginPlay()
         auto* Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
         Fog->GetComponent()->SetFogDensity(.008f);
         Fog->GetComponent()->SetStartDistance(4500.f);
+        // Keep the near field clear for the driver. UE shadow scalability
+        // controls the volumetric grid, with exponential fog as the fallback.
+        CircuitFog=Fog->GetComponent();
+        CircuitFog->SetVolumetricFog(true);
+        CircuitFog->SetVolumetricFogDistance(22000.f);
+        CircuitFog->SetVolumetricFogStartDistance(1400.f);
+        CircuitFog->SetVolumetricFogNearFadeInDistance(2800.f);
+        CircuitFog->SetVolumetricFogScatteringDistribution(.38f);
         Venue = GetWorld()->SpawnActor<ATrackLabCircuit>();
         if (Venue)
         {
@@ -685,6 +699,7 @@ void ATrackLabDrive::ResetRun()
         // controls as a normal demo. No lift or landing forces are scripted.
         const bool bCrest = bCrestTrial && bDemo && Route.bGP;
         Road = bCrest ? Route.Sample(1305.,-3.) : Route.Sample(bIsRival ? -4. : -12.);
+        LastInput = {};
         Car.Reset(Model,Road.X,Road.Y,Road.YawRad-(bCrest ? .12 : 0.),BodyVariant(CarId));
         if (bCrest) Car.SetSpeed(LaunchSpeed);
         Route.ApplySurface(Car);
@@ -700,6 +715,7 @@ void ATrackLabDrive::ResetRun()
         {
             LapProgress = {};
             Road = Route.Sample(5.,11.);
+            LastInput = {};
             Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
             Route.ApplySurface(Car);
             for (auto& W : Car.Wheels)
@@ -716,6 +732,7 @@ void ATrackLabDrive::ResetRun()
     else
     {
         const bool bRub = bDemo && Scenario==TEXT("rub");
+        LastInput = {};
         Car.Reset(Model, bRub ? RubTrial::StartX : bDemo ? -30. : -62.,0.,bDemo && bRearTrial ? UE_DOUBLE_PI : 0.,BodyVariant(CarId));
         RangeSurface::Contacts()(Car);
         const double Speed = LaunchSpeed>0. ? LaunchSpeed : bRub ? RubTrial::Speed : 17.;
@@ -1434,7 +1451,8 @@ void ATrackLabDrive::UpdateLap(double PreviousM, double Dt)
     const double Length = Route.LengthM();
     MaxOffset = FMath::Max(MaxOffset,FMath::Abs(Road.OffsetM));
     const double Delta = std::remainder(Road.DistanceM-PreviousM,Length);
-    const auto Event = Timing.Step(Route,Road,Car,PreviousM,Delta,Elapsed,Dt);
+    const auto LapDriver = bIsRival || bDemo ? ELapOwner::AI : ELapOwner::You;
+    const auto Event = Timing.Step(Route,Road,Car,PreviousM,Delta,Elapsed,Dt,LapDriver);
     if (Event==EGate::Invalid)
     {
         InterruptLap();
@@ -1561,7 +1579,8 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     Workshop = Site;
     RefreshWeather();
     CameraMode = 0;
-    Road = Workshop->Sample(0.);
+    Road = Workshop->Sample(Workshop->StartDistanceM);
+    LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
     Road = Workshop->ApplySurface(Car);
     PositionVehicle();
@@ -1671,6 +1690,7 @@ void ATrackLabDrive::ReturnToPit()
     // measured panel dimensions after resetting all four mechanical corners.
     const auto Mounts = Car.FrontPanels;
     Road = Route.Sample(5.,11.);
+    LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
     Car.FrontPanels = Mounts;
     for (auto& Panel : Car.FrontPanels) Panel.Reset();
@@ -1732,6 +1752,7 @@ void ATrackLabDrive::StartService()
     ServiceTime = 0.;
     Car.SetSpeed(0.);
     bDemo = false;
+    LastInput = {};
     Status = TEXT("Pit stop");
 }
 
@@ -1905,6 +1926,11 @@ void ATrackLabDrive::RefreshWeather(float OverrideFilm)
 void ATrackLabDrive::UpdateCircuitSun(float Film)
 {
     const float Cloud = FMath::SmoothStep(0.f,1.f,Film);
+    if (auto* Fog=CircuitFog.Get())
+    {
+        Fog->SetFogDensity(FMath::Lerp(.008f,.013f,Cloud));
+        Fog->SetVolumetricFogExtinctionScale(FMath::Lerp(.24f,.46f,Cloud));
+    }
     if (auto* Sky = CircuitSky.Get(); Sky && RainSky)
         Sky->SetCubemapBlend(Sky->Cubemap, RainSky, Cloud);
     if (auto* Air = Atmosphere.Get())
@@ -1938,7 +1964,8 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
     {
-        Car.Advance(Dt,Controls(),Barriers.GetData(),Barriers.Num(),Contacts);
+        LastInput = Controls();
+        Car.Advance(Dt,LastInput,Barriers.GetData(),Barriers.Num(),Contacts);
         return;
     }
     Route.ApplySurface(Rival->Car,&TrackWater,Rival->Car.DistanceM-Rival->SweptM);
@@ -1949,14 +1976,15 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     const FRaceInput Other = Rival->Brain.Controls(Route,Rival->Car,Rival->Road,Car,Road,Dt);
     if (bInService)
     {
+        LastInput = {};
         // The player is stationary inside the protected service box. The
         // rival's lap continues while the crew owns the parked vehicle.
         Rival->Car.Advance(Dt,Other,Rival->Barriers.GetData(),Rival->Barriers.Num(),Contacts);
     }
     else
     {
-        const FRaceInput Input = bDemo ? Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false) : Controls();
-        FRaceDynamics::AdvancePair(Dt,Car,Input,Rival->Car,Other,{Barriers.GetData(),Barriers.Num()},
+        LastInput = bDemo ? Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false) : Controls();
+        FRaceDynamics::AdvancePair(Dt,Car,LastInput,Rival->Car,Other,{Barriers.GetData(),Barriers.Num()},
             {Rival->Barriers.GetData(),Rival->Barriers.Num()},Contacts);
     }
     Rival->FinishStep(Dt);

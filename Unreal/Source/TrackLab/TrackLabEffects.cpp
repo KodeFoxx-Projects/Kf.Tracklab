@@ -198,11 +198,11 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
             const bool bSpray = Random.FRand()*Rate < 64.*Spray;
             const FVector Patch = Origin-Travel*(.11/Speed+Dt*Random.FRand())+
                 Right*Random.FRandRange(-.09f,.09f)+FVector(0,0,.068);
-            const FVector Lift = FVector::UpVector*Random.FRandRange(.45f,bSpray ? 2.45f : 1.37f);
+            const FVector Lift = FVector::UpVector*Random.FRandRange(.45f,bSpray ? 1.95f : 1.37f);
             const FVector Jet = Sign*Right*Random.FRandRange(.15f,1.31f)+Lift;
-            const FColor Color = bSpray ? FColor(148,173,194,41) :
+            const FColor Color = bSpray ? FColor(139,160,181,24) :
                 (bLoose ? FColor(110,84,53,bGrass ? 32 : 54) : FColor(140,148,160,63));
-            const double Size = bSpray ? Random.FRandRange(.16f,.31f) : Random.FRandRange(.19f,.36f);
+            const double Size = bSpray ? Random.FRandRange(.14f,.26f) : Random.FRandRange(.19f,.36f);
             Mist.Add({Patch,Jet+Travel*(bSpray ? .25 : .12),Color,Size,
                       bSpray ? .55 : (bLoose ? 1.31 : 1.75),Floor,0.,Random.FRand()*UE_TWO_PI});
             if (bLoose && Random.FRand() < .47f)
@@ -318,19 +318,7 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
     const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
     const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);
     const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);
-    for (int32 I=0; I<Mist.Particles.Num(); ++I)
-    {
-        const FParticle& P = Mist.Particles[I];
-        const double Phase = P.Age/P.Lifetime;
-        const double Fade = (1.-Phase)*(1.-Phase);
-        const double Angle = P.Angle+.65*P.Age;
-        const double Size = P.Size*(1.+Phase*3.1)*(Mist.bFallback ? .46*Fade : 1.);
-        const FVector X = Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
-        const FVector Y = Up*FMath::Cos(Angle)-Right*FMath::Sin(Angle);
-        FColor Color = P.Tint;
-        Color.A = uint8(Color.A*Fade);
-        Mist.Quad(I,P.P,X*Size,Y*(.88*Size),Color);
-    }
+    DrawMist(Right,Up);
     for (int32 I=0; I<Sparks.Particles.Num(); ++I)
     {
         const FParticle& P = Sparks.Particles[I];
@@ -357,4 +345,66 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
         Chips.Points[I*4] += Y*(23.+17.*FMath::Sin(2.3*Shape));
     }
     for (FBatch* Batch : {&Mist,&Rain,&Sparks,&Chips}) Batch->Submit(Mesh);
+}
+
+void ATrackLabEffects::DrawMist(const FVector& Right, const FVector& Up)
+{
+    for (int32 I=0; I<Mist.Particles.Num(); ++I)
+    {
+        const FParticle& P = Mist.Particles[I];
+        const double Phase = P.Age/P.Lifetime;
+        const double Fade = (1.-Phase)*(1.-Phase);
+        const double Angle = P.Angle+.65*P.Age;
+        const double Size = P.Size*(1.+Phase*3.1)*(Mist.bFallback ? .46*Fade : 1.);
+        const FVector X = Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
+        const FVector Y = Up*FMath::Cos(Angle)-Right*FMath::Sin(Angle);
+        FColor Color = P.Tint;
+        Color.A = uint8(Color.A*Fade);
+        Mist.Quad(I,P.P,X*Size,Y*(.88*Size),Color);
+    }
+}
+
+// Only the review's own actor uses this path. Reconstruct from the cursor
+// instead of stepping simulation, so pausing or seeking gives the same quads.
+void ATrackLabEffects::DrawReviewWeather(const FTransform& Lens, FVector Motion, FVector Breeze, double GroundM,
+                                         double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray)
+{
+    const FVector Eye = Lens.GetLocation()*.01;
+    const FVector Right = Lens.GetUnitAxis(EAxis::Y);
+    const FVector Up = Lens.GetUnitAxis(EAxis::Z);
+    const FVector Forward = Lens.GetUnitAxis(EAxis::X);
+    Mist.Particles.Reset();
+    for (const auto& S : Spray)
+    {
+        if (FVector::DistSquared(Eye,S.Contact)>14400.) continue;
+        FRandomStream Seed(S.Seed);
+        const FVector Side = FVector::CrossProduct(FVector::UpVector,S.Velocity).GetSafeNormal();
+        const double Out = (S.Seed%2 ? 1. : -1.)*Seed.FRandRange(.15f,1.31f);
+        const FVector Jet = S.Velocity*.25+Side*Out+FVector::UpVector*Seed.FRandRange(.45f,1.95f);
+        // Same drag constant and fade as live spray. Keep each birth fixed
+        // in world space even if the viewer changes camera during its life.
+        const double Drift = (1.-FMath::Exp(-1.36*S.Age))/1.36;
+        const FVector P = S.Contact-S.Velocity*(Seed.FRand()/30.)+Jet*Drift+Breeze*(S.Age-Drift);
+        const FColor Color(139,160,181,uint8(S.Strength*(32./255.)*(1.+.2*Backlight)));
+        Mist.Add({P,FVector::ZeroVector,Color,Seed.FRandRange(.14f,.26f),.55,P.Z,S.Age,Seed.FRand()*UE_TWO_PI});
+    }
+    DrawMist(Right,Up);
+    Mist.Submit(Mesh);
+
+    FRandomStream Sample(87531);
+    const int32 Count = FMath::RoundToInt(RainAmount*(Rain.Points.Num()/4));
+    Rain.Particles.SetNum(Count,EAllowShrinking::No);
+    for (int32 I=0; I<Count; ++I)
+    {
+        const double Depth = Sample.FRandRange(1.75f,15.95f);
+        const double X = Sample.FRandRange(-.75f,.75f);
+        const double Fall = Sample.FRandRange(6.7f,9.7f);
+        const double Phase = FMath::Frac(Sample.FRand()+Seconds*Fall/(Depth*.85));
+        const FVector P = Eye+Depth*(Forward+Right*X+Up*(.46-.85*Phase))+Breeze*(.72*.85*Phase*Depth/Fall);
+        const FVector Streak = ((Breeze*.72-FVector::UpVector*Fall-Motion)*.006).GetClampedToMaxSize(.18);
+        const FVector Across = FVector::CrossProduct(Streak,Forward).GetSafeNormal();
+        const uint8 Alpha = uint8(Sample.RandRange(35,91)*(1.f+.25f*Backlight));
+        Rain.Quad(I,P,Across*(.0011+Depth*.00051),Streak,FColor(154,194,228,P.Z>GroundM ? Alpha : 0));
+    }
+    Rain.Submit(Mesh);
 }

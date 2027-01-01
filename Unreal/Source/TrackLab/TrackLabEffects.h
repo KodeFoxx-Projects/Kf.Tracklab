@@ -23,7 +23,18 @@ public:
               const TrackLab::FRaceDynamics* Rival = nullptr, double RivalGroundM = 0.);
     FVector WindMps() const { return Wind; }
 
+    struct FReviewSpray
+    {
+        FVector Contact, Velocity; // metres and m/s
+        double Age;
+        int32 Seed;
+        uint8 Strength;
+    };
+    void DrawReviewWeather(const FTransform& Lens, FVector Motion, FVector Breeze, double GroundM,
+                           double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray);
+
 private:
+    void DrawMist(const FVector& Right, const FVector& Up);
     // Positions and velocities are in SI units until copied to the render buffer.
     struct FParticle
     {

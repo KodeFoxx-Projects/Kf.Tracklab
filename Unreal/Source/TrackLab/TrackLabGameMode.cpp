@@ -762,7 +762,8 @@ void ATrackLabHUD::DrawHUD()
             return;
         }
         if (Run->Recovery.bAdvised && Run->CanRequestRecovery()) DrawRecoveryStatus(*Run);
-        if (Run->bGuide || !Run->bReady)
+        if (Run->bCircuit && Run->bReady && Run->bGuide) DrawDriving(*Run);
+        else if ((!Run->bCircuit && Run->bGuide) || !Run->bReady)
         {
             const auto& T = TrackLab::Theme(ThemeIndex);
             const float S = FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f, Canvas->SizeY/800.f),1.f,2.f);
@@ -785,147 +786,22 @@ void ATrackLabHUD::DrawHUD()
                 FString::Printf(TEXT("Sound %d%%"),Run->Audio->VolumePercent());
             Type(bUsingPad ? Level : TEXT("M   ")+Level,566*S,40*S,15*S,T.Text,108*S,.5f,true);
 
-            if (Run->bCircuit)
-            {
-                // A compact edge column leaves the centre open in chase view.
-                RoundPanel(20*S,68*S,206*S,30*S,8*S,Glass);
-                Type(Run->Timing.bFinishRequested ?
-                    (Run->LapStart<0. ? TEXT("Finish next valid lap") : TEXT("Finish this lap")) : Run->Status,
-                    32*S,83*S,17*S,T.Text,182*S,0,true);
-                DrawRect(T.Primary,26*S,98*S,194*S,2*S);
-                RoundPanel(20*S,103*S,206*S,39*S,8*S,Glass);
-                Type(FString::Printf(TEXT("LAP  %02d"),Run->CompletedLaps+1),
-                    32*S,122*S,15*S,Detail,58*S,0,true);
-                Type(LapClock(Run->LapStart<0. ? -1. : Run->Elapsed-Run->LapStart),
-                    214*S,122*S,28*S,T.Text,120*S,1,true);
-                const auto* Other=Run->RivalDriver();
-                const bool bPair=IsValid(Other) && Other->bReady && Other->Route.bGP==Run->Route.bGP;
-                RoundPanel(20*S,145*S,206*S,(bPair ? 62 : 42)*S,8*S,Hint);
-                Type(TEXT("LAST"),32*S,156*S,14*S,Detail,50*S,0,true);
-                Type(LapClock(Run->LastLap>0. ? Run->LastLap : -1.),214*S,156*S,16*S,T.Text,120*S,1,true);
-                Type(TEXT("BEST"),32*S,176*S,14*S,Detail,50*S,0,true);
-                Type(LapClock(Run->BestLap>0. ? Run->BestLap : -1.),214*S,176*S,16*S,T.Text,120*S,1,true);
-                if (bPair)
-                {
-                    const auto Lead=Run->LapProgress.LeadM(Other->LapProgress);
-                    const bool bRanked=Lead && *Lead!=0.;
-                    const TCHAR* Rank=!bRanked ? TEXT("RIVAL") : *Lead>0. ? TEXT("P1 / 2") : TEXT("P2 / 2");
-                    const FString Gap=bRanked ? FString::Printf(TEXT("%.1f m %s"),FMath::Abs(*Lead),
-                        *Lead>0. ? TEXT("ahead") : TEXT("behind")) : FString(Lead ? TEXT("Level") : TEXT("Untimed"));
-                    Type(Rank,32*S,196*S,14*S,Detail,58*S,0,true);
-                    Type(Gap,214*S,196*S,16*S,T.Text,120*S,1,true);
-                }
-                const auto Notice=Run->RaceSignal();
-                using EFlag=TrackLab::ERaceFlag;
-                if (Notice.Flag!=EFlag::None)
-                {
-                    const float Top=(bPair ? 215.f : 195.f)*S;
-                    const FLinearColor Yellow(1.f,.67f,.025f);
-                    FLinearColor Colour=Yellow;
-                    const TCHAR* Title=TEXT("Yellow");
-                    const TCHAR* Action=TEXT("Slow down");
-                    switch (Notice.Flag)
-                    {
-                    case EFlag::White:
-                        Colour=FLinearColor::White;
-                        Title=TEXT("White");
-                        Action=Notice.bRival ? TEXT("Slow car ahead") : TEXT("Slow on track");
-                        break;
-                    case EFlag::DoubleYellow:
-                        Title=TEXT("Double yellow");
-                        Action=TEXT("Prepare to stop");
-                        break;
-                    case EFlag::Green:
-                        Colour=FLinearColor(.06f,.93f,.34f);
-                        Title=TEXT("Green");
-                        Action=TEXT("Track clear");
-                        break;
-                    case EFlag::Warning:
-                        Title=TEXT("Track limits");
-                        Action=TEXT("Stay inside the lines");
-                        break;
-                    case EFlag::Mechanical:
-                        Colour=FLinearColor(1.f,.3f,.03f);
-                        Title=TEXT("Damage");
-                        Action=TEXT("Pit for inspection");
-                        break;
-                    case EFlag::Black:
-                        Colour=FLinearColor::Black;
-                        Title=TEXT("Black flag");
-                        Action=TEXT("Return to pits");
-                        break;
-                    case EFlag::Red:
-                        Colour=FLinearColor(1.f,.01f,.025f);
-                        Title=TEXT("Stop safely");
-                        Action=bUsingPad ? TEXT("Menu   Call flatbed") : TEXT("G   Call flatbed");
-                        break;
-                    case EFlag::Chequered:
-                        Colour=FLinearColor::White;
-                        Title=TEXT("Finish");
-                        Action=TEXT("Lap complete");
-                        break;
-                    default:
-                        if (Run->Signals.bWrongWay) Action=TEXT("Wrong way");
-                        else if (Notice.bRival) Action=TEXT("Car in trouble");
-                        break;
-                    }
-                    const FString Heading=Notice.Sector ?
-                        FString::Printf(TEXT("%s   /   S%d"),Title,Notice.Sector) : FString(Title);
-                    RoundPanel(20*S,Top,206*S,55*S,8*S,Glass);
-                    RoundPanel(30*S,Top+10*S,9*S,35*S,4*S,T.Text);
-                    RoundPanel(31*S,Top+11*S,7*S,33*S,3*S,Colour);
-                    Type(Heading,49*S,Top+16*S,17*S,T.Text,167*S,0,true);
-                    Type(Action,49*S,Top+38*S,16*S,Detail,167*S);
-                }
-            }
-            const float Readout=Run->bCircuit ? 243.f : 400.f;
+            const float Readout=400.f;
             RoundPanel(20*S,Y,Readout*S,74*S,12*S,Glass);
             Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),68*S,Y+27*S,41*S,T.Text,82*S,.5f,true);
             Type(TEXT("KM/H"),68*S,Y+56*S,14*S,Detail,75*S,.5f,true);
             RoundPanel(115*S,Y+14*S,39*S,46*S,9*S,T.Primary);
             const FString Gear=Run->Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run->Car.Gear);
             Type(Gear,134.5f*S,Y+37*S,28*S,T.OnPrimary,34*S,.5f,true);
-            if (Run->bCircuit)
-            {
-                Type(Run->CarId,167*S,Y+25*S,18*S,T.Text,84*S,0,true);
-                Type(TEXT("RPM"),167*S,Y+50*S,13*S,Detail,30*S);
-                Type(FString::FromInt(FMath::RoundToInt32(Run->Car.EngineRpm)),251*S,Y+50*S,16*S,T.Text,52*S,1,true);
-            }
-            else
-            {
-                Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,238*S,0,true);
-                Type(FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),
-                    FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad),Run->PartsReleased),
-                    168*S,Y+51*S,17*S,Detail,238*S);
-            }
-            const bool bWatching = Run->bCircuit && Run->bDemo;
+            Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,238*S,0,true);
+            Type(FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),
+                FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad),Run->PartsReleased),
+                168*S,Y+51*S,17*S,Detail,238*S);
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
                 TEXT("WASD   Drive    S   Reverse    Space   Handbrake    C   Camera");
             const TCHAR* SessionKeys = bUsingPad ? TEXT("RB   Camera    LB   Car    Y   Reset    X   Impact") :
                 TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier");
-            if (Run->bCircuit && Run->bTelemetry)
-            {
-                DriveKeys = bWatching ? TEXT("Guided lap") : TEXT("Circuit drive");
-                SessionKeys = bUsingPad ? TEXT("RB   Camera") : TEXT("C   Camera");
-            }
-            else if (bWatching)
-            {
-                DriveKeys = bUsingPad ? TEXT("Guided lap     X   Take control     Y   Reset") :
-                    TEXT("Guided lap     T   Take control     R   Reset");
-                SessionKeys = bUsingPad ? TEXT("RB   Camera     LB   Car     D-pad down   Layout") :
-                    TEXT("C   Camera     Tab   Car     L   Layout");
-            }
-            else if (Run->bCircuit)
-            {
-                if (bUsingPad) DriveKeys = TEXT("RT / LT  Gas / brake    B  Reverse    A  Handbrake    RB  Cam");
-                if (Run->CanRequestRecovery())
-                    SessionKeys = bUsingPad ? TEXT("X  Guide   Y  Reset   LB  Car   D-pad right  Pit   Menu  Flatbed") :
-                        TEXT("T  Guide   R  Reset   Tab  Car   L  Layout   P  Pit   G  Flatbed");
-                else
-                    SessionKeys = bUsingPad ? TEXT("X  Give AI control    Y  Reset    LB  Car    D-pad right  Pit") :
-                        TEXT("T  Give AI control   R  Reset   Tab  Car   L  Layout   P  Pit");
-            }
-            const float Help=Run->bCircuit && Run->bTelemetry ? 141.f : 395.f;
+            const float Help=395.f;
             const float Left=Canvas->SizeX-(20+Help)*S;
             RoundPanel(Left,Y+9*S,Help*S,65*S,11*S,Hint);
             Type(DriveKeys,Left+13*S,Y+28*S,16*S,T.Text,(Help-26)*S);

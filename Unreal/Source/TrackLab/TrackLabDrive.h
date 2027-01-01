@@ -24,6 +24,7 @@ class ATrackLabEffects;
 class ATrackLabRecoveryRig;
 class ATrackLabSkids;
 class ATrackLabAudio;
+class UExponentialHeightFogComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class USkyAtmosphereComponent;
@@ -76,6 +77,7 @@ public:
     UPROPERTY() TObjectPtr<ATrackLabAudio> Audio;
 
     TrackLab::FRaceDynamics Car;
+    TrackLab::FRaceInput LastInput{};
     FString CarId;
     FString Status;
     int32 CameraMode = 0;
@@ -194,6 +196,7 @@ private:
     void UpdateRumble(double Dt);
     void StopRumble();
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
+    TWeakObjectPtr<UExponentialHeightFogComponent> CircuitFog;
     TWeakObjectPtr<UDirectionalLightComponent> CircuitSun;
     float DryIntensity = 0.f, DrySoftAngle = 0.f, DrySpecular = 1.f;
     TWeakObjectPtr<USkyLightComponent> CircuitSky;

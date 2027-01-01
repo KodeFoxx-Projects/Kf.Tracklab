@@ -4,15 +4,36 @@
 
 namespace TrackLab
 {
-// Mirrors HotLap.UpdateClock. Publish splits only when the full lap is clean.
+enum class ELapOwner { None, AI, You, Assisted };
+enum class ETimingResult { None, Fastest, Personal, Equal, Slower };
+
+// The current car's session tower. The guide and driver share a car.
+// A physical rival has its own clock. Persistent driver PBs live elsewhere.
 struct FRaceLapClock
 {
     enum class EGate { None, Invalid, Start, Complete };
-    std::array<double,3> LastSectors{}, BestSectors{};
+    struct FColumn
+    {
+        double BestLap = 0.;
+        std::array<double,3> BestSectors{};
+    } You, AI;
+    ELapOwner LiveOwner = ELapOwner::None, LastOwner = ELapOwner::None, BestOwner = ELapOwner::None;
+    std::array<ETimingResult,4> Results{}; // Lap, S1, S2, S3
+    std::array<double,3> LastSectors{}, BestSectors{}, LatestSectors{};
     bool bFinishRequested = false, bFinished = false, bLastCrossingTimed = false;
     double GateTime = 0.;
 
-    void Invalidate() { Sector = -1; }
+    bool bInterrupted = false;
+    int ActiveSector() const { return Sector; }
+    void Invalidate()
+    {
+        // Never leave a provisional time alongside a later valid lap.
+        for (int I=0; I<Sector; ++I) Results[I+1] = ETimingResult::None;
+        if (Sector>0) LatestSectors = LastSectors;
+        if (Sector>=0) bInterrupted = true;
+        Sector = -1;
+        LiveOwner = ELapOwner::None;
+    }
 
     // Round at the timing beams, so the three displayed splits add up to
     // the actual lap to the millisecond. Best sectors may span different laps.
@@ -25,8 +46,19 @@ struct FRaceLapClock
         return {First*.001,(Second-First)*.001,(Finish-Second)*.001};
     }
 
+    // A provisional sector belongs to the new lap. Leave the other rows
+    // on the prior lap and use its original beam rounding until replaced.
+    std::array<double,3> DisplayLatest() const
+    {
+        auto Values = DisplaySplits();
+        if (Sector>0) Values[0] = Milliseconds(LatestSectors[0])*.001;
+        if (Sector>1)
+            Values[1] = (Milliseconds(LatestSectors[0]+LatestSectors[1])-Milliseconds(LatestSectors[0]))*.001;
+        return Values;
+    }
+
     EGate Step(const FRaceRoute& Route, const FRacePoint& Road, const FRaceDynamics& Car,
-               double PreviousM, double Delta, double Elapsed, double Dt)
+               double PreviousM, double Delta, double Elapsed, double Dt, ELapOwner Owner = ELapOwner::None)
     {
         if (bFinished) return EGate::None;
         const double Length = Route.LengthM();
@@ -40,6 +72,13 @@ struct FRaceLapClock
             if (Delta>0. && Road.DistanceM<PreviousM) bLastCrossingTimed=false;
             return EGate::Invalid;
         }
+        if (Sector>=0 && Dt>0. && Owner!=LiveOwner)
+        {
+            // Even a single frame of handover spoils the entire solo column.
+            LiveOwner = LiveOwner==ELapOwner::None ? Owner : ELapOwner::Assisted;
+            if (LiveOwner==ELapOwner::Assisted)
+                for (int I=0; I<Sector; ++I) Results[I+1] = ETimingResult::None;
+        }
         if (Delta<=0.) return EGate::None;
         const bool bLine = Road.DistanceM < PreviousM;
         if (!bLine && (Sector<0 || Sector==2)) return EGate::None;
@@ -47,7 +86,13 @@ struct FRaceLapClock
         if (!bLine && (PreviousM>=Gate || Road.DistanceM<Gate)) return EGate::None;
         // The frame after the line already includes part of the next lap.
         const double Time = Elapsed - Dt*std::clamp((PreviousM+Delta-Gate)/Delta,0.,1.);
-        if (Sector>=0) Pending[Sector] = Time-GateTime;
+        auto* Solo = LiveOwner==ELapOwner::You ? &You : LiveOwner==ELapOwner::AI ? &AI : nullptr;
+        if (Sector>=0)
+        {
+            LatestSectors[Sector] = Time-GateTime;
+            Results[Sector+1] = Solo ? Compare(LatestSectors[Sector],Solo->BestSectors[Sector],BestSectors[Sector]) :
+                ETimingResult::None;
+        }
         GateTime = Time;
         if (!bLine)
         {
@@ -55,18 +100,51 @@ struct FRaceLapClock
             return EGate::None;
         }
         bLastCrossingTimed = Sector==2;
+        const auto CompletedOwner = LiveOwner;
+        if (!bLastCrossingTimed) Invalidate();
         Sector = 0;
+        bInterrupted = false;
+        LiveOwner = Owner;
         if (!bLastCrossingTimed) return EGate::Start;
-        LastSectors = Pending;
+        LastSectors = LatestSectors;
+        LastOwner = CompletedOwner;
+        const double Lap = LastSectors[0]+LastSectors[1]+LastSectors[2];
+        Results[0] = Solo ? Compare(Lap,Solo->BestLap,Leader) : ETimingResult::None;
+        if (Leader<=0. || Lap<Leader)
+        {
+            Leader = Lap;
+            BestOwner = LastOwner;
+        }
+        if (Solo) Improve(Solo->BestLap,Lap);
         for (int I=0; I<3; ++I)
-            if (BestSectors[I]<=0. || Pending[I]<BestSectors[I]) BestSectors[I] = Pending[I];
+        {
+            Improve(BestSectors[I],LastSectors[I]);
+            if (Solo) Improve(Solo->BestSectors[I],LastSectors[I]);
+        }
         bFinished = bFinishRequested;
         return EGate::Complete;
     }
 
 private:
     int Sector = -1;
-    std::array<double,3> Pending{};
+    double Leader = 0.;
+
+    static void Improve(double& Best, double Value)
+    {
+        if (Best<=0. || Value<Best) Best = Value;
+    }
+
+    // Compare with the previous leaders at the precision shown by this HUD.
+    static ETimingResult Compare(double Value, double Own, double Fastest)
+    {
+        using R = ETimingResult;
+        const auto Ms = Milliseconds(Value);
+        if (Value<=0.) return R::None;
+        if (Fastest<=0. || Ms<Milliseconds(Fastest)) return R::Fastest;
+        if (Ms==Milliseconds(Fastest) || (Own>0. && Ms==Milliseconds(Own))) return R::Equal;
+        if (Own<=0.) return R::None;
+        return Ms<Milliseconds(Own) ? R::Personal : R::Slower;
+    }
 
     static bool WithinLimits(const FRaceRoute& Route, const FRacePoint& P, const FRaceDynamics& Car)
     {

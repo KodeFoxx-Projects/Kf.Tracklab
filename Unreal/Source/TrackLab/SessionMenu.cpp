@@ -74,6 +74,7 @@ constexpr int32 LetterCount = UE_ARRAY_COUNT(Letters)-1;
 constexpr int32 CaseKey = FirstLetter+LetterCount, SpaceKey=CaseKey+1, EraseKey=CaseKey+2;
 constexpr int32 SaveName=CaseKey+3, LeaveName=CaseKey+4;
 constexpr int32 GridButton=LeaveName+1;
+constexpr int32 BrowseButton=GridButton+1;
 
 // Keep the existing command-line fixture and pause/resume paths intact.
 bool CanChooseGrid(const ATrackLabDrive& Run)
@@ -123,6 +124,8 @@ FString DisplayModel(const FString& Key)
 
 void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
 {
+    VenueIndex=VenueLayout=INDEX_NONE;
+    bVenueDetail=false;
     Run.FinishPaint(false);
     Run.bControlsBlocked = bMenu = bOpen;
     if (!Run.Recovery.Committed()) Run.ShowSelection(bOpen);
@@ -210,6 +213,11 @@ void ATrackLabHUD::EditDriverName(int32 Key)
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
+    if (MenuRow>=BrowseButton)
+    {
+        VenueAction(Run,MenuRow-BrowseButton);
+        return;
+    }
     if (MenuRow==GridButton)
     {
         if (bMenu && !bStarted && !bMenuSettings && !bGraphicsTest && CanChooseGrid(Run))
@@ -290,6 +298,7 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         bStarted = false;
         break;
     case 2:
+        if (!Direction) { VenueAction(Run,0); break; }
         Run.SelectLayout(Direction);
         bStarted = false;
         break;
@@ -557,6 +566,13 @@ void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
 
 void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
 {
+    const bool bWasBrowsing=VenueIndex!=INDEX_NONE;
+    if (bWasBrowsing)
+    {
+        DrawVenues(Run,BrowseButton);
+        if (VenueIndex!=INDEX_NONE) return;
+        // Restore the sheet immediately without consuming Enter or Back twice.
+    }
     auto Press = [this](const FKey& A,const FKey& B)
     {
         return PlayerOwner->WasInputKeyJustPressed(A) || PlayerOwner->WasInputKeyJustPressed(B);
@@ -684,7 +700,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
                 Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
         }
     }
-    else if (!bOptionsVisible)
+    else if (!bOptionsVisible && !bWasBrowsing)
     {
         const bool bCameraPage=bMenuSettings && MenuRow>=LookRow;
         const bool bControllerPage=bMenuSettings && MenuRow>=15 && MenuRow<=22;
@@ -724,7 +740,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         else if ((MenuRow==14 || MenuRow==TrackLab::CameraMenu) && (bLess || bMore))
             MenuRow=bLess ? 14 : TrackLab::CameraMenu;
         else if ((MenuRow==5 || MenuRow==TrackLab::PaintMenu) && (bLess || bMore)) MenuRow=bLess ? 5 : TrackLab::PaintMenu;
-        else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
+        else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,MenuRow==2 ? 0 : 1);
         else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right)) Back();
     }
     if (MenuRow!=20) Pad.Drift=EDrift::Idle;
@@ -971,7 +987,20 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         }
         else if (I==5) Label(bUsingPad ? TEXT("View") : TEXT("F4"),U+W-16,V+H*.5f,16,T.Muted,52,1);
         else if (I!=8) Arrow(W-22,1);
-        Hit(I,U,V,W,H);
+        if (I==2)
+        {
+            // Keep the quick arrows. Clicking the caption or title browses the full library.
+            auto Zone=[&](float Start,float Width,int32 Slot)
+            {
+                AddHitBox({X+(U+Start)*S,Y+V*S},{Width*S,H*S},
+                    FName(*FString::Printf(TEXT("Session_%d"),Slot)),true);
+            };
+            Zone(0,80,2*BrowseButton);
+            Zone(80,42,2*I);
+            Zone(122,W-164,2*BrowseButton+1);
+            Zone(W-42,42,2*I+1);
+        }
+        else Hit(I,U,V,W,H);
     };
     if (bTow)
     {
@@ -1068,7 +1097,9 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
                                      TEXT("Arrows   Choose      Enter   Select      T   Theme"));
     const TCHAR* LostHelp = bUsingPad ? TEXT("Paused after disconnect      B   Resume") :
                                         TEXT("Paused after disconnect      Esc   Resume");
-    Label(bPausedForPad && !bMenuSettings && bStarted ? LostHelp : Help,188,619,16,T.Muted,335,.5f);
+    Label(bPausedForPad && !bMenuSettings && bStarted ? LostHelp :
+        MenuRow==2 ? (bUsingPad ? TEXT("A   Browse circuits    Left / right   Cycle") :
+                                  TEXT("Enter   Browse circuits    Left / right   Cycle")) : Help,188,619,16,T.Muted,335,.5f);
 }
 
 void ATrackLabHUD::ResolveRecovery(ATrackLabDrive& Run,bool bAccept)
@@ -1161,11 +1192,12 @@ void ATrackLabHUD::DrawRecoveryStatus(const ATrackLabDrive& Run)
     const TCHAR* Help=bTow ?
         (bUsingPad ? TEXT("A    Skip after stopping        Menu    Pause") : TEXT("Space    Skip after stopping        Esc    Pause")) :
         (bUsingPad ? TEXT("Menu    Pause and call a flatbed") : TEXT("G    Call flatbed        Esc    Pause"));
-    const float S=FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/800.f),1.f,2.f);
-    // Keep safety advice to the left when the driver opens diagnostics.
-    const bool bAside=!bTow && bDiagnosticsVisible;
-    const float Half=(bAside ? 209 : 274)*S;
-    const float X=bAside ? 20*S+Half : Canvas->SizeX*.5f,Y=Canvas->SizeY-(bTow ? 99 : 184)*S;
+    // The driving HUD reserves the lower-left controls area for safety
+    // advice. Keep the centre tachometer and both data pages unobstructed.
+    const float DriveScale=FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/800.f);
+    const float S=bTow ? FMath::Clamp(DriveScale,1.f,2.f) : DriveScale;
+    const float Half=(bTow ? 274 : 194)*S;
+    const float X=bTow ? Canvas->SizeX*.5f : 24*S+Half,Y=Canvas->SizeY-(bTow ? 99 : 108)*S;
     RoundPanel(X-Half,Y,2*Half,76*S,14*S,T.Base.CopyWithNewOpacity(.82f));
     Type(Line,X,Y+25*S,22*S,T.Text,2*Half-32*S,.5f,true);
     Type(Help,X,Y+55*S,17*S,T.Text,2*Half-32*S,.5f);

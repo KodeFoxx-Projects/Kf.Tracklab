@@ -6,6 +6,10 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 3
 
+- **Find a circuit** · Open **Track** with Enter or A. Compare 41 entries at 21 venues, enlarge the original postcards and follow each route map. Indy and GP are drivable. The other 39 entries are previews. [#327](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/327)
+- **Design a circuit** · Draw over terrain, edit kerbs and banking, follow the braking boards and start marker, then fly along the route or drive it. [Workshop controls](docs/Unreal-Preview-Windows.md#workshop)
+- **Read the car** · The translucent tower separates guided and manual times. Compare three sectors, follow the map and watch tyre temperatures, remaining life, G-force, revs and pedals. [#338](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/338)
+
 - **Grid and flags** · Before starting at Brands Hatch, switch **Solo** to **Rival** with left or right on the first row. Watch for sector warnings, slow cars and return-to-pits instructions. The GT now has a seated driver in a fixed pose. [#336](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/336)
 
 - **Review a run** · From results, replay up to 20 seconds. Press **Space** or gamepad **A** to pause, left or right to seek and **C** or **RB** to switch cameras. The review stays in memory and is silent. [#339](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/339)

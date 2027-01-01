@@ -4,6 +4,12 @@ Extract the entire ZIP into a new folder. Keep the Engine and TrackLab folders n
 
 The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports that the Visual C++ runtime is missing, the x64 installer is included at `Engine/Extras/Redist/en-us/vc_redist.x64.exe`. Check the Microsoft publisher signature before installation.
 
+## Find a circuit
+
+In **Quick drive**, choose **Track** and press **Enter** or **A**, or click the track name. Browse 21 venues with the arrows or D-pad. Open a venue to compare its configurations. Use **Page Up / Page Down** or the shoulder buttons for more layouts. Open a preview card for a larger map. **Esc** or **B** backs out one level.
+
+Brands Hatch Indy and GP are playable. The other 39 entries show the original track previews, including the untimed test pad. Browsing them leaves your current selection intact. Use the small arrows on the Track row to switch directly between playable locations and the crash range.
+
 ## Take your first lap
 
 Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **gamepad X** or **keyboard T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. Press the same button again to give the AI control of the moving car. Both changes preserve lap timing, damage and camera. To restart, press **Y** or **R** for manual driving or pause and select **Finish or restart → Restart guided lap**. The GP layout uses the same venue. Changing car or layout starts a new run.
@@ -31,11 +37,17 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Diagnostics | Press both sticks | F6 |
 | Switch diagnostics between overview and impact data | Press and release R3 alone | I |
 
+## Read the driving display
+
+The upper left shows the live lap and sector, last time, session best and splits. **YOU** tracks your own driving. **AI** tracks guided laps in your car. A driver change marks the lap assisted. A second car has its own timing and position gap. Its orange marker can sit behind your red marker when running nose to tail.
+
+The right side shows acceleration and each tyre’s remaining life and temperature. The central dial shows revs, gear, speed and pedal input. Press **H** for a clear view, **F6** for diagnostic detail or **F7** for frame-rate options. The map makes room for diagnostics. A black flag asks you to return to the pits.
+
 ## Finish and review
 
 On Indy or GP, pause and choose **Finish or restart**. **Finish this lap** waits for the next valid lap. You can also press **X** on the keyboard to arm or cancel it. **End now** keeps only completed laps. Look for last and best sectors and your fastest full lap.
 
-Select **Review** to watch the last 20 seconds of driving, or the available portion of a shorter run. **A** or **Space** pauses or resumes. Left and right step two seconds and pause. **RB** or **C** switches between the recorded view, chase and overhead. **B** or **Esc** returns to results. Retry starts a fresh session. Review is silent, omits loose debris and transient effects, and is discarded when the run resets.
+Select **Review** to watch the last 20 seconds of driving, or the available portion of a shorter run. **A** or **Space** pauses or resumes. Left and right step two seconds and pause. **RB** or **C** switches between the recorded view, chase and overhead. **B** or **Esc** returns to results. Retry starts a fresh session. Review reconstructs rain and tyre spray from recorded conditions. It is silent, omits loose debris and is discarded when the run resets.
 
 Your manual best is separate from session times. A valid lap must be under your control from line to line in stable dry or wet conditions. Changing control or going through the pits breaks that attempt. Records are separate for each driver, vehicle, layout revision, weather and traffic setting. The game saves improvements when you pause, reset or exit normally. If you see **Unsaved**, check the driver folder is writable before changing cars or exiting.
 
@@ -67,6 +79,10 @@ If the controller disconnects while driving, reconnect it, centre the stick and 
 
 ## Workshop
 
+The corner markers select the control points of the current design. Use **Draw** to place new points. Click the first point to close a loop. Right-drag to pan and use the wheel to zoom. **Fit** or **Home** brings the whole circuit back. **Position** edits the coordinates, **Road** edits the shared width and **Move** offers radius, elevation, banking and local width. Hold **Shift** or **LT** for fine adjustment.
+
+Use **Grid** for spacing and **Pins** to hide or restore the map labels. On suitable closed layouts the chequered marker shows where the test drive begins. The numbered boards give distances in metres to turn-in. **Preview lap** or **L** flies the camera along the road. Press **Space** or **A** to pause, left or right to seek 50 metres, and **Esc** or **B** to return. Previewing leaves the car parked.
+
 Use Q/E or LB/RB to choose a corner. Adjust **Kerb side** relative to the driving direction. Choose auto, none, left, right or both. **Auto kerbs** affects only corners set to auto. Use V to switch between plan and 3D views, then F5 or Menu to drive the design. Press F5 or Menu again to return. During the test, B is reverse.
 
 **Save copy** writes a new file under the active driver's `Tracks` folder. Use Ctrl+S to save a copy or Ctrl+O to open one. Esc or B cancels a large track load. Earlier saves are not imported automatically.
@@ -93,7 +109,7 @@ From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayo
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 
-In source builds after Preview 3, use left or right on the first Quick drive row at Brands Hatch to choose **Solo** or **Rival**. The command-line flag locks the choice. For a second car in the published Preview 3, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
+Use left or right on the first Quick drive row at Brands Hatch to choose **Solo** or **Rival**. The command-line flag locks the choice. To start with a second car from the command line, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 

@@ -67,6 +67,8 @@ For an automated smoke test, add `-TrackLabPreviewCheck -unattended -RenderOffSc
 
 For a two-car trial add `-TrackLabRival` to a Brands Hatch run in the player. For example, launch `TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars start eight metres apart. The guided player follows the other car. Press T or X to take control, and press again to hand back to the AI. The rival keeps driving during both changes. The rival shares the route, terrain, weather and physics clock. A pause stops both. This trial uses matching vehicles, a single player engine mix and no race classification.
 
+The native venue selector reads a generated public catalogue. When stock circuit definitions change, regenerate with `python -B tools/unreal/venue_catalogue.py Unreal/Source/TrackLab/VenueCatalogue.inl` from the repository root with the .NET SDK. Append `--check` to verify it. The game uses the checked-in table, public `Assets/CircuitCards` previews and Barlow font. The Unreal game target stages the PNGs and font, and the bundle check validates them against the catalogue.
+
 Build TrackLabEditor first using the instructions below. Set `BLENDER_BIN` to Blender 5.3 and `UE_ROOT` to the engine directory. The [launcher](../tools/unreal/drive.py) uses a separate local profile each time. Close any sessions holding the generated assets before preparing them. The first command checks and fetches only the [CC0 material and scenery files](../tools/unreal/asset-intake.json) for the venue. It generates car parts in background Blender, validates meshes in Unreal and starts at Brands Hatch. Later runs use the local imports. Omit `--all-cars` and use `--prepare` to build just the GT, the selected car and the scene.
 
 ```sh

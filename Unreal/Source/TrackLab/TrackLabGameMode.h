@@ -47,9 +47,18 @@ public:
     // One digital direction per stick excursion. Zero until recentered.
     int32 StickStep() const { return PadStep; }
     void Type(const FString& Text,float X,float Mid,float Height,FLinearColor Color,
-              float Limit,float Align = 0.f,bool bBold = false);
+              float Limit,float Align = 0.f,bool bBold = false,bool bRace = false);
+    void RaceType(const FString& Text,float X,float Mid,float Pixels,FLinearColor Ink,float MaxWidth,float Align=0.f)
+    {
+        Type(Text,X,Mid,Pixels,Ink,MaxWidth,Align,true,true);
+    }
 
 private:
+    UPROPERTY(Transient) TMap<int32,TObjectPtr<class UTexture2D>> VenueCards;
+    int32 VenueIndex=INDEX_NONE, VenueLayout=INDEX_NONE;
+    bool bVenueDetail=false;
+    void VenueAction(ATrackLabDrive& Run,int32 Slot);
+    void DrawVenues(ATrackLabDrive& Run,int32 SlotBase);
     TrackLab::FTrackWorkshop Workshop;
     FString ProfileMessage, DriverDraft;
     bool bNaming = false, bLowerCase = false;
@@ -74,6 +83,10 @@ private:
     void ChooseFinish(ATrackLabDrive& Run, int32 Choice);
     void DrawFinish(ATrackLabDrive& Run);
     void DrawLapReview(ATrackLabDrive& Run);
+    void DrawCluster(const ATrackLabDrive& Run,float S);
+    void DrawDriving(const ATrackLabDrive& Run);
+    void DrawRaceFlag(const ATrackLabDrive& Run,float S,float Top);
+    void DrawCircuitMap(const ATrackLabDrive& Run,float S);
     static FString LapClock(double Seconds);
     void DrawSelection(ATrackLabDrive& Run);
     void SelectAction(ATrackLabDrive& Run, int32 Direction);

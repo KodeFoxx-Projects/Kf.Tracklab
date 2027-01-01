@@ -57,11 +57,15 @@ public:
         if (Cursor>=Duration()) bPlaying = false;
     }
 
-    FPair Sample() const
+    FPair Sample() const { return Sample(Cursor); }
+    double Span(FPair Pair) const { return Pair.A==Pair.B ? 0. : Times[Pair.B]-Times[Pair.A]; }
+
+    // Read an earlier pose without seeking or pausing playback.
+    FPair Sample(double Position) const
     {
         if (!Count) return {-1,-1,0.};
-        if (Cursor>=Duration()) return {Index(Count-1),Index(Count-1),0.};
-        const double At = Time(0)+Cursor;
+        if (Position>=Duration()) return {Index(Count-1),Index(Count-1),0.};
+        const double At = Time(0)+(std::max)(0.,Position);
         int Lo=0, Hi=Count-1;
         while (Hi-Lo>1)
         {

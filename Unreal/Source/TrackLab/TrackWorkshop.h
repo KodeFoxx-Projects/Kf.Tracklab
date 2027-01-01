@@ -34,7 +34,10 @@ private:
     TWeakObjectPtr<ACameraActor> Camera;
     TWeakObjectPtr<AWorkshopTerrain> Venue;
     TWeakObjectPtr<ATrackLabDrive> Vehicle;
-    bool bPan = false, bDraw = false, bTilt = false, bMore = false, bFit = true;
+    int32 Tool = INDEX_NONE;
+    bool bPan = false, bTilt = false, bFit = true, bGrid = false, bPins = true;
+    bool bPreview = false, bPaused = false;
+    double PreviewM = 0.;
     FVector2D DragOffset{}, Centre{}, PanAnchor{}, LastClick{-100.,-100.};
     double Zoom = 1., ViewWidth = 720., ClickTime = -1., NextRebuild = 0.;
     bool bPlayable = false;

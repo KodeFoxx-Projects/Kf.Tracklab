@@ -151,6 +151,10 @@ struct FRaceDynamics
     int RubCount=0; // valid prefix for this Advance only
     bool bBarrierContact = false; // includes closing contacts below the damage threshold
 
+    // Filtered body-axis accelerations already used for load transfer.
+    double LateralG() const { return LatAccel/9.80665; }
+    double LongitudinalG() const { return LongAccel/9.80665; }
+
     bool HasUnsafeWheel() const
     {
         for (const auto& W : Wheels)

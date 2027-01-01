@@ -141,14 +141,15 @@ def difference(a, b):
 def verify_review(frames):
     # Exclude HUDs on both views. Select quiet midtones on the live image
     # only, so clipping in playback cannot exclude a washed-out patch.
-    scene = [image.crop((42, 18, 142, 72)) for image in frames]
+    # The right-hand map, rival, G-force and tyre panels start near x=129.
+    scene = [image.crop((42, 18, 122, 72)) for image in frames]
     for i, name in enumerate(("front", "TV")):
         live, replay = scene[i], scene[i+2]
         a, b = live.convert("L"), replay.convert("L")
         shifts = []
         for y in range(0, 54, 9):
-            for x in range(0, 100, 10):
-                box = x, y, x+10, y+9
+            for x in range(0, 80, 8):
+                box = x, y, x+8, y+9
                 patch = ImageStat.Stat(a.crop(box))
                 if 18 <= patch.mean[0] <= 225 and patch.stddev[0] <= 28:
                     shifts.append(ImageStat.Stat(b.crop(box)).mean[0]-patch.mean[0])

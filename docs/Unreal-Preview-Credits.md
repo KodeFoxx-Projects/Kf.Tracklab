@@ -28,11 +28,13 @@ This software is based in part on the work of the Independent JPEG Group.
 
 This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/). This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com).
 
-## Brands Hatch Indy and Grand Prix
+## Circuit gallery, Brands Hatch and Donington Park
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The fitted and resampled circuit coordinates are available under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The accompanying `brands-hatch.json` contains both layouts, including the shared sections, in machine-readable form.
+TrackLab rendered the gallery images in its original circuit editor. The outlines show the fitted routes. Brands Hatch Indy and GP can be driven in this preview. Donington National and GP appear in the gallery.
 
-Elevation samples come from the Environment Agency's 2022 LIDAR Composite Digital Terrain Model, 1 m, tile TQ5560, available from the [Defra survey portal](https://environment.data.gov.uk/survey). TrackLab converted heights to a local datum and interpolated them along the fitted road.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The fitted and resampled circuit coordinates are available under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The accompanying `brands-hatch.json` contains both Brands Hatch driving layouts. `british-outlines.json` contains the exact gallery outlines for those two routes and both Donington Park routes. Coordinates are local metres east and south from 51.36032° N, 0.26032° E at Brands Hatch and 52.82971° N, 1.37867° W at Donington Park.
+
+Elevation samples come from the Environment Agency's 2022 LIDAR Composite Digital Terrain Model, 1 m, tiles TQ5560 (Brands Hatch) and SK4025 (Donington Park), available from the [Defra survey portal](https://environment.data.gov.uk/survey). TrackLab converted heights to a local datum and interpolated them along the fitted road.
 
 © Environment Agency copyright and/or database right 2022. All rights reserved. Licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
@@ -52,9 +54,9 @@ The following seven assets are available from [Poly Haven](https://polyhaven.com
 
 ## Lettering
 
-TrackLab converted [Barlow Condensed SemiBold Italic](https://github.com/jpt/barlow) outlines into mesh lettering on vehicles, uniforms and pit signs. Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
+The dashboard and gallery headings use the bundled [Barlow Condensed SemiBold Italic](https://github.com/jpt/barlow) font. TrackLab also converted its outlines into mesh lettering on vehicles, uniforms and pit signs. See `Licenses/Barlow-LICENSE.txt`. Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
 
-The loading screen, interface and customizable race plates use Unreal's default Slate typeface. Slate includes additional weights and fallback fonts.
+The loading screen, most interface labels and customizable race plates use Unreal's default Slate typeface. Slate includes additional weights and fallback fonts.
 
 | Typeface | Copyright and licence |
 | --- | --- |

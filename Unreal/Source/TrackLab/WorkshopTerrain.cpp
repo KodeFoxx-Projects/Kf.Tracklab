@@ -3,6 +3,8 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/DirectionalLight.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #if WITH_DEV_AUTOMATION_TESTS
@@ -23,6 +25,13 @@ namespace WorkshopRoad
 constexpr int32 Grid = 129;
 constexpr double Shoulder = 1.5, KerbWidth = 2.25, Runoff = 4.4, Verge = 4.;
 
+struct FRun
+{
+    double Start, Length, Turn, Radius;
+    int32 End;
+    bool bPinned;
+};
+
 struct FBend
 {
     FVector2D P, In, Out;
@@ -42,11 +51,13 @@ FVector Edge(const FRacePoint& P, double Across, double Lift = 0.)
 }
 }
 
-double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out)
+static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out,
+                       TArray<TrackLab::WorkshopRoad::FRun>* Runs)
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
     Out.Reset();
+    if (Runs) Runs->Reset();
     TArray<FTrackKnot> Knots;
     double Width = Design.Width, Length = 0.;
     for (const FTrackKnot& K : Design.Points)
@@ -143,6 +154,8 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
         const auto& From = Knots[I];
         const auto& To = Knots[J];
         const double Line = A.Span-A.HalfArc-B.HalfArc;
+        if (Runs && Design.bClosed)
+            Runs->Add({Station+A.HalfArc,Line,B.Turn,B.Tan ? B.Trim/B.Tan : 0.,I,false});
         auto Append = [&](FVector2D XYPoint, double Yaw, double D, double RoadWidth, double Bank, ETrackKerb Kerb)
         {
             const double T = D/A.Span, Mix = T*T*(3.-2.*T);
@@ -226,8 +239,157 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
     return Station;
 }
 
+double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out)
+{
+    return MakeRoad(Design,Out,nullptr);
+}
+
 namespace TrackLab::WorkshopRoad
 {
+FRacePoint SampleRoad(const TArray<FRacePoint>& Path, bool bClosed, double DistanceM, double OffsetM)
+{
+    if (Path.Num()<2) return {};
+    const double Length = Path.Last().DistanceM;
+    double D = bClosed ? std::fmod(DistanceM,Length) : FMath::Clamp(DistanceM,0.,Length);
+    if (D<0.) D+=Length;
+    int32 Lo = 0, Hi = Path.Num()-1;
+    while (Hi-Lo>1)
+    {
+        const int32 Mid = (Hi+Lo)/2;
+        if (Path[Mid].DistanceM<=D) Lo=Mid;
+        else Hi=Mid;
+    }
+    auto P = Path[Lo];
+    const auto& B = Path[Hi];
+    const double T = (D-P.DistanceM)/(B.DistanceM-P.DistanceM);
+    P.DistanceM = D;
+    P.OffsetM = OffsetM;
+    P.YawRad += T*std::remainder(B.YawRad-P.YawRad,UE_DOUBLE_TWO_PI);
+    P.BankRad = FMath::Lerp(P.BankRad,B.BankRad,T);
+    P.Grade = FMath::Lerp(P.Grade,B.Grade,T);
+    P.HalfWidth = FMath::Lerp(P.HalfWidth,B.HalfWidth,T);
+    P.Curvature = FMath::Lerp(P.Curvature,B.Curvature,T);
+    P.X = FMath::Lerp(P.X,B.X,T)-OffsetM*std::sin(P.YawRad);
+    P.Y = FMath::Lerp(P.Y,B.Y,T)+OffsetM*std::cos(P.YawRad);
+    P.Z = FMath::Lerp(P.Z,B.Z,T)-OffsetM*std::tan(P.BankRad);
+    return P;
+}
+
+double Closest(const FRacePoint& A, const FRacePoint& B, double X, double Y, double& T)
+{
+    const double DX = B.X-A.X, DY = B.Y-A.Y, U = X-A.X, V = Y-A.Y;
+    T = FMath::Clamp((DX*U + DY*V)/FMath::Max(1.e-12,DX*DX+DY*DY),0.,1.);
+    return (U-DX*T)*(U-DX*T)+(V-DY*T)*(V-DY*T);
+}
+struct FEquipment
+{
+    double Start = 0., Bridge = 0.;
+    bool bGrid = false, bBridge = false;
+    TArray<FMarker> Boards;
+};
+
+// Core/TrackEquipment.cs. Measure from fitted turn-in, not from the knot or
+// the apex. A shallow kink is legal, but S-bends accumulate heading change.
+FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32 Pinned)
+{
+    FEquipment E;
+    if (Spans.Num()<3 || Path.Num()<3 || Path.Last().DistanceM<=100.) return E;
+    const double Length = Path.Last().DistanceM;
+    const auto At = [&](double D){ return SampleRoad(Path,true,D,0.); };
+    TArray<FRun> Runs;
+    int32 Choice = 0;
+    for (int32 I=0; I<Spans.Num(); ++I)
+    {
+        if (!Spans[(I+Spans.Num()-1)%Spans.Num()].Turn) continue;
+        auto Run = Spans[I];
+        Run.bPinned = I==Pinned;
+        while (!Run.Turn)
+        {
+            const auto& Next = Spans[(Run.End+1)%Spans.Num()];
+            Run.Length += Next.Length;
+            Run.End = Next.End;
+            Run.Turn = Next.Turn;
+            Run.Radius = Next.Radius;
+            Run.bPinned |= Run.End==Pinned;
+        }
+        if (Runs.IsEmpty() || Run.bPinned || (!Runs[Choice].bPinned && Run.Length>Runs[Choice].Length))
+            Choice = Runs.Num();
+        Runs.Add(Run);
+    }
+    if (Runs.IsEmpty() || Runs[Choice].Length<6.) return E;
+    const auto& GridRun = Runs[Choice];
+    E.Start = At(GridRun.Start+.6*GridRun.Length).DistanceM;
+    // A generated pit lane in Geometry.BuildPit spans 90 percent of the straight.
+    const double Offset = GridRun.Length>=72. ? FMath::Min(24.,.08*.9*GridRun.Length) : 0.;
+    const auto Bridge = At(E.Start+Offset);
+    E.Bridge = Bridge.DistanceM;
+    E.bGrid = true;
+    // A close return leg may occupy the verge. Never put bridge feet
+    // through that ribbon, including across long, sparsely sampled straights.
+    E.bBridge = std::abs(std::tan(Bridge.BankRad))*(Bridge.HalfWidth+3.)<.85;
+    for (double Side : {-1.,1.})
+    {
+        const auto Foot = Edge(Bridge,Side*(Bridge.HalfWidth+3.));
+        for (int32 I=1; I<Path.Num() && E.bBridge; ++I)
+        {
+            const auto& A = Path[I-1];
+            const auto& B = Path[I];
+            double T;
+            const double Gap = Closest(A,B,Foot.X,Foot.Y,T);
+            const double Required = FMath::Lerp(A.HalfWidth,B.HalfWidth,T)+1.5;
+            if (Gap<Required*Required) E.bBridge=false;
+        }
+    }
+    if (Length<150.) return E;
+
+    const auto Visible = [&](const FRacePoint& P, double Entry, int32 Metres)
+    {
+        double Heading = 0., Last = At(Entry).YawRad;
+        for (int32 D=5; D<=Metres+30; D+=5)
+        {
+            const double Yaw = At(Entry-D).YawRad;
+            Heading += 2.*std::abs(std::sin(.5*(Yaw-Last)));
+            if (Heading>.41) return false;
+            Last = Yaw;
+        }
+        const auto Eye = At(P.DistanceM-32.);
+        for (int32 D=4; D<32; D+=4)
+            if (At(Eye.DistanceM+D).Z>FMath::Lerp(Eye.Z+.91,P.Z+.9,D/32.)-.15) return false;
+        return true;
+    };
+    for (const auto& Run : Runs)
+    {
+        const double Entry = Run.Start+Run.Length;
+        if (std::abs(Run.Turn)<.35 || std::abs(At(Entry).BankRad)>FMath::DegreesToRadians(.5)) continue;
+        const bool bPit = &Run==&GridRun && Run.Length>=72.;
+        for (int32 Metres : {300,200,100,50})
+        {
+            if (Metres+32>=Length || (Run.Radius>170. && std::abs(Run.Turn)<.8 && Metres>100)) continue;
+            const auto P = At(Entry-Metres);
+            auto Near = [](const FRacePoint& A,const FRacePoint& B,double R)
+            {
+                return (A.X-B.X)*(A.X-B.X)+(A.Y-B.Y)*(A.Y-B.Y)<R*R;
+            };
+            if (std::abs(P.Grade)>.25 || (E.bBridge && Near(P,Bridge,10.)) || !Visible(P,Entry,Metres)) continue;
+            for (int32 Side : {-1,1})
+            {
+                const int32 Facing = bPit ? -1 : (Run.Turn>0. ? Side : -Side);
+                auto B = SampleRoad(Path,true,P.DistanceM,Facing*(P.HalfWidth+4.25));
+                if (!Path.ContainsByPredicate([&](const FRacePoint& Q){return Near(B,Q,Q.HalfWidth+3.9);}))
+                {
+                    if (!E.Boards.ContainsByPredicate([&](const FMarker& Q){return Near(B,Q.Road,22.);}))
+                        E.Boards.Add({B,Metres,Facing});
+                    break;
+                }
+                if (bPit) break;
+            }
+            // Keep a pathological imported draft bounded during live edits.
+            if (E.Boards.Num()>=96) return E;
+        }
+    }
+    return E;
+}
+
 // Measure curvature separately on each side of a tangent join. Averaging at
 // the apex overestimates the free space on the first and last arc segments.
 struct FEdgeLimit { double L, R; };
@@ -308,17 +470,149 @@ struct FSheet
     }
 };
 
+// One vertex-coloured draw section for all equipment. Positions stay in
+// workshop metres and never enter the contact triangles of the road.
+struct FFurniture
+{
+    FSheet Mesh;
+    FVector Base, F, R;
+    const FVector Z{0.,0.,1.};
+
+    void Place(const FRacePoint& P)
+    {
+        Base = {P.X,P.Y,P.Z};
+        F = {std::cos(P.YawRad),std::sin(P.YawRad),0.};
+        R = {-F.Y,F.X,0.};
+    }
+
+    void Face(FVector C, FVector U, FVector V, uint32 RGB)
+    {
+        const FColor Ink = FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB))).ToFColor(false);
+        Mesh.Quad(C-U-V,C+U-V,C-U+V,C+U+V,0.,1.,0.,1.);
+        Mesh.Colors.Append({Ink,Ink,Ink,Ink});
+    }
+
+    void Box(double X, double Y, double Depth, double Width, double Low, double High, uint32 RGB)
+    {
+        const FVector C = Base+F*X+R*Y+Z*(.5*(High+Low));
+        const FVector D=F*(.5*Depth), W=R*(.5*Width), H=Z*(.5*(High-Low));
+        Face(C-D,W,H,RGB); Face(C+D,-W,H,RGB);
+        Face(C-W,-D,H,RGB); Face(C+W,D,H,RGB);
+        Face(C-H,-W,D,RGB); Face(C+H,W,D,RGB);
+    }
+
+    void Board(const FMarker& Marker)
+    {
+        Place(Marker.Road);
+        for (double Side : {-1.,1.}) Box(0.,Side*.88,.13,.12,-.45,.76,0xe6e5d9);
+        Box(0.,0.,.17,2.72,.64,2.10,0x1e272e);
+        // Printed on both sides, with the far face readable in reverse view.
+        const int32 Count = Marker.Metres==50 ? 2 : 3;
+        for (double Side : {-1.,1.})
+        {
+            const FVector Across=R*Side;
+            const FVector C=Base-F*(Side*.088)+Z*1.37;
+            Face(C,Across*1.33,Z*.67,0xfffdf1);
+            Face(C-F*(Side*.006)-Z*.601,Across*1.33,Z*.055,0xea281b);
+            int32 Number=Marker.Metres;
+            for (int32 I=0; I<Count; ++I, Number/=10)
+            {
+                const FVector Centre=C-F*(Side*.009)+Z*.052+Across*((.5*(Count-1)-I)*.82);
+                // Straight-stroke stencils for 0, 1, 2, 3 and 5.
+                const int32 Mask[]={63,6,91,79,0,109};
+                const int32 Segments=Mask[Number%10];
+                for (int32 K=0; K<7; ++K)
+                {
+                    if (!(Segments&(1<<K))) continue;
+                    const bool H=K==0 || K==3 || K==6;
+                    const double X=H ? 0. : K<3 ? .238 : -.238;
+                    const double Y=K==0 ? .426 : K==3 ? -.426 : K==6 ? 0. : K==1 || K==5 ? .213 : -.213;
+                    Face(Centre+Across*X+Z*Y,Across*(H ? .231 : .069),Z*(H ? .069 : .211),0x111921);
+                }
+            }
+        }
+    }
+
+    void Bridge(const FRacePoint& P)
+    {
+        Place(P);
+        const double Span=P.HalfWidth+3.;
+        Box(0.,0.,1.3,2.*Span+1.,5.7,7.1,0x29343b);
+        Box(0.,0.,1.5,2.*Span+1.,7.1,7.3,0xd3dbda);
+        for (double Sign : {-1.,1.})
+        {
+            const double Low=-.65-std::tan(P.BankRad)*Sign*Span;
+            Box(0.,Sign*Span,1.25,1.1,Low,5.7,0x5e7274);
+            Box(0.,Sign*Span,1.65,1.5,Low,Low+1.9,0x244444);
+            Box(0.,Sign*Span,1.69,1.54,Low+1.9,Low+2.,0xd3dbda);
+            for (double Front : {-1.,1.})
+                Face(Base+F*(Front*.66)+R*(Sign*(Span+2.35)*.5)+Z*6.4,
+                     R*(-Front*(Span-2.35)*.43),Z*.19,0x218b83);
+        }
+        // Unlit dual rows. A test drive has no marshal or live start clock.
+        for (int32 I=-2; I<=2; ++I)
+        {
+            Box(-.7,I*.91,.35,.83,5.37,6.97,0x152124);
+            for (double Height : {5.84,6.55})
+            {
+                Box(-.9,I*.91,.30,.82,Height+.32,Height+.39,0x0b141a);
+                const FVector Lens=Base-F*.89+R*(I*.91)+Z*Height;
+                for (int32 J=0; J<4; ++J)
+                {
+                    const double Angle=.25*UE_DOUBLE_PI*J;
+                    const FVector Axis=R*std::cos(Angle)+Z*std::sin(Angle);
+                    const FVector Cross=Z*std::cos(Angle)-R*std::sin(Angle);
+                    Face(Lens,Axis*.277,Cross*.116,Height>6. ? 0x501d20 : 0x123530);
+                }
+            }
+        }
+    }
+};
+
+void DrawEquipment(AWorkshopTerrain& Site, const FEquipment& E, UProceduralMeshComponent* Surface)
+{
+    FFurniture Decor;
+    if (E.bGrid)
+    {
+        const auto Start = Site.Sample(E.Start);
+        const auto Bridge = Site.Sample(E.Bridge);
+        // Keep the crossbeam clear of tall vehicles and steep banked lanes.
+        if (E.bBridge)
+            Decor.Bridge(Bridge);
+        auto Paint=[&](double D,double Across,double Depth,double Width,uint32 Colour)
+        {
+            const auto A=Site.Sample(D-.5*Depth), B=Site.Sample(D+.5*Depth);
+            const double L=Across-.5*Width, H=Across+.5*Width;
+            Decor.Mesh.Quad(Edge(A,L,.012),Edge(A,H,.012),Edge(B,L,.012),Edge(B,H,.012),L,H,D,D+Depth);
+            const auto Ink=FLinearColor::FromSRGBColor(FColor(uint8(Colour>>16),uint8(Colour>>8),uint8(Colour))).ToFColor(false);
+            Decor.Mesh.Colors.Append({Ink,Ink,Ink,Ink});
+        };
+        // Scenery/CircuitWorld.DrawGrid uses three rows and staggered bays.
+        const int32 Columns=FMath::Max(6,int32(Start.HalfWidth*2.));
+        const double Tile=2.*Start.HalfWidth/Columns;
+        for (int32 I=0; I<Columns; ++I)
+            for (int32 J=-1; J<=1; ++J)
+                Paint(E.Start+J*Tile,(I+.5)*Tile-Start.HalfWidth,Tile,Tile,(I+J)%2 ? 0xfaf8eb : 0x1d2123);
+        for (int32 I=0; I<20 && 12.+8.*I<=Site.LengthM()*.4; ++I)
+        {
+            const double D=E.Start-10.-8.*I;
+            const auto P=Site.Sample(D);
+            if (P.HalfWidth<3. || std::cos(P.YawRad-Start.YawRad)<.99) break;
+            const double X=P.HalfWidth*(I%2 ? -.42 : .42);
+            Paint(D,X,.38,3.2,0xfaf8eb);
+            for (double Side : {-1.,1.}) Paint(D-1.19,X+1.41*Side,2.,.38,0xfaf8eb);
+        }
+        for (const auto& B : E.Boards) Decor.Board(B);
+    }
+    Decor.Mesh.Submit(Surface,7);
+}
+
 struct FSeat
 {
     double D2 = 1.e30, Height = 0., Margin = 1.e15, Ceiling = 1.e15;
 };
 
-double Closest(const FRacePoint& A, const FRacePoint& B, double X, double Y, double& T)
-{
-    const double DX = B.X-A.X, DY = B.Y-A.Y, U = X-A.X, V = Y-A.Y;
-    T = FMath::Clamp((DX*U + DY*V)/FMath::Max(1.e-12,DX*DX+DY*DY),0.,1.);
-    return (U-DX*T)*(U-DX*T)+(V-DY*T)*(V-DY*T);
-}
+
 }
 
 AWorkshopTerrain::AWorkshopTerrain()
@@ -357,18 +651,25 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
         }
         if (auto* Paint = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Effects/Tread.Tread"),
                                                        nullptr,LOAD_Quiet|LOAD_NoWarn))
-            for (int32 I : {2,3,5}) Surface->SetMaterial(I,Paint);
+            for (int32 I : {2,3,5,7}) Surface->SetMaterial(I,Paint);
         Trees->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Tree.Tree"),nullptr,LOAD_Quiet|LOAD_NoWarn));
         Rocks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Rock03.Rock03"),nullptr,LOAD_Quiet|LOAD_NoWarn));
     }
     Cached = Design;
-    bPlayable = MakePath(Design,Path) > 8.;
+    using namespace TrackLab::WorkshopRoad;
+    TArray<FRun> Runs;
+    bPlayable = MakeRoad(Design,Path,&Runs) > 8.;
     for (const auto& P : Path)
         if (std::abs(P.Curvature)*(P.HalfWidth+.1) >= 1.) bPlayable = false;
+    auto Equipment = bPlayable ? Plan(Path,Runs,Cached.PitSegment) : FEquipment{};
+    StartDistanceM = Equipment.Start;
     BuildHills();
     BuildRibbon();
+    DrawEquipment(*this,Equipment,Surface);
+    bGridPlaced = Equipment.bGrid;
+    BrakeBoards = MoveTemp(Equipment.Boards);
     return bPlayable;
 }
 
@@ -395,9 +696,22 @@ void AWorkshopTerrain::BuildHills()
         X0 = Left;
         Y0 = Top;
         Base.SetNum(Grid*Grid);
+        Turf.SetNum(Grid*Grid);
         for (int32 J=0; J<Grid; ++J)
         for (int32 I=0; I<Grid; ++I)
-            Base[J*Grid+I] = WorkshopHeight(X0+I*Cell,Y0+J*Cell);
+        {
+            const double X = X0+I*Cell, Y = Y0+J*Cell;
+            Base[J*Grid+I] = WorkshopHeight(X,Y);
+            // The close grass texture averages away from the plan camera.
+            // Break up the long mowing bands at two intermediate scales,
+            // anchored in metres and cached across edits of the same patch.
+            const float Swale = FMath::PerlinNoise2D(FVector2D(.023*X+.012*Y,.034*Y-.008*X));
+            const float Clump = FMath::PerlinNoise2D(FVector2D(.104*X-.02*Y,.097*Y+.037*X));
+            const float Light = FMath::Clamp(.80f+.21f*Swale+.32f*Clump,.54f,1.f);
+            const float Straw = FMath::Clamp(.5f+.95f*Swale,0.f,1.f);
+            Turf[J*Grid+I] = FColor(uint8((188.f+63.f*Straw)*Light),uint8(253.f*Light),
+                                    uint8((240.f-53.f*Straw)*Light));
+        }
         BuildRidges(Surface.Get(),6,Base,Grid,Grid,Cell,X0,Y0);
     }
     TArray<FSeat> Seats;
@@ -468,7 +782,17 @@ void AWorkshopTerrain::BuildHills()
         const double DY = Land[K+Grid*(J<Grid-1)]-Land[K-Grid*(J>0)];
         Hills.N.Add(FVector(-DX,-DY,2.*Cell).GetSafeNormal());
     }
-    Hills.Colors.Init(FColor::White,Land.Num());
+    Hills.Colors = Turf;
+    FVector2D ShadeDirection = FVector2D::ZeroVector;
+    for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
+    {
+        const FVector Beam = Sun->GetActorForwardVector();
+        if (Beam.Z<-.05)
+        {
+            ShadeDirection = FVector2D(Beam.X,Beam.Y)/FMath::Max(.5,-Beam.Z);
+            break;
+        }
+    }
     FRandomStream Random(54213);
     TArray<FTransform> Forest, Stones;
     TArray<int32> Keep;
@@ -518,15 +842,20 @@ void AWorkshopTerrain::BuildHills()
             // Canopy occlusion remains legible from the distant plan camera
             // beyond the range of fine dynamic shadow maps.
             if (!Trees->GetStaticMesh()) continue;
-            for (int32 J=Row-3; J<=Row+3; ++J)
-            for (int32 L=Col-3; L<=Col+3; ++L)
+            const double Crown = Trees->GetStaticMesh()->GetBoundingBox().GetSize().Z*.004*Tall;
+            const FVector2D Drift = ShadeDirection*FMath::Min(1.7*Size,Crown);
+            for (int32 J=FMath::Max(0,Row-4); J<=FMath::Min(Grid-1,Row+4); ++J)
+            for (int32 L=FMath::Max(0,Col-4); L<=FMath::Min(Grid-1,Col+4); ++L)
             {
-                const double Dist2 = ((L-U)*(L-U)+(J-V)*(J-V))*Cell*Cell;
-                const double Shade = FMath::SmoothStep(0.,1.,Dist2/(12.*Size*Size));
-                auto& Tint = Hills.Colors[J*Grid+L];
-                Tint.R = FMath::Min(Tint.R,uint8(60.+195.*Shade));
-                Tint.G = FMath::Min(Tint.G,uint8(87.+168.*Shade));
-                Tint.B = FMath::Min(Tint.B,uint8(74.+181.*Shade));
+                const FVector2D Patch = FVector2D(L-U,J-V)*Cell;
+                const double Contact = FMath::SmoothStep(0.,1.,Patch.SizeSquared()/(6.*Size*Size));
+                const double Canopy = FMath::SmoothStep(0.,1.,(Patch-Drift).SizeSquared()/(10.*Size*Size));
+                const double Shade = FMath::Min(Contact,.21+.79*Canopy);
+                const int32 At = J*Grid+L;
+                auto& Tint = Hills.Colors[At];
+                Tint.R = FMath::Min(Tint.R,uint8(Turf[At].R*(.24+.76*Shade)));
+                Tint.G = FMath::Min(Tint.G,uint8(Turf[At].G*(.31+.69*Shade)));
+                Tint.B = FMath::Min(Tint.B,uint8(Turf[At].B*(.38+.62*Shade)));
             }
         }
     }
@@ -659,7 +988,7 @@ void AWorkshopTerrain::BuildRibbon()
             Strip(Grass,OuterA,Outside(A,U),OuterB,Outside(B,V),0.,0.,FColor::White);
         }
     }
-    if (LengthM()>1.)
+    if (!Cached.bClosed && LengthM()>1.)
     {
         const auto& A = Path[0];
         const auto B = Sample(.38);
@@ -676,31 +1005,7 @@ void AWorkshopTerrain::BuildRibbon()
 
 TrackLab::FRacePoint AWorkshopTerrain::Sample(double DistanceM, double OffsetM) const
 {
-    if (Path.Num()<2) return {};
-    const double Length = LengthM();
-    double D = Cached.bClosed ? std::fmod(DistanceM,Length) : FMath::Clamp(DistanceM,0.,Length);
-    if (D<0.) D+=Length;
-    int32 Lo = 0, Hi = Path.Num()-1;
-    while (Hi-Lo>1)
-    {
-        const int32 Mid = (Hi+Lo)/2;
-        if (Path[Mid].DistanceM<=D) Lo=Mid;
-        else Hi=Mid;
-    }
-    auto P = Path[Lo];
-    const auto& B = Path[Hi];
-    const double T = (D-P.DistanceM)/(B.DistanceM-P.DistanceM);
-    P.DistanceM = D;
-    P.OffsetM = OffsetM;
-    P.YawRad += T*std::remainder(B.YawRad-P.YawRad,UE_DOUBLE_TWO_PI);
-    P.BankRad = FMath::Lerp(P.BankRad,B.BankRad,T);
-    P.Grade = FMath::Lerp(P.Grade,B.Grade,T);
-    P.HalfWidth = FMath::Lerp(P.HalfWidth,B.HalfWidth,T);
-    P.Curvature = FMath::Lerp(P.Curvature,B.Curvature,T);
-    P.X = FMath::Lerp(P.X,B.X,T)-OffsetM*std::sin(P.YawRad);
-    P.Y = FMath::Lerp(P.Y,B.Y,T)+OffsetM*std::cos(P.YawRad);
-    P.Z = FMath::Lerp(P.Z,B.Z,T)-OffsetM*std::tan(P.BankRad);
-    return P;
+    return TrackLab::WorkshopRoad::SampleRoad(Path,Cached.bClosed,DistanceM,OffsetM);
 }
 
 TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRaceWheel* Wheel) const
@@ -817,6 +1122,50 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabEquipment, "TrackLab.Workshop.Equipment",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabEquipment::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    using namespace TrackLab::WorkshopRoad;
+    // The collinear midpoint must not shorten the measured braking approach.
+    FTrackDesign D;
+    D.Points={{0.,0.,40.},{250.,0.,40.},{500.,0.,40.},{500.,300.,40.},{0.,300.,40.}};
+    TArray<FRacePoint> Path;
+    TArray<FRun> Runs;
+    MakeRoad(D,Path,&Runs);
+    const auto E=Plan(Path,Runs,1);
+    const auto Start=SampleRoad(Path,true,E.Start,0.);
+    const auto Bridge=SampleRoad(Path,true,E.Bridge,0.);
+    TestTrue(TEXT("Sixty percent of 420 m, then aligned 24 m bridge"),E.bGrid && E.bBridge &&
+        std::abs(Start.X-292.)<.001 && std::abs(Bridge.X-316.)<.001 &&
+        std::abs(Start.Y)+std::abs(Bridge.Y)+std::abs(Bridge.YawRad)<.001);
+    int32 Found=0;
+    for (const auto& B : E.Boards)
+    {
+        if (std::abs(B.Road.Y+10.25)<.001 && std::abs(B.Road.X+B.Metres-460.)<.001 && B.Side==-1) ++Found;
+        for (const auto& C : E.Boards)
+        {
+            if (&B==&C) continue;
+            const double X=B.Road.X-C.Road.X,Y=B.Road.Y-C.Road.Y;
+            if (X*X+Y*Y<22.*22.) return false;
+        }
+    }
+    TestTrue(TEXT("Real turn-in gives 300, 200, 100 and 50 m boards"),Found==4);
+    const auto Pinned=Plan(Path,Runs,2);
+    TestTrue(TEXT("Shorter pinned straight moves the start"),
+        std::abs(SampleRoad(Path,true,Pinned.Start,0.).Y-172.)<.001);
+    // Shift one non-adjacent segment across the support footprint.
+    Path[0].X=316.;
+    Path[0].Y=9.;
+    TestFalse(TEXT("Blocked support suppresses the bridge"),Plan(Path,Runs,1).bBridge);
+    D.bClosed=false;
+    MakeRoad(D,Path,&Runs);
+    TestFalse(TEXT("Open drafts clear all equipment"),Plan(Path,Runs,2).bGrid);
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabManualKerbs, "TrackLab.Workshop.ManualKerbs",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
