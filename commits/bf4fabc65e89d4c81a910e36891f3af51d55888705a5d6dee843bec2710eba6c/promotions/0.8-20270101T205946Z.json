@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "bf4fabc65e89d4c81a910e36891f3af51d55888705a5d6dee843bec2710eba6c",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T205946Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows 28 Unreal checks, 49 dry and wet review frames, GT contact and two tall-truck recoveries. Full history and effects remain open."
+}
