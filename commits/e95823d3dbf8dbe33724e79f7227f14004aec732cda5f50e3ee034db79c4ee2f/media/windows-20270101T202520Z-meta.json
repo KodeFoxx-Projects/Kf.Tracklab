@@ -1,0 +1,15 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T202520Z",
+  "caption": "Blender studio studies on Windows, jackdaw at 1100 x 740 and recovery rig at 1100 x 664. Development geometry only.",
+  "files": [
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-Model-after-flight.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-Model-after-portrait.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-Model-before-flight.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-Model-before-portrait.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-hoist.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202520Z-loaded.png"
+  ]
+}
