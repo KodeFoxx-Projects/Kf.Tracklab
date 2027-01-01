@@ -1,6 +1,6 @@
 {
   "schema": "tracklab-qa-catalog-v1",
-  "updatedAtUtc": "20270101T235131Z",
+  "updatedAtUtc": "20270101T235354Z",
   "versions": {
     "0.7": {
       "version": "0.7",
@@ -24,7 +24,7 @@
       "status": "active",
       "updatedAtUtc": "20261231T092711Z",
       "latestPromotedSha": "f1ae697552c36c016f18c87469ec2d6b5f5c2adab6dc1ffe9f50ae9b45227df8",
-      "promotedAtUtc": "20270101T235131Z"
+      "promotedAtUtc": "20270101T235354Z"
     }
   }
 }
