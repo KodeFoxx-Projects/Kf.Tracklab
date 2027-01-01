@@ -88,13 +88,12 @@ def impact_scuffs(body, amount):
     rubber = finish("Impact scuff | Rubber drag", (.006,.006,.005), .01,.89)
     primer = finish("Impact scuff | Fractured primer", (.071,.061,.049), .03,.84)
     paint = finish("Impact scuff | Barrier transfer", (.103,.087,.063), .025,.86)
-    metal = finish("Impact scuff | Bright scores", (.098,.088,.077), .13,.78)
     geometry = {}
     filmed = any(o.name.startswith("Left door | GT | Decal") for o in bpy.context.scene.objects)
     width, top, side = body["_gt_width"], body["gt_z"], body["gt_side"]
 
     def patch(crown, head, length, severity, seed):
-        rng = Random(seed)
+        rng = Random(seed+(607 if bpy.context.scene.get('race_right_impact') else 0))
         rand = rng.uniform
         scale = .32 + .68*severity
         span = length*scale
@@ -122,20 +121,21 @@ def impact_scuffs(body, amount):
                 if i:
                     faces.append((k-2,k,k+1,k-1))
 
-        # A soft dark smear, torn strips of transferred paint and metallic hairlines.
-        for lane in (-.023,.008,.021):
-            drag(rubber,rand(0,.35),rand(.85,1),lane,rand(.015,.028),1)
-            for _ in range(3):
+        # Painted composite exposes primer, not polished metal. Keep the
+        # broken coating inside the tyre drag instead of scoring clean paint.
+        for lane in (rand(-.032,-.011),rand(-.006,.010),rand(.013,.029)):
+            drag(rubber,rand(0,.35),rand(.76,1),lane,rand(.011,.022),1)
+            for _ in range(rng.randint(1,3)):
                 a = rand(.17,.79)
-                drag(rng.choice((paint,primer)),a,min(1,a+rand(.08,.38)),
-                     lane+rand(-.006,.006),rand(.0015,.005),rand(2,4))
-        for _ in range(11):
-            drag(rng.choice((rubber,metal,paint)),rand(0,.52),rand(.58,1),
+                drag(rng.choice((paint,primer)),a,min(1,a+rand(.038,.19)),
+                     lane+rand(-.004,.004),rand(.0006,.0023),rand(2,4))
+        for _ in range(8):
+            drag(rubber,rand(0,.52),rand(.58,1),
                  rand(-.052,.052),rand(.00048,.00155),rand(5,7))
-        for _ in range(32):
+        for _ in range(22):
             a = rng.triangular(.12,.95,.79)
             drag(rng.choice((rubber,primer,paint)),a,a+rand(.006,.045),
-                 rand(-.046,.044),rand(.001,.004),rand(8,10))
+                 rand(-.046,.044),rand(.00075,.0026),rand(8,10))
 
     patch(True,1.763,.625,amount,8501)
     # Secondary contact behind the wheel follows deeper impacts only.

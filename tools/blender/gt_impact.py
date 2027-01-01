@@ -659,6 +659,8 @@ def scar_nose(body, amount):
     if amount < .10:
         return
     rng = Random(774)
+    # Independent secondary wear keeps the lens fracture stream unchanged.
+    wear = Random(311 if bpy.context.scene.get('race_right_impact') else 527)
     top = body['gt_z']
     raw = bpy.data.materials['Impact scuff | Fractured primer']
     white = bpy.data.materials['Impact scuff | Barrier transfer']
@@ -690,13 +692,19 @@ def scar_nose(body, amount):
             q = rng.uniform(.328,.368) if face else 2.08+(y+.60)*.40+rng.uniform(-.092,.078)
             rake = rng.uniform(-.006,.002) if face else (stop-y)*rng.uniform(.24,.54)
             width = rng.uniform(.0015,.008) * (.44+amount)
-            mark((y,q),(stop,q+rake),width*1.36,black,.0018,face)
+            scale = wear.uniform(.39,1.)
+            shift = wear.uniform(-.027,.023)
+            stop = min(-.056,y+shift+(stop-y)*scale)
+            y += shift
+            q += wear.uniform(-.008,.008)
+            rake = rake*scale+wear.uniform(-.004,.002)
+            mark((y,q),(stop,q+rake),width*wear.uniform(.38,1.14),black,.0018,face)
             if i%3==0:
                 a = y+.16*(stop-y)
                 b = y+.59*(stop-y)
-                mark((a,q+.16*rake+.002),(b,q+.59*rake+.001),width*.29,raw,.0022,face)
+                mark((a,q+.16*rake+.002),(b,q+.59*rake+.001),width*.17,raw,.0022,face)
             if i%6==0:
-                mark((y,q+.001),(stop-.003,q+rake),width*.24,rng.choice((raw,white)),.0024,face)
+                mark((y,q+.001),(stop-.003,q+rake),width*.12,rng.choice((raw,white)),.0024,face)
 
     if .2 <= amount < .7:
         # Fracture the retained bezel, leaving a dark pocket behind the broken optics.

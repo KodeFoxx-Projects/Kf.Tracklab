@@ -20,6 +20,7 @@ def points(mesh):
 
 
 def reverse_jig(scene):
+    scene['race_right_impact'] = True
     flip = Matrix.Diagonal((1.,-1.,1.,1.))
     for obj in list(scene.objects):
         if obj.type!='MESH' or obj.name[:3] in {'FL_', 'FR_', 'RL_', 'RR_'}:

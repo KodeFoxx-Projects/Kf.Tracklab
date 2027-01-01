@@ -323,7 +323,7 @@ def _split(obj, slots, target, out, advance, length, width, severity, seed, line
     return count
 
 
-def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False):
+def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False,glance=False):
     """Dab sheared contact streaks only on actual, exposed painted surfaces."""
     points,polys = [],[]
     for obj,slots in objects:
@@ -334,25 +334,45 @@ def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False):
         return 0
     tree = BVHTree.FromPolygons(points,polys)
     verts,faces,indices = [],[],[]
-    rng = Random(seed)
+    # Keep the fracture jig repeatable. Only secondary deposits vary by
+    # vehicle and struck side. A broken streak follows one grazing contact.
+    variant = scene.get('race_transfer_seed',0)
+    rng = Random(seed+variant)
     out.normalize()
     axis = (axis-out*axis.dot(out)).normalized()
     across = out.cross(axis)
-    for lane in range(31 if chips else 40):
+    rake = rng.uniform(-.13,.08) if variant else 0.
+    lanes = (23 if chips else 26) if variant else (31 if chips else 40)
+    for lane in range(lanes):
         base = rng.uniform(-.51,.51)*width
         size = width*rng.uniform(.015,.092) * (.36 if lane>=15 else 1.)
         x0 = rng.uniform(-.55,-.16)
         span = rng.uniform(.35,.99)
         slope = rng.uniform(-.08,.06)
+        if variant:
+            slope = .55*slope+rake
+            span *= rng.uniform(.44,1.08)
+            gap = rng.uniform(.12,.78)
+            missing = rng.uniform(.02,.17) if lane%3 else 0.
+            chip = rng.uniform(.2,.8) if lane < 9 and rng.random() < .58 else -1.
         prev = None
         index = 0 if lane<12 or rng.random()>.39 else 1
+        if glance:
+            # A broad dull deposit at first contact breaks into thin dark
+            # arcs where the rubber skips across the painted leading edge.
+            index = 1 if lane < 5 or lane%3 == 0 else 0
+            size *= .81 if lane < 5 else .32
+            if lane < 5:
+                base *= .45
+                span *= .78
         for i in range(48):
             t = i/47
             x = x0+span*t
             y = base+length*(slope*x+.2*x*x)+rng.uniform(-.32,.32)*size
             p = target+axis*(x*length)+across*y
             hit = tree.ray_cast(p+out*.30,-out,.60)[0]
-            if hit is None or rng.random() < (.032 if lane<18 else .17):
+            skip = .10 if glance else .032 if lane<18 else .17
+            if hit is None or (variant and abs(t-gap)<missing) or rng.random() < skip:
                 prev = None
                 continue
             hit += out*(.0017+.000037*lane)
@@ -364,11 +384,11 @@ def _rub(scene,objects,target,out,axis,length,width,group,seed,chips=False):
                 indices.append(index)
                 # Primer catches the high side of a few tyre tracks. Reuse
                 # their ray hits so a chip cannot bridge a missing panel.
-                if chips and lane<11 and (i+lane*7)%27 in range(5,12):
+                if chips and (abs(t-chip)<.065 if variant else lane<11 and (i+lane*7)%27 in range(5,12)):
                     k = len(verts)
                     a = prev+out*.00155+edge*.81
                     b = hit+out*.00155+d*.81
-                    thin = across*(.00068+.00055*sin(11*lane+5*i))
+                    thin = across*(.00068+.00055*sin(11*lane+5*i))*(.48 if variant else 1.)
                     verts.extend((a-thin,b-thin,b+thin,a+thin))
                     faces.append((k,k+1,k+2,k+3))
                     indices.append(2)
@@ -394,6 +414,9 @@ def tear(scene,model,amount,separated,pivots=None,offroad=False):
         return
     bpy.context.view_layer.update()
     cuts = streaks = 0
+    salts = {'GT':417,'Clio':1031,'M2':1553,'Apex':2027}
+    if model in salts:
+        scene['race_transfer_seed'] = salts[model]+(271 if scene.get('race_right_impact') else 0)
     if model=='GT':
         def part(prefix):
             return [(o,{0}) for o in scene.objects if o.type=='MESH' and o.name.startswith(prefix)
@@ -478,7 +501,12 @@ def tear(scene,model,amount,separated,pivots=None,offroad=False):
         scale = 1.18
         cuts = _split(obj,slots,centre,normal,direction,.20*scale,.12*scale,amount,83,
                       lined=True,group=group)
-        streaks = _rub(scene,skins,centre,out,direction,.43*scale,.087*scale,group,38,chips=True)
+        # Sweep laterally across the bonnet. Projecting the punch vector
+        # nearly along the casting ray made a vertical comb on the nose.
+        glancing = {'Apex':(.27,.98,.11),'Clio':(.49,.81,-.12),'M2':(.39,.89,.23)}
+        sweep = Vector(glancing[model]) if model in glancing else direction
+        streaks = _rub(scene,skins,centre,out,sweep,.43*scale,.087*scale,group,38,
+                       chips=True,glance=model in glancing)
         if separated:
             rig = run_path(str(Path(__file__).with_name('race_upright.py')))
             rig['broken_mount'](scene,model,pivots['LampL'])

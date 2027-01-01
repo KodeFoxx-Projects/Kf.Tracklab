@@ -200,7 +200,7 @@ def finish(mat,failed):
     return record
 
 
-def fracture(asset,name,groups):
+def fracture(asset,name,groups,right=False):
     """Press, split and score a damaged piece in local GLB coordinates (X, Z, Y).
 
     The baseline is untouched. Fracture lines are projected onto the evaluated
@@ -276,11 +276,21 @@ def fracture(asset,name,groups):
     scars, glints = [],[]
     # Staggered branching fractures in the optical cover. Metal and carbon get
     # parallel scuff tracks with a ragged exposed fibre/primer edge instead.
-    for i in range(10 if lens else 17):
+    # Keep the hole, fold and lens jig independent of these surface scores.
+    # The right jig is still reflected here. Its name alone cannot identify it.
+    keyed = not lens and asset.model in ('GT','Clio','M2','Apex')
+    if keyed:
+        key = (asset.model+'/'+name+('/R' if right else '/L')).encode()
+        rng = np.random.default_rng(int.from_bytes(hashlib.sha256(key).digest()[:4],'little'))
+    for i in range(10 if lens else 8 if keyed else 17):
         angle = rng.uniform(-np.pi,np.pi) if lens else rng.uniform(-.47,-.15)
         p = np.zeros(2) if lens else np.array([-size*.69,rng.uniform(-.45,.45)*size])
         length = size*rng.uniform(.52,1.66)
         width = rng.uniform(.00068,.00158) if lens else rng.uniform(.00084,.00366)
+        if keyed:
+            width *= .34
+            length *= rng.uniform(.36,.86)
+            p[0] += size*rng.uniform(-.11,.58)
         prior = None
         for k in range(17):
             angle += rng.uniform(-.34,.34) if lens else rng.uniform(-.067,.067)
@@ -316,6 +326,8 @@ def fracture(asset,name,groups):
         if asset.model=='GT':
             tint = .34 if not lens else (.43 if label=='Crazed lens' else .23)
             color,metal,rough = ([component*tint for component in color],.09,.63 if lens else .79)
+        elif keyed:
+            color,metal,rough = ([component*.5 for component in color],.035,.74)
         mat = bpy.data.materials.get(label) or make(label,color,metal,rough)
         faces = np.array(pieces,dtype=np.float32)
         a,b,c = faces.transpose(1,0,2)
@@ -444,7 +456,7 @@ class Asset:
         # Avoid cutting through the radiator bezel or the exposed cores a second time.
         aero = self.model in ('Vela','Montier','Aster') and name in ('HurtLampL','HurtCornerL')
         if not aero and name.startswith(('Loose','Hurt')) and name!='HurtBody':
-            fracture(self,name,groups)
+            fracture(self,name,groups,right)
 
         if quadrants and name.endswith('Body'):
             cut = quadrants['divide'](groups,'LR' if name=='Body' else 'L')
