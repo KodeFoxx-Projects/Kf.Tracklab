@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T191137Z",
+  "caption": "Windows Blender Cycles 1280x800. Matched offset scrape before and after the exporter correction. Authoring views only.",
+  "files": [
+    "commits/8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e/media/windows-20270101T191137Z-Clio-1000-scrape-before.png",
+    "commits/8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e/media/windows-20270101T191137Z-Clio-1000-scrape-after.png",
+    "commits/8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e/media/windows-20270101T191137Z-M2-1000-scrape-before.png",
+    "commits/8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e/media/windows-20270101T191137Z-M2-1000-scrape-after.png"
+  ]
+}
