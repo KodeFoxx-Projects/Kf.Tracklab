@@ -88,7 +88,7 @@ def gt_setup(crush,quadrants=None,right=False):
     return pivots
 
 
-def components(model,crush,quadrants=None,right=False):
+def components(model,crush,quadrants=None,right=False,blade_rows=None):
     if model=='GT':
         return gt_setup(crush,quadrants,right)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -100,6 +100,8 @@ def components(model,crush,quadrants=None,right=False):
     else:
         result = script('race_'+model.lower())['build'](scene)
     bpy.context.view_layer.update()
+    if quadrants and not crush and model not in ('Vela','Montier'):
+        result['pivots'].update(script('race_wipers')['build'](scene,model,blade_rows))
     if right:
         quadrants['reverse_jig'](scene)
     if crush and quadrants:
@@ -470,6 +472,12 @@ class Asset:
         if quadrants and name.endswith('Body'):
             cut = quadrants['divide'](groups,'LR' if name=='Body' else 'L')
             for corner,pieces in cut.items():
+                # Restore seam geometry before failing optics. Otherwise the
+                # shared cut can reintroduce a powered full-width lamp strip.
+                suffix = corner[0]+'R' if right else corner
+                if right:
+                    reflect(pieces)
+                quadrants['register_border'](self.borders,suffix,pieces,name!='Body')
                 if name!='Body' and (corner.startswith('R') or self.model=='Ironvale'):
                     # The optical material also serves the centre rain light.
                     # Keep its central triangles powered after a local impact.
@@ -481,7 +489,9 @@ class Asset:
                         if not marker and record['name'] not in ('Aero_running_light','Aero_ruby_lens','Tail_lens'):
                             continue
                         faces = np.concatenate(chunks)
-                        outer = np.abs(faces[:,:,2].mean(axis=1))>.11
+                        # A single triangle can span from the centreline to
+                        # the end of a rear light bar. Only keep whole central pods.
+                        outer = np.max(np.abs(faces[:,:,2]),axis=1)>.11
                         if marker:
                             # Keep roof beacons alive after the rear cluster fails.
                             outer &= abs(faces[:,:,0].mean(axis=1))>(1.37 if self.model=='FunCup' else 2.45)
@@ -499,10 +509,6 @@ class Asset:
                                 pbrMetallicRoughness=dict(baseColorFactor=colour,
                                 metallicFactor=.21,roughnessFactor=.48)))
                         pieces[self.material_ids[dark]].append(faces[outer])
-                suffix = corner[0]+'R' if right else corner
-                if right:
-                    reflect(pieces)
-                quadrants['register_border'](self.borders,suffix,pieces,name!='Body')
                 if self.model=='GT' and name=='WreckBody' and suffix.startswith('F'):
                     fold = script('gt_impact')['fold_plates']
                     for slot,chunks in pieces.items():
@@ -876,10 +882,9 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
-            if 'ParkedWipers' in grouped:
-                asset.add('ParkedWipers',grouped['ParkedWipers'],pivots['Body'],deps)
-            if 'Wiper' in pivots:
-                asset.add('Wiper',grouped['Wiper'],pivots['Wiper'],deps)
+            for name in ('Wiper','WiperR'):
+                if name in pivots:
+                    asset.add(name,grouped[name],pivots[name],deps)
             for mount in ('LampL','LampR','CornerL','CornerR','Lip'):
                 asset.add('Loose'+mount,grouped[mount],pivots[mount],deps)
             for corner in ('FL','FR','RL','RR'):

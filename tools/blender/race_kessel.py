@@ -3,6 +3,8 @@ from math import sin, cos, pi, tau
 from pathlib import Path
 from runpy import run_path
 
+_rear_parts=run_path(str(Path(__file__).with_name("race_truck_rear.py")))
+
 
 _truck=run_path(str(Path(__file__).with_name('race_truck.py')))
 _parts=_truck['parts']
@@ -100,10 +102,8 @@ def _front(scene,m):
 
 def _rear(scene,m):
     p=Part('Rear undersling and turntable')
-    p.turn((-1.923,0,.716),(0,0,1),[(0,.321),(.154,.342),(.162,.45),
-                                     (.258,.45),(.278,.423)],m.black,56)
-    p.turn((-1.923,0,.986),(0,0,1),[(0,.286),(.026,.275)],m.alloy,36)
-    p.box((-2.178,0,1.007),(.392,.149,.029),m.ink,.005)
+    _rear_parts['coupling'](p,m,False)
+    _rear_parts['underride'](p,m,False)
     for s in (-1,1):
         p.box((-1.43,s*.544,.754),(2.616,.159,.178),m.black,.027)
         p.box((-1.178,s*.763,1.094),(.128,.793,.065),m.alloy,.013)

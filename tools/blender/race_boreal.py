@@ -3,6 +3,8 @@ from math import sin, cos, pi, tau
 from pathlib import Path
 from runpy import run_path
 
+_rear_parts=run_path(str(Path(__file__).with_name("race_truck_rear.py")))
+
 
 _truck=run_path(str(Path(__file__).with_name('race_truck.py')))
 _parts=_truck['parts']
@@ -106,9 +108,7 @@ def _nose(scene,m):
 
 def _tail(scene,m):
     p=Part('Tail louvres, wing pylons and diffuser')
-    for j in range(6):
-        x=-.901-.157*j
-        p.box((x,0,2.449-.135*j),(.214,1.217-.078*j,.064),m.black,.017,axis=2)
+    _rear_parts['duct'](p,m)
     for s in (-1,1):
         p.rod((-2.251,s*.694,1.123),(-2.585,s*.712,1.743),.063,m.black,14)
         p.rod((-2.694,s*.698,1.104),(-2.561,s*.712,1.737),.033,m.alloy,12)

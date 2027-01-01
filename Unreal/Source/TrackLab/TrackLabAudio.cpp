@@ -427,6 +427,9 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Roof += Tone * C.RoofVelocity;
             const double Patter = Rain * (1. - .68 * Unit(1.6 * Speed)) *
                 (.27 * C.Roof + .036 * (C.Mid - C.Low) + .009 * (Noise - C.Mid));
+            // A short ramp smooths game-thread updates and cabin camera cuts.
+            C.Wipe += .0013 * (T.Wipe[S] - C.Wipe);
+            const double Blade = C.Wipe * (.087 * C.Low + .037 * (C.Mid - C.Low));
             C.Scrape += (T.Scrape[S] > C.Scrape ? .002 : .00035) * (T.Scrape[S] - C.Scrape);
             const double Rasp = std::max(C.Graze, C.Scrape);
             C.Grind += .002 * (T.Grind[S] - C.Grind);
@@ -449,7 +452,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Hit *= .99979;
             C.Graze *= .99991;
             const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Tread
-                             + Patter + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
+                             + Patter + Blade + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Vehicle = Mix + Cabin * (.81 * C.Cabin - Mix);
             const double Sample = Gain * (Vehicle * (1.-.72*Radio.Duck) + 1.15*Engineer);
@@ -648,6 +651,15 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     // Falling rain follows the weather. Tyre spray follows each contact patch,
     // including the Workshop's water film and wet patches after the rain.
     if (Source->RainOnVehicle()) Mix.Rain = Source->HasScreen(Id) ? 1. : .45;
+    // Crank travel is sinusoidal. Follow its speed and pan across the glass
+    // through the last return stroke, even after falling rain has stopped.
+    const double Sweep=Source->CabinSweep();
+    if (Sweep>0. && Sweep<1.)
+    {
+        const double Motion=2.*std::sqrt(Sweep*(1.-Sweep));
+        Mix.Wipe[0]=Motion*(.80+.40*Sweep);
+        Mix.Wipe[1]=Motion*(1.20-.40*Sweep);
+    }
     if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
     {
         for (int32 S=0; S<2; ++S)

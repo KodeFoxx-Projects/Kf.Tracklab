@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex handover. Added 39 moving blades on 21 closed cars, cockpit stroke sound, independent Workshop rain, paint runoff, drips and speed blur. Reshaped the GT and Fun Cup tails and three race truck rears. Corrected damaged lamp seams and rear wheel clearance. Grouped vehicle imports now verify all outputs before retiring backups. Windows Development passed 33 Unreal tests, 2 importer tests, 147 fleet captures and matched high-speed passes. Hardware listening, cockpit visibility, impact and release review continue (#325 #327 #329 #332 #333 #335 #337 #339 #341 #342 #343 #349 #356).
+
 Codex handover. Restored Workshop lakes, shoreline shading and open-road start clearance. Calibrated 21 cabin openings, recorded wiper sweeps and included wet optics in benchmark runs. Tyre condition now includes flat spots and the service display shows the selected compound. Windows Development passed 33 Unreal checks. Physical blades beyond the GT and player verification remain open (#325 #329 #332 #335 #337 #339 #343 #347 #351 #353 #356).
 
 Codex handover. Added the sixth driving camera, automatic windscreen wiping, wet paint and glass, selectable pit tyres and wheel-specific wet grip. Fixed solo service weather, rain audio, pit idle and recorded cockpit cuts. Rebuilt 18 parked blade sets and the articulated GT in Blender. Windows Development passed 33 Unreal tests and a cold shader comparison on Brands Hatch Indy. Other enclosed cars still use projected blades. Cockpit masks, listening, hardware and the packaged build need further review. #325 #329 #332 #333 #335 #339 #343 #351

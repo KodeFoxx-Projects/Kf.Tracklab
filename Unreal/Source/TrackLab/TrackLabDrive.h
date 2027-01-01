@@ -91,7 +91,7 @@ public:
     bool bLensDrops = true;
     // Snapshot when writing the frame report, outside the timed interval.
     int32 SubmittedDroplets = 0;
-    bool HasBladeInMotion() const { return PresentedBlade>=0.f || WiperSweep()>0.f; }
+    bool HasBladeInMotion() const { return Visuals.Contains(TEXT("Wiper")) && WiperSweep()>0.f; }
     void SetBroadcast(int32 Era, int32 Tape);
     int32 PartsReleased = 0;
     double Elapsed = 0.0;
@@ -130,7 +130,11 @@ public:
     TrackLab::FRaceWater TrackWater;
     double SweptM = 0.;
     bool bRaining = false;
-    bool RainOnVehicle() const { return bRaining && !Workshop; }
+    bool RainOnVehicle() const { return Workshop ? bTestRain : bRaining; }
+    float CabinSweep() const
+    {
+        return CabinActive() ? WiperSweep() : 0.f;
+    }
     bool bSelecting = false;
     double ServiceTime = -1.;
     TrackLab::ERaceTyre PitTyre = TrackLab::ERaceTyre::Baseline;
@@ -159,6 +163,9 @@ private:
     TrackLab::FRaceTyreVisuals Tread;
     TrackLab::FPaintTransfer Paint;
     UPROPERTY() TObjectPtr<AWorkshopTerrain> Workshop;
+    UPROPERTY() TObjectPtr<ATrackLabEffects> TestEffects;
+    bool bTestRain = false;
+    float TestBodyWater = 0.f;
     TrackLab::FRaceDynamics Parked;
     TrackLab::FRacePoint ParkedRoad;
     int32 ParkedView = 0;
@@ -260,6 +267,11 @@ private:
     void LoadWetMaterials();
     void UseWetSurfaces(bool bWet);
     void UpdateRainFinish(float Film);
+    // Downward and rearward travel in centimetres, plus signed air shear.
+    FLinearColor Runoff = FLinearColor::Transparent;
+    FLinearColor TestRunoff = FLinearColor::Transparent;
+    void StepRunoff(float Seconds, float Water);
+    void ApplyRunoff(const FLinearColor& Flow);
     void LoadPaint();
     void RestoreGraphics();
     void PositionGraphics(const FTransform& Chassis);
@@ -282,15 +294,14 @@ private:
     int32 AppliedBroadcast = 0;
     TSharedPtr<struct FPostProcessSettings> CleanPost;
     void RefreshBroadcast();
+    void SpeedBlur(FPostProcessSettings& Post, float Speed, int32 Mode, int32 Era) const;
     void GradeCamera(FPostProcessSettings& Settings,int32 Era,int32 Tape) const;
     FVector AerialFacing = FVector::ZeroVector;
     double AerialTime = -1., AerialSpeed = 0.;
     void PositionCamera();
     struct FLensState;
     TSharedPtr<FLensState> LensState;
-    TSharedPtr<FLensState> ReviewLens;
-    float PresentedBlade=-1.f;
-    void ReviewBlade(ACameraActor* Lens,float Angle);
+    TSharedPtr<FLensState> TestLens;
     float WiperSweep() const;
     static FQuat BladeRotation(double Sweep);
     void PositionWiper();

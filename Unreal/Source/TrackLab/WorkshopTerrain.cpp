@@ -1214,11 +1214,15 @@ int32 AWorkshopTerrain::SectionAt(double Station) const
     return Sections[Lo];
 }
 
+void AWorkshopTerrain::SetTestRain(bool bRain)
+{
+    if (auto* Water = Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(8)))
+        Water->SetScalarParameterValue(TEXT("Rain"),bRain ? 1.f : 0.f);
+}
+
 void AWorkshopTerrain::SetTestWater(bool bWet)
 {
     TestWater = bWet ? .75f : 0.f;
-    if (auto* Water = Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(8)))
-        Water->SetScalarParameterValue(TEXT("Rain"),bWet ? 1.f : 0.f);
     if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(1)))
         Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
     TestClock.Begin(bGridPlaced,LengthM(),StartDistanceM);

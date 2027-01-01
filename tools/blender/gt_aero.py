@@ -172,16 +172,23 @@ def gt_aero():
     for i in range(1, 26):
         t = i/25
         floor.append((-1.74-.585*t, .656+.217*sin(pi*t/2)**2, .077+.057*t**1.7))
-    tray.loft([[(x,w,z+dz) for w,dz in ((-width,0),(width,0),(width,.024),(-width,.024))]
-               for x,width,z in floor], satin)
-    tray.build(.002)
+    def kick(y):
+        return .129*(abs(y)/.873)**5
+    def deck(x,width,z):
+        # The trailing edge follows the rear quarters. The floor retains
+        # its working width ahead of the diffuser strakes.
+        curl = max(0.,(-x-1.79)/.535)**2
+        return [(x+kick(y)*curl,y,z+dz) for dz,step in ((0.,1),(.024,-1))
+                for y in (width*step*j/15 for j in range(-15,16))]
+    tray.loft([deck(x,w,z) for x,w,z in floor], satin)
+    tray.build()
     for i in range(-3,4):
         fin = Part("GT | Diffuser vane %d" % i)
         loops = []
         for j in range(25):
             t = j/24
-            x = -1.79-.552*t
             y = i*(.188+.089*t*t)
+            x = -1.79-.552*t+kick(y)*t*t
             top = .087+.061*t**1.65
             bottom = .067+.012*t**9
             loops.append([(x,y+w,z) for w,z in ((-.0035,top),(.0035,top),(.002,bottom),(-.002,bottom))])
@@ -192,19 +199,40 @@ def gt_aero():
         rim = rounded(outline, fillet)
         part.loft([[(x,y,z) for y,z in rim] for x in depths], mat)
 
-    # Central cooling exit, with blade-shaped louvers and a recessed rain light.
+    # Curved, deep extractor. Each longitudinal section follows the same
+    # rear closure as the body so there are no planar n-gons across the bend.
     panel = Part("GT | Rear cooling exit")
-    fascia(panel, [(-.849,.404), (.849,.404), (.783,.212), (.536,.180),
-                   (-.536,.180), (-.783,.212)], (-2.294,-2.305), carbon, .12)
-    fascia(panel, [(-.814,.387), (.814,.387), (.766,.227), (.506,.202),
-                   (-.506,.202), (-.766,.227)], (-2.304,-2.307), dark, .12)
+    stations = [.858*j/42 for j in range(-42,43)]
+    def section(y):
+        a = abs(y)/.858
+        sill = .17+.047*a**5
+        reach = .102-.032*a*a
+        # The lower flange sweeps around the outside of each exhaust.
+        lip = tail(y,sill)-reach
+        return [(tail(y,sill)+.009,y,sill), (lip+.012,y,sill-.022),
+                (lip,y,sill-.013),(lip-.006,y,sill+.008),
+                (lip+.006,y,sill+.017), (tail(y,sill)+.004,y,sill+.029)]
+    panel.loft([section(y) for y in stations], carbon)
+    panel.loft([[(tail(y,z)-d,y,z) for z,d in
+                 ((.179+.032*(y/.858)**6,.003),(.268,.005),(.325,.005),
+                  (.367,.005),(.39,.005),(.401,.005),(.403,-.003),
+                  (.37,-.006),(.325,-.006),(.179+.032*(y/.858)**6,-.004))]
+                for y in stations], dark)
+    panel.loft([[(tail(y,.404)-d,y,.407+dz-.019*(y/.858)**6) for d,dz in
+                 ((-.023,.012),(.011,.013),(.027,.005),(.026,-.004),
+                  (.003,-.012),(-.025,-.009))] for y in stations], carbon)
     for i in range(6):
-        z = .222 + i*.027
+        z = .219+i*.028
         w = .468+i*.014
-        panel.loft([[(-2.307-d, y, z+dz-.017*(y/w)**2) for d,dz in
-                     ((-.001,.003),(.012,.002),(.016,0),(.016,-.002),(0,-.004))]
-                    for y in [j*w/14 for j in range(-14,15)]], satin)
-    panel.build(.0008)
+        panel.loft([[(tail(y,z)-d, y, z+dz-.014*(y/w)**2) for d,dz in
+                     ((-.004,.003),(.026,.007),(.033,.003),(.032,-.001),(-.004,-.005))]
+                    for y in [j*w/18 for j in range(-18,19)]], satin)
+    for i in (-2,-1,1,2):
+        y = .245*i
+        panel.loft([[(tail(y,z)-d, y+w, z) for d,w in
+                     ((-.006,-.003),(.038,-.003),(.038,.003),(-.006,.003))]
+                    for z in (.19,.25,.32,.346,.37,.391)], carbon)
+    panel.build()
     rain = Part("GT | Rain lamp")
     fascia(rain, [(-.068,.356),(.068,.356),(.06,.232),(-.06,.232)], (-2.306,-2.33), carbon)
     fascia(rain, [(-.057,.344),(.057,.344),(.048,.244),(-.048,.244)], (-2.329,-2.333), lens)
@@ -223,11 +251,20 @@ def gt_aero():
                 y = start+(end-start)*t
                 h = z + .032*sin(3.6*y) - .069*(y/.85)**8
                 radius = thickness*(.46+.54*sin(pi*t)**.52)
-                loops.append([(-2.3-depth-.004*cos(tau*k/16), side*y,
+                loops.append([(tail(y,h)-depth-.013-.004*cos(tau*k/16), side*y,
                                h+radius*sin(tau*k/16)) for k in range(16)])
             lamp.loft(loops, mat)
-        fascia(lamp, [(side*y,z) for y,z in ((.09,.593),(.695,.597),(.848,.546),
-                (.834,.422),(.354,.442),(.194,.481))], (-2.297,-2.31), smoke, .25)
+        # Wrap the light around the rear corner under a brow with a
+        # recessed dark lens and a separate perimeter gasket.
+        def backing(t):
+            y = .109+.736*t
+            centre = .514+.032*sin(3.6*y)-.069*(y/.85)**8
+            span = .025+.064*sin(pi*t)**.48
+            return [(tail(y,z)-depth,side*y,z) for v,depth in
+                    ((-1,-.005),(-1,.006),(-.91,.013),(-.6,.014),(0,.014),
+                     (.58,.014),(.92,.013),(1,.006),(1,-.005),(.5,-.009),
+                     (0,-.009),(-.5,-.009)) for z in (centre+v*span,)]
+        lamp.loft([backing(i/64) for i in range(65)], smoke)
         band(.157,.829,.535,.026,.012,lens)
         band(.174,.813,.54,.008,.016,led)
         band(.272,.806,.487,.014,.012,lens)
@@ -235,15 +272,29 @@ def gt_aero():
             band(.291+j*.034,.318+j*.034,.487,.005,.016,led)
         lamp.build()
 
+        # A carbon return closes the gap between the kicked-up floor and
+        # the wheel-arch fairing. Follow the surviving outer diffuser fin.
+        end = Part("GT | Diffuser vane return " + label)
+        end.loft([[(x,side*y,z) for y,z in ((w-.014,.132),(w,.132),(w,.154),
+                    (w-.009,h-.006),(w-.014,h),(w-.019,h-.006),(w-.013,.158))]
+                  for x,w,h in ((-2.195,.87,.179),(-2.154,.877,.218),
+                               (-2.09,.891,.245),(-2.027,.898,.216),(-1.967,.885,.177))], carbon)
+        end.build(.001)
+
         # Rolled outlets with separate heat shield, wall, inner bore and dark backing.
         outlet = Part("GT | Exhaust " + label)
         def ring(profile, mat):
             outlet.loft([[(x,side*.673+r*1.35*cos(tau*k/64),.305+r*sin(tau*k/64))
                           for x,r in profile] for k in range(64)], mat, True)
-        ring([(-2.295,.077),(-2.318,.081),(-2.319,.074),(-2.302,.069)], edge)
-        ring([(-2.301,.066),(-2.343,.066),(-2.348,.064),(-2.349,.061),
-              (-2.347,.058),(-2.341,.058),(-2.338,.061),(-2.301,.061)], metal)
-        ring([(-2.3,.060),(-2.341,.060),(-2.342,.057),(-2.302,.055)], dark)
+        ring([(-2.191,.089),(-2.291,.095),(-2.304,.089),(-2.301,.075),(-2.197,.070)], edge)
+        ring([(-2.238,.066),(-2.343,.066),(-2.348,.064),(-2.349,.061),
+              (-2.347,.058),(-2.341,.058),(-2.338,.061),(-2.238,.061)], metal)
+        ring([(-2.229,.060),(-2.341,.060),(-2.342,.057),(-2.224,.055)], dark)
+        for k in range(8):
+            t=tau*(k+.5)/8
+            outlet.loft([[(x,side*.673+.111*cos(t)+.004*cos(tau*j/8),
+                           .305+.082*sin(t)+.004*sin(tau*j/8)) for j in range(8)]
+                         for x in (-2.293,-2.305)], metal)
         outlet.build()
 
 

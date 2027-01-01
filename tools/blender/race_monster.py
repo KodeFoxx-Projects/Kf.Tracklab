@@ -215,7 +215,12 @@ def _cab(scene,m,name,front,rear,h,cap):
     p.box((back-.056,0,(z1+z0)/2),(.024,1.429,z1-z0-.124),m.ink,.01,radius=.064)
     p.box((0,0,2.426),(1.524,1.746,.093),m.ink,.036)
     p.box((-.177,0,2.673),(.191,.511,.487),m.black,.071)
-    p.box((.612,0,2.55),(.483,1.713,.138),m.black,.034)
+    # Trim the hidden dash return on steeply raked windscreens so it
+    # cannot pierce the glazing or foul the pressure rail at mid stroke.
+    dash = .8535
+    if scene.get('race_split_wipers',False):
+        dash = min(dash,wind(1,(2.619-z0)/(z1-z0))[0]-.008)
+    p.box(((dash+.3705)/2,0,2.55),(dash-.3705,1.713,.138),m.black,.034)
     for s in (-1,1):
         p.rod(wind(s,0),wind(s,1),.064,m.paint,14)
         p.wipers().hose([wind((.856-.799*u)*s,.118+.046*u,.026) for u in steps(10)],.011,m.black)

@@ -192,6 +192,28 @@ void ATrackLabDrive::UseWetSurfaces(bool bWet)
     if (!bWet) WetSurfaces.Reset();
 }
 
+void ATrackLabDrive::StepRunoff(float Seconds,float Water)
+{
+    FLinearColor& Flow = Workshop ? TestRunoff : Runoff;
+    if (Water<=0.f) { Flow=FLinearColor::Transparent; return; }
+    const float Speed = float(Car.ForwardMps);
+    const float Air = FMath::SmoothStep(2.f,38.f,FMath::Abs(Speed));
+    Flow.R += Seconds*(8.f+7.f*Water);
+    Flow.G += Seconds*FMath::Clamp(Speed*2.7f,-160.f,160.f);
+    Flow.B = FMath::Sign(Speed)*Air;
+    ApplyRunoff(Flow);
+}
+
+void ATrackLabDrive::ApplyRunoff(const FLinearColor& Flow)
+{
+    for (const auto& Pair : WetSurfaces)
+        Pair.Value->SetVectorParameterValue(TEXT("Runoff"),Flow);
+    for (const auto& Finish : RainFinishes)
+        if (auto* Instance=Finish.Material.Get())
+            if (Instance->Parent && Instance->Parent->GetFName()==TEXT("Livery"))
+                Instance->SetVectorParameterValue(TEXT("Runoff"),Flow);
+}
+
 void ATrackLabDrive::UpdateRainFinish(float Film)
 {
     UseWetSurfaces(Film>0.f);

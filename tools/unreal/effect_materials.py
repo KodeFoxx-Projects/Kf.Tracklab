@@ -97,13 +97,14 @@ return lerp(lerp(Coat,Stripe,masks.x),Accent,masks.y);
 """
 
 
-# Static local centimetres keep droplets attached through steering, impacts and TV cuts.
+# Local centimetres keep the small pinned beads and moving runoff on the panel.
 # Evaluate only one jittered 3D cell. Maximum radius + jitter < .5, so no tile clips.
 # Compute derivatives before the branch. Suppress distant and unresolved highlights.
 BEADS = """
 float3 p = Panel * float3(.72,.72,.56);
 float3 dx = ddx(p), dy = ddy(p);
-[branch] if (RainBeads <= 0. || DepthCM >= 1350.) return float4(0.,0.,0.,0.);
+float3 du = ddx(Panel), dv = ddy(Panel);
+[branch] if (RainBeads <= 0. || DepthCM >= 1800.) return float4(0.,0.,0.,0.);
 // Tilt the cells so a flat roof or door never rides a dry grid boundary.
 const float3 axis = float3(.76321770,-.32289437,.55967667);
 const float3x3 tilt = float3x3(axis,axis.zxy,axis.yzx);
@@ -125,7 +126,60 @@ float weight = density * smoothstep(110.,132.,DepthCM)
              * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
 float fringe = clamp(width*.45,.09,.65);
 float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
-return float4(mul(q,tilt)*float3(.67,.67,.52)*wet, wet);
+float3 slope = mul(q,tilt)*float3(.67,.67,.52)*wet;
+
+// A second, sparser layer collects into runnels. Project gravity down doors
+// and fascia, and air shear along the hood and roof. Use the geometric
+// normal here, since this node itself supplies the shading normal.
+float3 n = cross(du,dv);
+n *= rsqrt(max(dot(n,n),1.e-12));
+float3 face = abs(n);
+float coverage = smoothstep(.015,.62,amount) * smoothstep(110.,132.,DepthCM)
+               * (1.-smoothstep(950.,1800.,DepthCM));
+float3 trail = 0.;
+float gloss = 0.;
+[unroll] for (int passID=0; passID<2; ++passID)
+{
+    bool air = passID==1;
+    // Signed displacement comes from integrated velocity, so the water
+    // cannot jump when the driver brakes. Reverse changes travel direction.
+    float drive = sqrt(saturate(abs(Flow.z)));
+    float flowWeight = air ? drive*(1.-face.x*face.x) :
+                       (1.-face.z*face.z)*(1.-.72*drive*(1.-face.x));
+    float along = air ? -Panel.x : -Panel.z;
+    // Stable car-space lanes. A varying basis would reset the stream
+    // whenever a panel changes normal, even on a lightly crowned bonnet.
+    float3 side = air ? (face.z>=face.y ? float3(0.,1.,0.) : float3(0.,0.,1.))
+                      : (face.x>=face.y ? float3(0.,1.,0.) : float3(1.,0.,0.));
+    float lane = dot(Panel,side);
+    float laneID = floor(lane/4.7);
+    float3 seed = frac(laneID*float3(.1723,.2187,.0431)+float3(.31,.77,.13));
+    seed += dot(seed,seed.zxy+13.41);
+    seed = frac((seed.yzz+seed.xxy)*seed.zyx);
+    float phase = air ? Flow.y : Flow.x;
+    float repeatCM = air ? 34. : 23.;
+    float drift = along-phase*(.66+.63*seed.x);
+    float signFlow = air && Flow.z<0. ? -1. : 1.;
+    float t = frac(signFlow*(drift/repeatCM+seed.y));
+    float x = lane - 4.7*(laneID+.28+.44*seed.z)
+            + .19*sin(.58*along+11.*seed.x)+.13*sin(1.37*along+16.*seed.y);
+    float y = (t-.72)*repeatCM;
+    // Bulbous head and a narrowing broken tail with pixel coverage at range.
+    float len = air ? 4.+12.*drive : 5.+6.*seed.z;
+    float tail = smoothstep(-len,0.,y);
+    float merged = smoothstep(.60,.95,seed.x);
+    float radiusCM = (.23+.12*seed.x+.27*merged)*(.42+.58*tail*tail);
+    float footprint = max(.035,.39*(abs(dot(du,side))+abs(dot(dv,side))));
+    float scale = radiusCM+footprint;
+    float streak = 1.-smoothstep(.24,1.,abs(x)/scale);
+    float head = 1.-smoothstep(0.,.61+footprint+(air ? 1.52*drive : 0.),y);
+    float strength = coverage*flowWeight*head*streak*tail*radiusCM/scale;
+    strength *= smoothstep(.04,.44,seed.y)*(1.-smoothstep(.7,1.8,footprint));
+    float3 down = air ? float3(-1.,0.,0.) : float3(0.,0.,-1.);
+    trail += strength*(side*(x/scale)*2.35+down*(1.-head)*signFlow);
+    gloss = max(gloss,strength*(1.+merged*.38));
+}
+return float4(slope + trail, saturate(wet+gloss));
 """
 
 
@@ -133,7 +187,7 @@ def car_finish(name,node,link,output,local,colour):
     # Project the local water slope into the existing mesh tangents. Outside
     # a bead the normal remains (0,0,1), preserving smooth authored surfaces.
     pins = []
-    for key in ('Panel','RainBeads','DepthCM'):
+    for key in ('Panel','RainBeads','DepthCM','Flow'):
         pin = u.CustomInput()
         pin.set_editor_property('input_name',key)
         pins.append(pin)
@@ -143,6 +197,8 @@ def car_finish(name,node,link,output,local,colour):
     link(node(u.MaterialExpressionScalarParameter,-805,940,
               parameter_name='RainBeads',default_value=0.),field,'RainBeads')
     link(node(u.MaterialExpressionPixelDepth,-820,1120),field,'DepthCM')
+    link(node(u.MaterialExpressionVectorParameter,-820,1260,
+              parameter_name='Runoff',default_value=u.LinearColor(0.,0.,0.,0.)),field,'Flow')
     slope = node(u.MaterialExpressionComponentMask,-80,930,r=True,g=True,b=True,a=False)
     wet = node(u.MaterialExpressionComponentMask,200,730,r=False,g=False,b=False,a=True)
     link(field,slope)
@@ -159,8 +215,18 @@ def car_finish(name,node,link,output,local,colour):
     normal = node(u.MaterialExpressionNormalize,800,950)
     link(vector,normal)
     output(normal,props.MP_NORMAL)
-    output(colour,props.MP_BASE_COLOR)
     glass = name=='WetGlass'
+    if not glass:
+        # A local darkening beneath moving highlights keeps them readable
+        # under overcast skies. The dry paint remains exactly as authored.
+        filter_weight = node(u.MaterialExpressionLinearInterpolate,470,-320,const_b=.63,const_a=1.)
+        link(wet,filter_weight,'Alpha')
+        pigment = node(u.MaterialExpressionMultiply,710,-300)
+        link(colour,pigment,'A')
+        link(filter_weight,pigment,'B')
+        output(pigment,props.MP_BASE_COLOR)
+    else:
+        output(colour,props.MP_BASE_COLOR)
     if glass:
         # Keep the cabin legible. The pane retains its authored alpha, with
         # only a small increase at droplets and no extra scene colour lookup.

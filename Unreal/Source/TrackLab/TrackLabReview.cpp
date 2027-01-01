@@ -23,7 +23,7 @@ struct ATrackLabDrive::FReviewData
         FVector3f Origin;
         float Spin[8]{};
         float Yaw, Fov, Width, Speed, Film, BodyFilm;
-        float BladeAngle=-1.f; // Only the generic cockpit overlay. GT is a recorded mesh.
+        FLinearColor Runoff, RivalRunoff;
         int32 Mode, Grade;
         bool bOrtho, bCut, bRaining;
         int8 WindX, WindY;
@@ -189,7 +189,8 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Speed = float(Car.SpeedMps);
     Frame.Film = Wetness;
     Frame.BodyFilm = BodyWater;
-    Frame.BladeAngle = PresentedBlade;
+    Frame.Runoff = Runoff;
+    Frame.RivalRunoff = Rival ? Rival->Runoff : FLinearColor::Transparent;
     Frame.bRaining = bRaining;
     D.bWet |= bRaining || Wetness>0.f;
     const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
@@ -275,7 +276,6 @@ void ATrackLabDrive::EndReview()
 {
     if (!Review.bActive || !ReviewData) return;
     Review.bActive = Review.bPlaying = false;
-    ReviewBlade(nullptr,-1.f);
     auto& D = *ReviewData;
     for (const auto& Slot : D.Slots)
         if (auto* Mesh=Slot.Mesh.Get())
@@ -295,7 +295,12 @@ void ATrackLabDrive::EndReview()
     if (D.Lens.IsValid()) D.Lens->Destroy();
     D.Lens.Reset();
     D.AppliedFilm=D.AppliedBody=-1.f;
-    if (GetWorld() && !GetWorld()->bIsTearingDown && (!Rival || IsValid(Rival))) RefreshWeather();
+    if (GetWorld() && !GetWorld()->bIsTearingDown && (!Rival || IsValid(Rival)))
+    {
+        RefreshWeather();
+        ApplyRunoff(Runoff);
+        if (Rival) Rival->ApplyRunoff(Rival->Runoff);
+    }
 }
 
 void ATrackLabDrive::PauseReview()
@@ -369,6 +374,12 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         D.AppliedBody=A.BodyFilm;
         RefreshWeather(A.Film,A.BodyFilm);
     }
+    if (A.BodyFilm>0.f)
+    {
+        const float Mix = B.BodyFilm>0.f ? T : 0.f;
+        ApplyRunoff(FMath::Lerp(A.Runoff,B.Runoff,Mix));
+        if (Rival) Rival->ApplyRunoff(FMath::Lerp(A.RivalRunoff,B.RivalRunoff,Mix));
+    }
     auto* Lens = D.Lens->GetCameraComponent();
     // Match the driving exposure even when the recorded camera changes
     // mid-lap. Alternate review views always use the driver's clean lens.
@@ -380,6 +391,7 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         Post=Camera->GetCameraComponent()->PostProcessSettings;
         if (Grade>=8) GradeCamera(Post,Grade/8,(Grade%8)/2);
     }
+    SpeedBlur(Lens->PostProcessSettings,float(Review.SpeedMps),Review.Camera==0 ? A.Mode : 0,Grade/8);
     const bool bMap = Review.Camera==0 && A.bOrtho;
     Lens->SetProjectionMode(bMap ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
     Lens->bOverrideAspectRatioAxisConstraint=bMap;
@@ -417,12 +429,6 @@ void ATrackLabDrive::DrawReview(bool bSeek)
     }
 
     if (!FApp::CanEverRender()) return;
-    // Use the recorded angle, including the final stroke after rain stops.
-    // Never blend across a cut or interpolate through the parked sentinel.
-    const float Angle=Review.Camera==0 && A.Mode==CockpitMode && !bMap && A.BladeAngle>=0.f ?
-        (B.BladeAngle>=0.f ? FMath::Lerp(A.BladeAngle,B.BladeAngle,T) : A.BladeAngle) : -1.f;
-    if (ReviewLens || Angle>=0.f) ReviewBlade(D.Lens.Get(),Angle);
-
     if (!D.bWet) return;
     if (!D.Weather.IsValid() && !bMap)
         D.Weather = GetWorld()->SpawnActor<ATrackLabEffects>();

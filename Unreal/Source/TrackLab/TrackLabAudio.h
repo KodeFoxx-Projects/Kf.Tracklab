@@ -44,7 +44,7 @@ struct FControls
     struct FFlatSpot { double Turns = 0., Step = 0., Level = 0.; };
     FFlatSpot Flats[4];
     double Leaves[2]{}, Mud[2]{}, Grit[2]{};
-    double Wrench[2]{}, Cloth[2]{};
+    double Wrench[2]{}, Cloth[2]{}, Wipe[2]{};
     double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
     double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
     double Scrape[2]{}, Grind[2]{}, Sparks[2]{}, Plough[2]{};
@@ -100,7 +100,7 @@ struct FGenerator
         double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
         double Skid = 0., Locked = 0., Water = 0., Grass = 0., Gravel = 0., Kerb = 0.;
         double Hit = 0., Graze = 0., Stone = 0.;
-        double Roof = 0., RoofVelocity = 0.;
+        double Roof = 0., RoofVelocity = 0., Wipe = 0.;
         double Scrape = 0., Attack = 0., Metal = 0.;
         double Grind = 0., Plough = 0., Ring = 0., RingVelocity = 0.;
         FDebrisSound Pieces;

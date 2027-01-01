@@ -82,6 +82,41 @@ def apply_front(scene,result,crush):
         mesh.update()
 
 
+def _gt_wheelhouse(scene):
+    """Roll the torn arch around the kicked-forward rear hub. Metres."""
+    def ramp(v):
+        t = np.clip(v,0.,1.)
+        return t*t*(3.-2.*t)
+
+    for obj in scene.objects:
+        pad = obj.name.startswith('GT floor and bulkheads Cockpit microsuede')
+        if not pad and not obj.name.startswith(('GT | Sculpted flank','GT | Rolled fenders',
+                'GT | Rolled arch edge','GT | Arch return','GT | Inner wheelhouse')):
+            continue
+        matrix = np.array(obj.matrix_world)
+        mesh = obj.data
+        p = points(mesh)
+        world = p@matrix[:3,:3].T+matrix[:3,3]
+        x,y,z = world.T.copy()
+        if pad:
+            # Fold the soft edge of the rear shelf inboard of the cambered tyre.
+            world[:,1] += .041*ramp((-y-.48)/.156)
+        else:
+            dx,dz = x+1.38,z-.34
+            r = np.hypot(dx,dz)
+            # Let the fold die out at the sill, untouched deck and rear edge
+            # of the arch. The painted lip and liner share the same strain.
+            rim = ramp((.52-r)/.108)*ramp((dx+.2)/.31)*ramp((z-.157)/.255)
+            rim *= ramp((-y-.674)/.084)
+            lift = .044*rim / np.maximum(r,.345)
+            world[:,0] += dx*lift
+            world[:,2] += dz*lift
+        inverse = np.linalg.inv(matrix)
+        local = world@inverse[:3,:3].T+inverse[:3,3]
+        mesh.vertices.foreach_set('co',np.ascontiguousarray(local,np.float32).ravel())
+        mesh.update()
+
+
 def apply_rear(scene,model,pivots,crush):
     """Fold the rear impact beam and bumper around the axle. Leave the tub fixed."""
     hub = np.array(pivots['WheelRL'])
@@ -91,6 +126,8 @@ def apply_rear(scene,model,pivots,crush):
     # Body height varies between the open-wheel prototypes and monster trucks.
     target = np.array([aft-.22,.79*hub[1],1.3*radius+.065])
     if model=='GT':
+        if crush==.30:
+            _gt_wheelhouse(scene)
         target = np.array([-2.29,-.703,.456])
     elif model in ('Vela','Montier','Aster'):
         target = np.array([aft-.18,-.34,.73])
@@ -162,6 +199,14 @@ def apply_rear(scene,model,pivots,crush):
             world[lamp,0] -= .063*crush
             world[lamp,1] -= .12*crush
             world[lamp,2] += (y[lamp]+.704)*crush*1.03
+        if model=='Ironvale' and obj.name=='Ironvale rear wheel guards':
+            # The full hoop bows up on its stays as the retained axle moves
+            # forward. The lamp bar and lower flap fold on separate mounts.
+            lift = np.clip((z-.41)/.57,0.,1.)
+            world[:,0] = x
+            world[:,1] = y - crush*.035*lift
+            world[:,2] = z + crush*(.125+.170*lift)
+            w[y<0.] = 1.
         if model=='Ironvale' and obj.name.startswith('Rear guards'):
             # On the truck the lamp buckets sit in an independent bolted
             # transverse bar. Retain the centre plate and kink the outer stay.

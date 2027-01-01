@@ -19,8 +19,8 @@ public:
     virtual void BeginPlay() override;
     void ResetEffects();
     void Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-              double GroundM, double Dt, float Wetness, bool bShowRain,
-              const TrackLab::FRaceDynamics* Rival = nullptr, double RivalGroundM = 0.);
+              const FQuat& BodyRotation, double GroundM, double Dt, float Wetness, float PanelFilm, bool bShowRain,
+              const TrackLab::FRaceDynamics* Rival = nullptr, double RivalGroundM = 0., bool bInService = false);
     FVector WindMps() const { return Wind; }
 
     struct FReviewSpray
@@ -55,11 +55,18 @@ private:
                   FLinearColor FallbackTint);
         void Add(const FParticle& Particle);
         void Quad(int32 I, FVector P, FVector X, FVector Y, FColor Color);
-        void Submit(UProceduralMeshComponent* Mesh);
+        void Submit(UProceduralMeshComponent* Mesh, int32 ExtraQuads = 0);
     };
 
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Mesh;
     FBatch Rain, Mist, Sparks, Chips;
+    // Panel drops share the rain material, not the camera-relative rain simulation.
+    static constexpr int32 SkyDrops = 260, MaxRunoff = 12;
+    TArray<FParticle,TInlineAllocator<MaxRunoff>> Runoff;
+    double DropCredit = 0.;
+    FRandomStream DripRandom;
+    void Shed(const TrackLab::FRaceDynamics& Car, const FTransform& Lens, const FQuat& BodyRotation,
+              double GroundM, double Dt, float PanelFilm);
     FRandomStream Random;
     FVector Wind = FVector::ZeroVector;
     FVector LastEye = FVector::ZeroVector;

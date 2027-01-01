@@ -45,6 +45,17 @@ def _gt_spline(x, table):
                          - t*(nxt[1]-a[1])/(nxt[0]-a[0])))
 
 
+def gt_tail(y, z):
+    """Rear closure in metres, shared by the shell, optics and cooling duct."""
+    shoulder = min(1., abs(y)/.92)
+    roll = .028*shoulder**2 + .131*shoulder**7
+    # Return the valance behind the trailing edge and tuck the lamp pocket
+    # under the deck. Carry the shoulder curvature out to the quarter panels.
+    recess = .070*(1.-_gt_step((z-.32)/.115))
+    recess += .032*_gt_step((z-.425)/.065)*(1.-_gt_step((z-.557)/.082))
+    return -2.30 + roll + recess
+
+
 def _gt_width(x):
     return _gt_spline(x, ((-2.3,.915),(-2.04,.982),(-1.55,1.022),(-1.13,1.016),
                           (-.87,.98),(-.39,.902),(.13,.888),(.62,.918),
@@ -97,6 +108,10 @@ def _gt_build_body():
     reflector = _gt_material('GT | Reflector', (.117,.164,.206), .86, .125, .75)
 
     def mesh(name, verts, faces, mat, flip=False):
+        if name.startswith(('GT | Rear fascia','GT | Tail panel','GT | Crown',
+                            'GT | Rolled fenders','GT | Sculpted flank')):
+            verts = [(x + (gt_tail(y,z)+2.30)*_gt_step((-x-1.855)/.445),y,z) if x < -1.855
+                     else (x,y,z) for x,y,z in verts]
         data = bpy.data.meshes.new(name)
         data.from_pydata(verts, [], [f[::-1] for f in faces] if flip else faces)
         data.update()
@@ -197,7 +212,7 @@ def _gt_build_body():
                                   for y in [.96*i/115 for i in range(116)]] for t in seq(43)],paint,side<0)
         edge = gt_z(-2.30,_gt_width(-2.30))
         grid('GT | Rear fascia', [[(-2.30,side*gt_side(-2.30,z)*u,z)
-                                    for u in seq(72)] for z in [.14+(edge-.14)*v for v in seq(18)]],
+                                    for u in seq(72)] for z in [.14+(edge-.14)*v for v in seq(36)]],
              paint,side<0)
         grid('GT | Tail panel', [[(-2.30,side*y,edge+(gt_z(-2.30,y)-edge)*v)
                                    for y in [.915*sin(u*pi/2) for u in seq(112)]] for v in seq(14)],

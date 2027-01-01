@@ -51,6 +51,7 @@ public:
     double JointPitchRad = 0.;
     std::array<TrackLab::ERoadFinish,4> Finishes{};
     void SetTestWater(bool bWet);
+    void SetTestRain(bool bRain);
     TArray<TrackLab::WorkshopRoad::FMarker> BrakeBoards;
     TrackLab::FWorkshopClock TestClock;
     // Open drafts have no approach before the start stripe. Keep the whole

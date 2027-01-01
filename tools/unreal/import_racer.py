@@ -4,10 +4,11 @@ Set UE_ROOT, build TrackLabEditor, then run python -B tools/unreal/import_racer.
 Only generated content in /Game/Inspection/Racers is targeted.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import csv
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -59,10 +60,16 @@ def verify_skins(racers):
         # Legacy imports can have valid paint grids but an immovable blade
         # baked into the body. A second cockpit blade would show over it.
         car = pivots.parent.name
-        if car not in ('Vela', 'Montier', 'Aster', 'Ridgeback'):
-            blade = 'Wiper' if car == 'GT' else 'ParkedWipers'
-            if blade not in parts or not (pivots.parent / 'StaticMeshes' / (blade + '.uasset')).is_file():
-                raise ValueError(f'Re-export and import the independent {blade} assembly for {car}.')
+        expected_blades = set()
+        if car not in ('Vela', 'Montier'):
+            expected_blades.add('Wiper')
+            if car not in ('GT', 'Aster', 'Mirage'):
+                expected_blades.add('WiperR')
+        if parts.intersection({'ParkedWipers', 'Wiper', 'WiperR'}) != expected_blades:
+            raise ValueError(f'Re-export and import the physical wipers for {car}.')
+        for blade in expected_blades:
+            if not (pivots.parent / 'StaticMeshes' / (blade + '.uasset')).is_file():
+                raise ValueError(f'Missing {blade} on {car}.')
         expected.add(pivots.with_name('paint.skin'))
     actual = set(racers.rglob('*.skin'))
     if expected != actual:
@@ -325,7 +332,7 @@ def launch():
     parser.add_argument('models',choices=MODELS,nargs='+')
     parser.add_argument('--quarters',action='store_true',help='Use the independent damage study GLBs')
     args = parser.parse_args()
-    models = args.models
+    models = list(dict.fromkeys(args.models))
     QUARTERS = args.quarters
     if QUARTERS and set(models).intersection(('Brands','Pits','Wildlife','Crew','Flatbed')):
         parser.error('Only race vehicles have body quarters')
@@ -339,12 +346,59 @@ def launch():
         editor = binaries / 'Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
     else:
         parser.error('Use the Windows or macOS Unreal build')
-    for model in models:
-        with fresh_import(model):
-            run_commandlet(editor,model)
+    # Vehicle quarters use one null-RHI commandlet. Scenery and legacy
+    # imports keep their individual rendering and recovery boundaries.
+    if QUARTERS:
+        import_batch(editor,models)
+    else:
+        for model in models:
+            import_batch(editor,[model])
 
 
-def run_commandlet(editor,model):
+def import_batch(editor,models):
+    racers = PROJECT.parent/'Content/Inspection/Racers'
+    with ExitStack() as backups:
+        for model in models:
+            backups.enter_context(fresh_import(model))
+        specs = {m:json.loads((STAGE/(m+'.json')).read_text(encoding='utf-8')) for m in models}
+        deadline = time.monotonic()+420+30*(len(models)-1)
+        for attempt in range(2):
+            code,lines = run_commandlet(editor,models,deadline)
+            # Zen can race a preceding process on Windows. Retry only the
+            # startup assertion, never a partial or failed asset operation.
+            if (attempt or not zen_startup_failure(code,lines) or
+                    any((racers/m).exists() for m in models)):
+                break
+            print('Zen startup failed before import. Retrying once in a new profile.',flush=True)
+            time.sleep(3)
+        ready = [match.groups() for line in lines
+                 if (match:=re.search(r'\bRACE_READY\s+(\w+)\s+(\d+)\s*$',line))]
+        if (code or any('LogPython: Error:' in line for line in lines) or
+                ready!=[(m,str(len(specs[m]))) for m in models]):
+            raise SystemExit('Import failed or incomplete. See isolated log.')
+        if 'Brands' in models and (not any('RACE_CANOPY' in line for line in lines) or
+                                 any('Failed to compile Material' in line and 'Canopy' in line for line in lines)):
+            raise SystemExit('Canopy generation failed. See isolated log.')
+        # Validate the entire batch before retiring even the first backup.
+        if QUARTERS:
+            for model,parts in specs.items():
+                folder = racers/model
+                with (folder/'pivots.csv').open(encoding='utf-8-sig',newline='') as stream:
+                    rows = [[key,*map(float,xyz)] for key,*xyz in csv.reader(stream)]
+                names = {path.stem for path in (folder/'StaticMeshes').glob('*.uasset')}
+                if (rows!=[[k,*v['pivot']] for k,v in parts.items()] or names!=set(parts) or
+                        (folder/'paint.skin').read_bytes()!=paint_skin(STAGE/(model+'.skin'))):
+                    raise RuntimeError(f'Incomplete staged vehicle: {model}')
+
+
+def zen_startup_failure(code,lines):
+    return (code==3 and not any('RACE_' in line or 'LogPython: Error:' in line for line in lines)
+            and any(re.search(r'Assertion failed: !m_IsReadOnly\s+\[File:[^\]]*[\\/]ZenServerState\.cpp\]',line)
+                    for line in lines))
+
+
+def run_commandlet(editor,models,deadline):
+    model = ','.join(models)
     profile = Path(tempfile.mkdtemp(prefix='Tracklab-Racer-'))
     log = profile / 'Import.log'
     print('Isolated import', model, profile, flush=True)
@@ -359,7 +413,7 @@ def run_commandlet(editor,model):
             env={**os.environ,'TRACKLAB_IMPORT_RACER':model,'TRACKLAB_IMPORT_QUARTERS':str(int(QUARTERS))}) as proc:
         print('PID',proc.pid,editor,flush=True)
         try:
-            code = proc.wait(timeout=420)
+            code = proc.wait(timeout=max(0.,deadline-time.monotonic()))
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -369,15 +423,13 @@ def run_commandlet(editor,model):
     for line in lines:
         if 'RACE_' in line or 'LogPython: Error:' in line:
             print(line)
-    if model=='Brands' and (not any('RACE_CANOPY' in line for line in lines) or
-                            any('Failed to compile Material' in line and 'Canopy' in line for line in lines)):
-        raise SystemExit('Canopy generation failed. See isolated log.')
-    if code or not any('RACE_READY' in line for line in lines):
-        raise SystemExit('Import failed. See isolated log.')
+    return code,lines
 
 
 if os.environ.get('TRACKLAB_IMPORT_RACER'):
     import unreal
-    load_vehicle(unreal,os.environ['TRACKLAB_IMPORT_RACER'])
+    for vehicle in os.environ['TRACKLAB_IMPORT_RACER'].split(','):
+        print('RACE_BEGIN',vehicle,flush=True)
+        load_vehicle(unreal,vehicle)
 elif __name__ == '__main__':
     launch()

@@ -3,6 +3,8 @@ from math import cos, sin, pi, tau
 from pathlib import Path
 from runpy import run_path
 
+_rear_parts=run_path(str(Path(__file__).with_name("race_truck_rear.py")))
+
 
 _here = Path(__file__).parent
 _parts = run_path(str(_here/'race_parts.py'))
@@ -171,16 +173,10 @@ def _running_gear(scene, m):
     p.turn((-1.85,0,.50),(0,1,0),[(-.245,.10),(-.116,.201),(0,.224),
                                     (.116,.201),(.245,.10)],m.black,28)
     p.box((.62,0,.919),(2.443,1.142,.428),m.black,.032)
-    # Fifth wheel on a separate pair of pedestals.
-    p.box((-1.94,0,.861),(1.028,.989,.109),m.alloy,.024)
-    p.turn((-1.94,0,.908),(0,0,1),[(0,.348),(.058,.383),(.098,.45),
-                                    (.155,.449),(.162,.427)],m.black,56)
-    p.turn((-1.94,0,1.067),(0,0,1),[(0,.14),(.012,.139)],m.ink,32)
-    p.box((-2.215,0,1.077),(.357,.097,.012),m.ink,.005)
+    _rear_parts['coupling'](p,m,True)
     # Trunk lines, brake reservoirs, and spring-wound connectors behind the cab.
     for i, mat in enumerate((m.black,m.accent,m.paint)):
         y = (i-1)*.233
-        p.rod((-.824,y,1.225),(-.755,y,1.225),.048,m.alloy,12)
         p.hose([(-.803-.68*j/108,y+.057*cos(tau*j/9),
                  1.225-.156*j/108+.057*sin(tau*j/9)-.117*sin(pi*j/108))
                 for j in range(109)],.009,mat,6)
@@ -193,8 +189,6 @@ def _running_gear(scene, m):
             p.turn((-1.013+u,y,.699),(1,0,0),[(-.017,.115),(.017,.115)],m.black,24,caps=False)
         for x in (-2.67,-2.548,-2.417,-2.229,-2.101,-1.806,-1.49,-1.167,-.968):
             p.rod((x,s*.534,.963),(x,s*.534,.988),.022,m.alloy,6)
-        for x in (-2.573,-1.28):
-            p.rod((x,s*.566,.641),(x,s*.924,.746),.024,m.alloy)
     p.link(scene)
     q = Part('Steps, tanks and stacks')
     for s in (-1,1):
@@ -226,19 +220,24 @@ def _running_gear(scene, m):
             q.rod((-.718,s*.889,z),(-.974,s*.889,z),.029,m.alloy)
             q.turn((-.976,s*.901,z),(0,0,1),[(-.029,.138),(.029,.138)],m.rim,28,caps=False)
     q.link(scene)
+    arches = Part('Ironvale rear wheel guards')
     rear = Part('Rear guards, lamps and towing eyes')
     for s in (-1,1):
         # Half-shells have a rolled rim, a dark lining and clearance under bump travel.
         rows = []
         for i in range(45):
             a = -.19+(pi+.38)*i/44
-            rows.append([(-1.85+r*cos(a),s*u,.5+r*sin(a)+.056*max(0.,sin(a))**2) for u,r in
-                         ((.747,.559),(.747,.592),(.77,.612),(1.15,.612),
-                          (1.183,.604),(1.195,.584),(1.195,.551),(1.18,.552),
-                          (1.164,.588),(.775,.588),(.762,.558))])
-        rear.loft(rows,m.paint,flip=s<0)
+            # Shallow leading lip clears the loaded tyre when the other side drops.
+            rise = .061*max(0.,sin(a))**2
+            rows.append([(-1.85+r*cos(a),s*u,.5+r*sin(a)+rise) for u,r in
+                         ((.747,.574),(.747,.592),(.77,.612),(1.15,.612),
+                          (1.183,.604),(1.195,.584),(1.195,.575),(1.18,.576),
+                          (1.164,.588),(.775,.588),(.762,.574))])
+        arches.loft(rows,m.paint,flip=s<0)
+        # Both ends of the stay engage the frame rail and inner return.
+        for x in (-2.396,-1.304):
+            arches.rod((x,s*.552,.698),(x,s*.763,.714),.019,m.alloy)
         rear.box((-2.434,s*.977,.338),(.039,.44,.454),m.rubber,.01)
-        rear.box((-2.966,s*.817,.577),(.167,.578,.234),m.ink,.023)
         for j in range(3):
             y=s*(.646+j*.17)
             rear.turn((-3.033,y,.577),(-1,0,0),[(0,.077),(.032,.077),(.041,.066)],m.rim,24)
@@ -249,6 +248,8 @@ def _running_gear(scene, m):
     rear.box((-2.93,0,.265),(.305,2.366,.091),m.alloy,.022)
     rear.box((-3.073,0,.501),(.036,.693,.20),m.black,.011)
     rear.text('IRONVALE',m.white,lambda u,v:(-3.094,-.533*u,.50+.119*v))
+    _rear_parts['underride'](rear,m,True)
+    arches.link(scene)
     rear.link(scene)
 
 

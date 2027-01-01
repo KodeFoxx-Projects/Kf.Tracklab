@@ -1,4 +1,6 @@
 #include "TrackLabEffects.h"
+#include "TrackLabDamage.h"
+#include "Misc/App.h"
 
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -68,9 +70,10 @@ void ATrackLabEffects::FBatch::Quad(int32 I, FVector P, FVector X, FVector Y, FC
     for (int32 J=0; J<4; ++J) Colors[V+J] = Color;
 }
 
-void ATrackLabEffects::FBatch::Submit(UProceduralMeshComponent* Component)
+void ATrackLabEffects::FBatch::Submit(UProceduralMeshComponent* Component, int32 ExtraQuads)
 {
-    const bool bActive = !Particles.IsEmpty();
+    const int32 Count = Particles.Num()+ExtraQuads;
+    const bool bActive = Count>0;
     if (bActive != bShown)
     {
         Component->SetMeshSectionVisible(Index,bActive);
@@ -79,7 +82,7 @@ void ATrackLabEffects::FBatch::Submit(UProceduralMeshComponent* Component)
     if (!bActive) return;
     // Keep the index buffer and UVs immutable. Unused triangles collapse at the
     // first live point so the section bounds never stretch to the map origin.
-    for (int32 I=4*Particles.Num(); I<Points.Num(); ++I) Points[I] = Points[0];
+    for (int32 I=4*Count; I<Points.Num(); ++I) Points[I] = Points[0];
     Component->UpdateMeshSection(Index,Points,{},{},Colors,{});
 }
 
@@ -87,11 +90,11 @@ void ATrackLabEffects::BeginPlay()
 {
     Super::BeginPlay();
     Mist.Init(Mesh,0,170,TEXT("Mist"),FLinearColor(.59f,.61f,.63f,.085f));
-    Rain.Init(Mesh,1,260,TEXT("Rain"),FLinearColor(.61f,.71f,.82f,.24f));
+    Rain.Init(Mesh,1,SkyDrops+MaxRunoff,TEXT("Rain"),FLinearColor(.61f,.71f,.82f,.24f));
     Sparks.Init(Mesh,2,90,TEXT("Spark"),FLinearColor(12.f,3.8f,.3f,.93f));
     Chips.Init(Mesh,3,64,TEXT("Chip"),FLinearColor(.042f,.037f,.031f,1.f));
     ResetEffects();
-    UE_LOG(LogTemp,Display,TEXT("TrackLabEffects materials=%d/4 capacity=584"),
+    UE_LOG(LogTemp,Display,TEXT("TrackLabEffects materials=%d/4 capacity=596"),
         4-int(Mist.bFallback)-int(Rain.bFallback)-int(Sparks.bFallback)-int(Chips.bFallback));
 }
 
@@ -102,6 +105,9 @@ void ATrackLabEffects::ResetEffects()
         Batch->Particles.Reset();
         Batch->Submit(Mesh);
     }
+    Runoff.Reset();
+    DropCredit = 0.;
+    DripRandom.Initialize(83129);
     Random.Initialize(87531);
     bHasEye = false;
     Time = NextBurst = 0.;
@@ -267,7 +273,7 @@ void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, doub
     const FVector Motion = bCut ? FVector::ZeroVector : (Eye-LastEye)/Dt;
     LastEye = Eye;
     bHasEye = true;
-    const int32 Count = bShowRain ? Rain.Points.Num()/4 : 0;
+    const int32 Count = bShowRain && !Rain.Points.IsEmpty() ? SkyDrops : 0;
     if (bCut) Rain.Particles.Reset();
     if (Count<Rain.Particles.Num()) Rain.Particles.SetNum(Count,EAllowShrinking::No);
     while (Rain.Particles.Num()<Count)
@@ -293,9 +299,98 @@ void ATrackLabEffects::Shower(const FTransform& CameraPose, double GroundM, doub
     }
 }
 
+// Clean BodyRR panel edges from the assembled Blender meshes, in metres.
+// Mirror the source about the chassis centreline for BodyRL.
+static FVector DrainEdge(const TrackLab::FRaceDynamics& Car)
+{
+    using namespace TrackLab;
+    switch (Car.BodyVariant)
+    {
+    case ERaceBody::Volante: return {-2.248,.878,.900};
+    case ERaceBody::Mirage:  return {-2.321,.976,1.102};
+    case ERaceBody::Kessel:  return {-3.033,1.129,.218};
+    case ERaceBody::Boreal:  return {-2.800,1.111,1.554};
+    case ERaceBody::Montier: return {-2.218,.555,.779};
+    case ERaceBody::Aster:   return {-2.598,.781,.867};
+    default: break;
+    }
+    switch (Car.Chassis)
+    {
+    case ERaceModel::GT:        return {-2.275,.949,1.054};
+    case ERaceModel::Ironvale:  return {-3.082,1.153,.238};
+    case ERaceModel::FunCup:    return {-1.921,.764,1.183};
+    case ERaceModel::Vela:      return {-2.518,.549,.812};
+    case ERaceModel::Clio:      return {-1.886,.749,.589};
+    case ERaceModel::M2:        return {-2.210,.824,1.143};
+    case ERaceModel::Apex:      return {-2.236,1.020,1.359};
+    case ERaceModel::Ridgeback: return {-2.8061,1.0546,1.8918}; // common tail rail
+    }
+    return FVector::ZeroVector;
+}
+
+void ATrackLabEffects::Shed(const TrackLab::FRaceDynamics& Car, const FTransform& Lens,
+                             const FQuat& BodyRotation, double GroundM, double Dt, float PanelFilm)
+{
+    if (PanelFilm<=0.f && Runoff.IsEmpty() && DropCredit==0.) return;
+    const FVector Origin(Car.X,Car.Y,GroundM+Car.HeaveM);
+    const FVector Eye = Lens.GetLocation()*.01-Origin;
+    const FVector Edge = DrainEdge(Car);
+    if ((!FApp::HasFocus() && !FApp::IsUnattended()) || Rain.Points.IsEmpty() || Edge.X>=0. || Car.ForwardMps<-.1 ||
+        Eye.SizeSquared()>24.*24. || BodyRotation.UnrotateVector(Eye).X>Edge.X-.25)
+    {
+        DropCredit = 0.;
+        Runoff.Reset();
+        return;
+    }
+    const FVector Forward(FMath::Cos(Car.YawRad),FMath::Sin(Car.YawRad),0.);
+    const FVector Right(-Forward.Y,Forward.X,0.);
+    const FVector Travel = Forward*Car.ForwardMps+Right*Car.RightMps+FVector::UpVector*Car.VerticalMps;
+    const double Pace = FMath::Clamp(Car.ForwardMps/48.,0.,1.);
+    const double Drag = 1.-FMath::Exp(-1.85*Dt);
+    for (int32 I=Runoff.Num()-1; I>=0; --I)
+    {
+        auto& P = Runoff[I];
+        P.Age += Dt;
+        P.V += (Wind-P.V)*Drag;
+        P.V.Z -= 9.81*Dt;
+        P.P += P.V*Dt;
+        if (P.Age>=P.Lifetime || P.P.Z<=P.Floor) Runoff.RemoveAtSwap(I,1,EAllowShrinking::No);
+    }
+    // A residual coat can still shed beads while the sky is clear.
+    if (!(PanelFilm>.2f)) DropCredit = 0.;
+    else DropCredit += Dt*(5.+11.*Pace)*PanelFilm*PanelFilm;
+    while (DropCredit>=1.)
+    {
+        DropCredit -= 1.;
+        const int32 I = DripRandom.RandRange(2,3);
+        if (Runoff.Num()>=MaxRunoff || TrackLab::FDamagePose(Car).Body[I]!=TrackLab::EBodySkin::Clean) continue;
+        const double Side = I==3 ? 1. : -1.;
+        const FVector Arm = BodyRotation.RotateVector(FVector(Edge.X,Side*Edge.Y,Edge.Z));
+        const auto& Wheel = Car.Wheels[I];
+        const double Floor = GroundM+Edge.X*Wheel.Grade+Side*Edge.Y*Wheel.CrossGrade+Wheel.KerbHeightM;
+        const FVector Slip = -Forward*(.12+Pace*1.8)+Side*Right*DripRandom.FRandRange(.13f,.34f);
+        const FVector Tangent(-Arm.Y,Arm.X,0.);
+        const FVector V = Travel+Tangent*Car.YawRate+Slip-FVector::UpVector*.19;
+        Runoff.Add({Origin+Arm,V,FColor(173,209,231,173),DripRandom.FRandRange(.004f,.007f),.65,Floor});
+    }
+    const FVector Sight = Lens.GetUnitAxis(EAxis::X);
+    for (int32 I=0; I<Runoff.Num(); ++I)
+    {
+        const auto& P = Runoff[I];
+        const FVector Relative = P.V-Travel;
+        const FVector Axis = FVector::VectorPlaneProject(Relative,Sight);
+        const FVector Y = Axis.GetSafeNormal(SMALL_NUMBER,FVector::DownVector)*
+            (P.Size+FMath::Min(.036,Axis.Size()*.004));
+        const FVector X = FVector::CrossProduct(Y,Sight).GetSafeNormal()*P.Size;
+        FColor Tint = P.Tint;
+        Tint.A = uint8(Tint.A*FMath::Min(1.,(P.Lifetime-P.Age)*7.));
+        Rain.Quad(Rain.Particles.Num()+I,P.P,X,Y,Tint);
+    }
+}
+
 void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform& CameraPose,
-                            double GroundM, double Dt, float Wetness, bool bShowRain,
-                            const TrackLab::FRaceDynamics* Rival, double RivalGroundM)
+                            const FQuat& BodyRotation, double GroundM, double Dt, float Wetness, float PanelFilm, bool bShowRain,
+                            const TrackLab::FRaceDynamics* Rival, double RivalGroundM, bool bInService)
 {
     if (Dt<=0. || !FMath::IsFinite(Dt) || !FMath::IsFinite(Wetness) || CameraPose.ContainsNaN()) return;
     Dt = FMath::Min(Dt,.1);
@@ -305,8 +400,11 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
     Advance(Mist,Dt,1.36,-.45,0.);
     Advance(Sparks,Dt,1.13,9.81,.61);
     Advance(Chips,Dt,.38,9.81,.49);
-    for (const TrackLab::FRaceImpact& Hit : Car.Impacts) Strike(Hit,GroundM,Wet);
-    Wheels(Car,GroundM,Dt,Wet,0);
+    if (!bInService)
+    {
+        for (const TrackLab::FRaceImpact& Hit : Car.Impacts) Strike(Hit,GroundM,Wet);
+        Wheels(Car,GroundM,Dt,Wet,0);
+    }
     // Both sets of tyres share one bounded batch. Debris for a vehicle pair
     // uses the primary strike only, irrespective of how many corners failed.
     if (Rival && FVector::DistSquared(CameraPose.GetLocation()*.01,FVector(Rival->X,Rival->Y,RivalGroundM))<14400.)
@@ -316,6 +414,7 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
     }
     // Air clears immediately. The wet contact patches still throw spray.
     Shower(CameraPose,GroundM,Dt,bShowRain);
+    Shed(Car,CameraPose,BodyRotation,GroundM,Dt,PanelFilm);
     const FVector Right = CameraPose.GetUnitAxis(EAxis::Y);
     const FVector Up = CameraPose.GetUnitAxis(EAxis::Z);
     const FVector Forward = CameraPose.GetUnitAxis(EAxis::X);
@@ -345,7 +444,8 @@ void ATrackLabEffects::Step(const TrackLab::FRaceDynamics& Car, const FTransform
         Chips.Points[I*4+3] -= X*(99.+53.*FMath::Sin(1.7*Shape));
         Chips.Points[I*4] += Y*(23.+17.*FMath::Sin(2.3*Shape));
     }
-    for (FBatch* Batch : {&Mist,&Rain,&Sparks,&Chips}) Batch->Submit(Mesh);
+    Rain.Submit(Mesh,Runoff.Num());
+    for (FBatch* Batch : {&Mist,&Sparks,&Chips}) Batch->Submit(Mesh);
 }
 
 void ATrackLabEffects::DrawMist(const FVector& Right, const FVector& Up)
@@ -393,7 +493,7 @@ void ATrackLabEffects::DrawReviewWeather(const FTransform& Lens, FVector Motion,
     Mist.Submit(Mesh);
 
     FRandomStream Sample(87531);
-    const int32 Count = FMath::RoundToInt(RainAmount*(Rain.Points.Num()/4));
+    const int32 Count = Rain.Points.IsEmpty() ? 0 : FMath::RoundToInt(RainAmount*SkyDrops);
     Rain.Particles.SetNum(Count,EAllowShrinking::No);
     for (int32 I=0; I<Count; ++I)
     {

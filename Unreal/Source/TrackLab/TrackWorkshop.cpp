@@ -680,7 +680,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         const FString Level = !Run.Audio || Run.Audio->IsMuted() ? FString(TEXT("Muted")) :
             Run.Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
             FString::Printf(TEXT("Sound %d%%"),Run.Audio->VolumePercent());
-        Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-34,16,T.Text,112);
+        Paint.Label(FString::Printf(TEXT("%s   %s"),bPad ? TEXT("D-down") : TEXT("N"),
+            Run.RainOnVehicle() ? TEXT("Rain on") : TEXT("Rain off")),325,H-45,15,T.Text,112);
+        Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-24,15,T.Text,112);
         const auto& Clock = Venue->TestClock;
         if (Clock.Enabled())
         {

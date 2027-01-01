@@ -42,9 +42,10 @@ scene = bpy.context.scene
 print("TrackLab GT", os.getpid(), flush=True)
 
 
-def part(script):
+def part(script, **inputs):
     source = here / (script + ".py")
     env = dict(bpy=bpy, math=math, mathutils=mathutils, __file__=str(source), __name__="__main__")
+    env.update(inputs)
     exec(compile(source.read_text(encoding="utf-8-sig"), str(source), "exec"), env)
     return env
 
@@ -108,7 +109,7 @@ def wheel_set():
 wheel_set()
 body = part('gt_body')
 z_at, paint = body['gt_z'], body['gt_paint']
-part('gt_aero')
+part('gt_aero', tail=body['gt_tail'])
 part('gt_cabin')
 carbon = finish('Autoclave charcoal', (.014,.017,.024), .38, .32, .3)
 grille = finish('Black chrome mesh', (.016,.018,.021), .66, .45)

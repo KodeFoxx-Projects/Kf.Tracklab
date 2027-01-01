@@ -31,9 +31,12 @@ def _skin(scene, m):
         (-1.695,.368,.325,.366,.366),(-1.703,.332,.216,.239,.342))
     rows = []
     for x,w,edge,top,base in stations:
+        # Pull the inner return under the rear arch inboard of the
+        # loaded shoulder. Retain the outer crease above the intake.
+        well = .42 if -1.53 <= x <= -.86 else .2
         half = [(0,top),(.37*w,top-.04*(top-edge)),(.70*w,top-.17*(top-edge)),
                 (.92*w,top-.47*(top-edge)),(.983*w,edge),(w,edge-.037),
-                (w*.997,edge-.071),(base*.2+w*.8,edge*.76),(base,.243),
+                (w*.997,edge-.071),(base*well+w*(1.-well),edge*.76),(base,.243),
                 (base,.157),(.93*base,.106),(0,.105)]
         rows.append([(x,y,z) for y,z in half+[(-y,z) for y,z in reversed(half[1:-1])]])
     p.loft(rows,m.paint)
@@ -102,6 +105,12 @@ def _wings(scene, m):
                 reach = .58+k*(.037 if front else -.072)
                 inner = .49-k*(.293 if front else .194)
                 def point(y,r,h):
+                    # Leave room for kerb travel and the retained wheel's
+                    # forward shift after a rear impact. Keep the top intake.
+                    if not front:
+                        inner_lip = min(1.,max(0.,(.438-h)/.056))
+                        h += .027*inner_lip
+                        r += .008*max(0.,u)*inner_lip
                     return (1.205*end+u*r,side*y,.107 if low else .288+h*v)
                 return [point(.462,.343,.363),point(.826,.343,.363),point(.850,.349,.370),
                         point(.862,.363,.382),point(.869,.401,.414),point(.862,.451,.438),
@@ -275,6 +284,139 @@ def _front(scene,m):
     p.link(scene)
 
 
+def _rear_ring(width,height,radius,point):
+    # Rounded aperture, including intermediate stations on each straight
+    # so both the deck crown and the hip returns survive the damage poses.
+    corners = list(_parts['rounded'](width,height,radius,5))
+    ring = []
+    for i,(y,z) in enumerate(corners):
+        a,b = corners[(i+1)%len(corners)]
+        count = (18 if abs(y-a)>abs(z-b) else 4) if i%6==5 else 1
+        for j in range(count):
+            ring.append(point(y+(a-y)*j/count,z+(b-z)*j/count))
+    return ring
+
+
+def _rear_bumper(scene,p,m):
+    # One moulded shell. The opening tapers back to its grille rather than
+    # carrying a rectangular insert on the face of the painted tail.
+    def ring(x,w,h,r):
+        def form(y,z):
+            y *= 1.+(.63 if w<1.24 else .145)*z
+            return (-x+.214*(y/.87)**4, y, .239+z*(1.-.19*y*y)+.018*y*y)
+        return _rear_ring(w,h,r,form)
+    shell = [ring(*section) for section in (
+        (1.688,1.648,.225,.083),(1.735,1.684,.241,.093),(1.775,1.713,.254,.103),
+        (1.813,1.725,.262,.111),(1.832,1.684,.272,.112),
+        (1.846,1.54,.276,.104),(1.85,1.42,.278,.097),
+        (1.853,1.301,.279,.089),(1.855,1.198,.277,.081),
+        (1.856,1.098,.275,.073),(1.855,.994,.256,.066),
+        (1.85,.954,.229,.059),(1.843,.936,.212,.052),
+        (1.834,.928,.206,.051),(1.822,.918,.204,.05))]
+    # Keep deformation cuts on the outer skin separate from the core,
+    # louvres and optics. All parts still merge in the same rear quarters.
+    panel = Part('Moulded rear bumper and grille return')
+    panel.loft(shell,m.paint,caps=False,flip=True)
+    panel.loft([shell[-1],ring(1.812,.912,.198,.049),ring(1.736,.85,.173,.041)],
+           m.black,caps=False,flip=True)
+    panel.link(scene)
+    p.box((-1.73,0,.24),(.023,.893,.194),m.ink,.006,radius=.049,n=5)
+    for i in range(-10,11):
+        y = i*.039
+        p.rod((-1.747,y,.164),(-1.747,y,.322),.0025,m.black,5)
+    for i in range(-3,4):
+        z = .241+.021*i
+        w = .411+.34*(z-.241)
+        p.loft([[(-x,y*w,z+d) for x,d in ((1.741,-.002),(1.765,-.004),
+                (1.768,-.002),(1.766,.002),(1.741,.007))] for y in (-1,1)],m.black)
+    # A recessed stainless shield, dark bore and rolled tailpipe.
+    axis = (-1.,0.,.04)
+    origin = (-1.75,0,.221)
+    p.turn(origin,axis,[(0,.089),(.029,.086),(.033,.081),(.035,.076)],m.alloy,40)
+    p.turn(origin,axis,[(.035,.076),(.037,.069),(.039,.061)],m.ink,40)
+    p.turn(origin,axis,[(.029,.056),(.108,.058),(.12,.059),(.124,.057),(.125,.053),
+                        (.123,.05),(.111,.049)],m.rim,48,caps=False)
+    # The bore runs inward, so its normals face the centreline. Only
+    # the manifold end behind the shield closes the tube.
+    p.turn(origin,axis,[(.111,.049),(.105,.048),(.088,.047)],m.black,48,caps=False)
+    p.turn(origin,axis,[(.088,.047),(.068,.046),(.037,.045)],m.ink,48,caps=False)
+    # Rising floor with diverging fences, rolled outboard corners and a
+    # thin stripe that continues the colour of the sill and wing endplates.
+    floor = []
+    for t in steps(30):
+        u = 2*t-1.
+        y = .837*u
+        x = -1.883+.218*u**4
+        z = .102+.042*u**4
+        floor.append([(-1.564,y,.087),(x+.078,y,z-.026),(x+.008,y,z-.018),
+                      (x,y,z-.011),(x+.004,y,z),(x+.058,y,z+.023),(-1.563,y,.138)])
+    p.loft(floor,m.black)
+    p.loft([[(x-.001,y,z) for x,y,z in row[3:5]] for row in floor],
+           m.accent,closed=False,caps=False)
+    for s in (-1,1):
+        for y in (.194,.394,.561,.729):
+            x = -1.859+.214*(y/.835)**4
+            profile = ((-1.566,.083),(x+.055,.065),(x+.007,.066),
+                       (x,.072),(x+.009,.09+.04*y**4),(-1.56,.109))
+            p.loft([[(u,s*(y-.094*(u-x))+d,z) for u,z in profile]
+                    for d in (-.005,.005)],m.ink)
+        for y in (.494,.745):
+            x = -1.852+.216*(y/.87)**4
+            p.turn((x,s*y,.248),(-1,s*y**3,0),[(-.013,.009),(.006,.009),(.008,.006)],m.alloy,8)
+
+
+def _rear_extractor(p,m):
+    # Sloped deck, shaped against the evaluated rear surface. Offset d is
+    # measured from the deck towards the rear, with a deeper return below.
+    def deck(y,z,d):
+        h = z-.5
+        return (-1.661+.319*h+1.11*h*h+.023*y*y-d,y,z)
+    def ring(w,h,r,d):
+        return _rear_ring(w,h,r,lambda y,z:deck(y*(1.+.44*z),.511+z,d))
+    skin = [ring(*section) for section in (
+        (.65,.268,.067,-.018),(.623,.258,.063,.008),(.597,.249,.06,.025),
+        (.564,.231,.056,.037),(.544,.215,.05,.039),(.529,.204,.047,.034))]
+    p.loft(skin,m.paint,caps=False,flip=True)
+    p.loft([skin[-1],ring(.52,.198,.043,.027),ring(.498,.184,.04,.012)],
+           m.black,caps=False,flip=True)
+    p.loft([[deck(u*.25,.511+(t-.5)*.188,.013) for u in (-1,0,1)]
+            for t in steps(8)],m.ink,closed=False,caps=False,flip=True)
+    for i in range(-2,3):
+        h = .511+.034*i
+        w = .255+.105*(h-.511)-.003*i*i
+        p.loft([[deck(y*w,h+z,d+.008*(1.-y*y)) for z,d in
+                 ((-.004,.013),(-.012,.045),(-.01,.05),(-.006,.051),(.009,.032),(.008,.012))]
+                for y in (-1,-.77,-.44,0,.44,.77,1)],m.black)
+    for s in (-1,1):
+        pivot = deck(.353*s,.568,.003)
+        a = (-1,s*.031,.423)
+        p.turn(pivot,a,[(-.016,.025),(.003,.025),(.006,.021)],m.black,20)
+        p.turn(pivot,a,[(.005,.016),(.008,.014)],m.alloy,16)
+        p.rod(Vector(pivot)+Vector(a)*.008,Vector(pivot)+Vector(a)*.013,.007,m.ink,6)
+
+
+def _rear_lamp(p,m,s):
+    # The projector is seated in a painted plinth with a rolled black seal.
+    # Both illuminated elements retain their separate damage materials.
+    a = Vector((-1.,.144*s,.367)).normalized()
+    pivot = Vector((-1.658,s*.626,.486))
+    p.turn(pivot,a,[(-.077,.127),(-.024,.121),(-.006,.114),(.009,.105),(.012,.098)],m.paint,48,caps=False)
+    p.turn(pivot,a,[(.009,.099),(.015,.102),(.021,.101),(.028,.095),(.029,.091),
+                    (.024,.088)],m.ink,48,caps=False)
+    p.turn(pivot,a,[(.022,.089),(.026,.092),(.031,.088),(.032,.085),(.024,.081)],
+           m.rim,48,caps=False)
+    p.turn(pivot,a,[(.006,.101),(.018,.088),(.026,.085)],m.black,48)
+    p.turn(pivot,a,[(.023,.081),(.032,.082),(.038,.076),(.04,.067),(.038,.06),
+                    (.034,.057),(.023,.056)],m.stop,48,caps=False)
+    p.turn(pivot,a,[(.026,.053),(.033,.048),(.036,.039),(.033,.032)],m.alloy,36)
+    p.turn(pivot,a,[(.034,.036),(.041,.032),(.044,.018),(.045,.009)],m.amber,32)
+    u = a.orthogonal().normalized()
+    v = a.cross(u)
+    for j in range(16):
+        d = u*cos(tau*j/16)+v*sin(tau*j/16)
+        p.rod(pivot+a*.038+.061*d,pivot+a*.039+.076*d,.0016,m.ink,5)
+
+
 def _rear(scene,m):
     p = Part('Aerofoil, wing stays and engine bay')
     profile = ((-1.653,1.245),(-1.655,1.261),(-1.67,1.272),(-1.732,1.275),
@@ -282,15 +424,8 @@ def _rear(scene,m):
                (-1.812,1.253),(-1.731,1.231),(-1.675,1.23))
     p.loft([[(x,y,z) for x,z in profile] for y in (-.763,-.363,0,.363,.763)],m.black,flip=True)
     p.box((-1.904,0,1.301),(.022,1.526,.018),m.accent,.006)
-    p.box((-1.695,0,.241),(.067,.761,.239),m.ink,.018)
-    for i in range(-4,5):
-        p.box((-1.729,0,.247+.022*i),(.022,.717,.009),m.black,.002,n=1)
-    for i in range(6):
-        p.box((-1.693+.017*i,0,.404+i*.036),(.074,.448,.025),m.black,.006)
-    p.box((-1.557,0,.112),(.397,1.236,.051),m.black,.009)
-    p.turn((-1.604,0,.199),(-1,0,0),[(0,.068),(.164,.068),(.19,.065),(.192,.055),
-                                      (.123,.05)],m.rim,36,caps=False)
-    p.rod((-1.724,0,.199),(-1.762,0,.199),.052,m.ink,32)
+    _rear_bumper(scene,p,m)
+    _rear_extractor(p,m)
     for s in (-1,1):
         p.box((-1.788,s*.766,1.246),(.276,.013,.149),m.accent,.005,axis=1,radius=.028,n=5)
         p.text('18',m.ink,lambda u,v:(-1.787-s*.133*u,s*.775,1.246+.094*v))
@@ -301,14 +436,7 @@ def _rear(scene,m):
         p.box(foot,(.119,.09,.052),m.rim,.011)
         for u in (-1,1):
             p.rod((-1.488+.041*u,s*.355,.72),(-1.488+.041*u,s*.355,.74),.008,m.black,6)
-        for y in (.212,.414,.576):
-            p.box((-1.595,s*y,.113),(.283,.016,.097),m.ink,.005)
-        a = (-1,.111*s,.408)
-        pivot = (-1.66,s*.626,.479)
-        p.turn(pivot,a,[(-.069,.098),(.013,.099),(.028,.089)],m.black,44)
-        p.turn(pivot,a,[(.023,.087),(.038,.085),(.047,.075)],m.stop,40)
-        p.turn(pivot,a,[(.046,.048),(.055,.041)],m.rim,36)
-        p.turn(pivot,a,[(.052,.035),(.059,.028)],m.amber,32)
+        _rear_lamp(p,m,s)
     p.link(scene)
 
 
@@ -323,7 +451,8 @@ def _axles(scene,m):
             for h in (.18,.365):
                 for d in (-.142,.142):
                     p.rod((x+d,s*.406,h),(x,s*(top if h>.2 else .599),h+.014),.018,m.black)
-            p.rod((x,s*.592,.191),(x,s*top,.39),.035,m.alloy)
+            joint = .592 if x>0 else .579
+            p.rod((x,s*joint,.191),(x,s*top,.39),.035,m.alloy)
             p.rod((x,s*.598,.189),(x+.037,s*.451,.544),.018,m.rim)
             p.hose([(x+.037*t+.047*cos(tau*7*t),
                      s*(.598-.147*t+.032*sin(tau*7*t)),.212+.301*t+.019*sin(tau*7*t))

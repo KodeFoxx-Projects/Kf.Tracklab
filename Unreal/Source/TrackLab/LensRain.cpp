@@ -1,9 +1,9 @@
 #include "TrackLabDrive.h"
 #include "GlassWiper.h"
+#include "FleetWipers.inl"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -11,6 +11,7 @@
 #include "ProceduralMeshComponent.h"
 #include "SceneView.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 // Port of the tagged Editor/LensRain.cs. Advance simulation only while the
@@ -46,21 +47,21 @@ float Smooth(float A,float B,float Value)
 struct FScreenOpening
 {
     float Left,Right,Base,Top;
-    float Pivot=0.f,Rake=0.f;
+    float Rake=0.f;
 
     static FScreenOpening ForCar(const FString& Id)
     {
-        if (Id==TEXT("GT")) return {-0.54f, 1.09f, -0.20f, 0.79f, 0.15f, 0.90f};
-        if (Id==TEXT("Ironvale")) return {-0.46f, 0.52f, -0.28f, 0.21f, 0.03f, 0.19f};
-        if (Id==TEXT("FunCup")) return {-0.43f, 1.09f, -0.25f, 0.14f, 0.14f, 0.17f};
+        if (Id==TEXT("GT")) return {-0.54f, 1.09f, -0.20f, 0.79f, 0.90f};
+        if (Id==TEXT("Ironvale")) return {-0.46f, 0.52f, -0.28f, 0.21f, 0.19f};
+        if (Id==TEXT("FunCup")) return {-0.43f, 1.09f, -0.25f, 0.14f, 0.17f};
         if (Id==TEXT("Ridgeback")) return {-1.09f, 1.09f, -0.39f, 0.44f};
-        if (Id==TEXT("Clio")) return {-0.62f, 1.09f, -0.30f, 0.47f, 0.12f, 0.88f};
-        if (Id==TEXT("M2")) return {-0.95f, 1.09f, -0.30f, 0.80f, 0.12f, 0.70f};
-        if (Id==TEXT("Apex")) return {-0.53f, 1.09f, -0.31f, 0.25f, 0.14f, 0.26f};
-        if (Id==TEXT("Kessel")) return {-0.37f, 1.09f, -0.35f, 0.23f, 0.18f, 0.07f};
-        if (Id==TEXT("Boreal")) return {-0.36f, 1.09f, -0.39f, 0.72f, 0.21f, 0.55f};
+        if (Id==TEXT("Clio")) return {-0.62f, 1.09f, -0.30f, 0.47f, 0.88f};
+        if (Id==TEXT("M2")) return {-0.95f, 1.09f, -0.30f, 0.80f, 0.70f};
+        if (Id==TEXT("Apex")) return {-0.53f, 1.09f, -0.31f, 0.25f, 0.26f};
+        if (Id==TEXT("Kessel")) return {-0.37f, 1.09f, -0.35f, 0.23f, 0.07f};
+        if (Id==TEXT("Boreal")) return {-0.36f, 1.09f, -0.39f, 0.72f, 0.55f};
         if (Id==TEXT("Aster")) return {-1.00f, 1.00f, -0.24f, 0.79f};
-        if (Id==TEXT("Volante")) return {-0.60f, 1.09f, -0.29f, 0.18f, 0.14f, 0.72f};
+        if (Id==TEXT("Volante")) return {-0.60f, 1.09f, -0.29f, 0.18f, 0.72f};
         if (Id==TEXT("Mirage")) return {-1.07f, 1.07f, -0.23f, 0.78f};
         if (Id==TEXT("Nightjar")) return {-1.08f, 1.08f, -0.14f, 0.19f};
         if (Id==TEXT("Breakwater")) return {-1.08f, 1.08f, -0.31f, 0.41f};
@@ -74,17 +75,6 @@ struct FScreenOpening
     }
 
     static constexpr double Depth=16.;
-    FVector2f Extents() const
-    {
-        // Calibrate each projected blade and its clearing mask in the same frame.
-        // The inclined glass foreshortens the blade as it rises to the header.
-        const float HalfWidth=FMath::Min(Pivot-Left,Right-Pivot);
-        const float Reach=FMath::Min3(.82f,HalfWidth-.03f,Top-Base-.03f);
-        const float ExtentX=FMath::Min(Reach*1.33f,HalfWidth-.03f)/TrackLab::Glass::FWiper::Outer;
-        const float ExtentZ=Reach/TrackLab::Glass::FWiper::Outer;
-        return {ExtentX,ExtentZ};
-    }
-
     float Edge(float X,float Z,float Pixel,const FBead& B) const
     {
         // Keep the entire slanted bead and its upper trail on clear glass.
@@ -144,30 +134,74 @@ struct FFilm
 
 struct ATrackLabDrive::FLensState
 {
-    // Project the curved GT blade into lens slopes once. A bead inside a
-    // swept triangle inherits its interpolated motor position. No render
-    // target, per-frame scene query or second visible blade is required.
-    struct FGTPath
+    // The cockpit eye is rigid in chassis space. Project each rubber rail into
+    // camera slopes once per car. A grid narrows each bead to nearby intervals,
+    // with an exact triangle test at the curved edges of the wiped region.
+    struct FPath
     {
-        static constexpr int32 Strokes=24, Segments=6;
-        FVector2D Edge[Strokes+1][Segments+1];
+        static constexpr int32 Strokes=32, Segments=8, Columns=32, Rows=24;
+        struct FRow { FVector2D Edge[Segments+1]; };
+        FRow Edges[2][Strokes+1];
+        uint64 Grid[Rows][Columns]={};
+        FString Car;
+        int32 Steps=Strokes, Spans=Segments;
 
-        FGTPath(const FTransform& CarToLens,const FVector& Pivot)
+        static int32 Column(double X) { return FMath::Clamp(int32((X+1.12)*Columns/2.24),0,Columns-1); }
+        static int32 Row(double Y) { return FMath::Clamp(int32((Y+.48)*Rows/1.30),0,Rows-1); }
+
+        FPath(const ATrackLabDrive& Run,const FTransform& CarToLens,const FVector& Pivot)
+            : Car(Run.CarId)
         {
-            // Every seventh ring of GT | Wiper edge, centimetres in the chassis.
-            const FVector Points[Segments+1] = {
-                {87.7695,8.5089,79.4751},{77.6469,3.9835,87.3562},{67.3419,-.3660,94.7661},
-                {56.8988,-4.4749,101.4800},{46.3621,-8.2573,107.4029},
-                {35.7763,-11.6324,112.5841},{25.1856,-14.5505,117.2053}};
-            for (int32 I=0; I<=Strokes; ++I)
+            auto Project=[&CarToLens](FVector Point)
             {
-                const FQuat Spin=BladeRotation(double(I)/Strokes);
-                for (int32 J=0; J<=Segments; ++J)
+                const FVector Q=CarToLens.TransformPosition(Point);
+                return FVector2D(Q.Y/Q.X,Q.Z/Q.X);
+            };
+            int32 Blades=0;
+            if (Car==TEXT("GT"))
+            {
+                // Every seventh ring of GT | Wiper edge, centimetres in the chassis.
+                const FVector Points[] = {
+                    {87.7695,8.5089,79.4751},{77.6469,3.9835,87.3562},{67.3419,-.3660,94.7661},
+                    {56.8988,-4.4749,101.4800},{46.3621,-8.2573,107.4029},
+                    {35.7763,-11.6324,112.5841},{25.1856,-14.5505,117.2053}};
+                Steps=24;
+                Spans=6;
+                for (int32 I=0; I<=Steps; ++I)
                 {
-                    const FVector Q=CarToLens.TransformPosition(Pivot+Spin.RotateVector(Points[J]-Pivot));
-                    Edge[I][J]=FVector2D(Q.Y/Q.X,Q.Z/Q.X);
+                    const FQuat Spin=BladeRotation(double(I)/Steps);
+                    for (int32 J=0; J<=Spans; ++J)
+                        Edges[0][I].Edge[J]=Project(Pivot+Spin.RotateVector(Points[J]-Pivot));
                 }
+                Blades=1;
             }
+            else for (const auto& Blade : TrackLab::FleetWipers::Blades)
+            {
+                if (Car!=Blade.Car || !Run.Visuals.Contains(FName(Blade.Part))) continue;
+                // Sample the 17 keyed poses and the slerped midpoint of each pair.
+                for (int32 I=0; I<=Steps; ++I)
+                {
+                    const auto& A=Blade.Keys[I/2];
+                    const auto& B=Blade.Keys[(I+1)/2];
+                    const FQuat Spin=FQuat::Slerp(A.Rotation,B.Rotation,.5);
+                    const FVector Position=(A.Position+B.Position)*.5;
+                    for (int32 J=0; J<=Spans; ++J)
+                        Edges[Blades][I].Edge[J]=Project(Position+Spin.RotateVector(Blade.Edge[J]));
+                }
+                if (++Blades==2) break;
+            }
+            for (int32 B=0; B<Blades; ++B)
+                for (int32 I=0; I<Steps; ++I)
+                    for (int32 J=0; J<Spans; ++J)
+                    {
+                        const auto* A=&Edges[B][I].Edge[J];
+                        const auto* C=&Edges[B][I+1].Edge[J];
+                        const FVector2D Lo=A[0].ComponentMin(A[1]).ComponentMin(C[0]).ComponentMin(C[1]);
+                        const FVector2D Hi=A[0].ComponentMax(A[1]).ComponentMax(C[0]).ComponentMax(C[1]);
+                        for (int32 Y=Row(Lo.Y); Y<=Row(Hi.Y); ++Y)
+                            for (int32 X=Column(Lo.X); X<=Column(Hi.X); ++X)
+                                Grid[Y][X]|=uint64(1)<<(B*Strokes+I);
+                    }
         }
 
         double SweepAt(const FVector2D& P) const
@@ -182,20 +216,25 @@ struct ATrackLabDrive::FLensState
                 const double U=((P-A)^(C-A))/Area;
                 return U>=-.0002 && U+V<=1.0002 ? FMath::Clamp(V,0.,1.) : -1.;
             };
-            for (int32 I=0; I<Strokes; ++I)
-                for (int32 J=0; J<Segments; ++J)
+            for (uint64 Mask=Grid[Row(P.Y)][Column(P.X)]; Mask; Mask&=Mask-1)
+            {
+                const int32 Index=std::countr_zero(Mask);
+                const int32 I=Index%Strokes;
+                const auto* Edge=&Edges[Index/Strokes][I];
+                for (int32 J=0; J<Spans; ++J)
                 {
-                    const auto* A=&Edge[I][J];
-                    const auto* B=&Edge[I+1][J];
+                    const auto* A=&Edge[0].Edge[J];
+                    const auto* B=&Edge[1].Edge[J];
                     const double F=Weight(A[0],A[1],B[0]);
-                    if (F>=0.) return (I+F)/Strokes;
+                    if (F>=0.) return (I+F)/Steps;
                     const double R=Weight(B[0],B[1],A[1]);
-                    if (R>=0.) return (I+1.-R)/Strokes;
+                    if (R>=0.) return (I+1.-R)/Steps;
                 }
+            }
             return -1.;
         }
     };
-    TUniquePtr<FGTPath> GTPath;
+    TUniquePtr<FPath> SweepPath;
     TrackLab::Glass::FFilm Film;
     TrackLab::Glass::FWiper Wiper;
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
@@ -204,7 +243,7 @@ struct ATrackLabDrive::FLensState
     TArray<FColor> Colors;
     bool bTried=false;
 
-    UProceduralMeshComponent* Prepare(ACameraActor* GlassCamera,bool bBladeOnly=false)
+    UProceduralMeshComponent* Prepare(ACameraActor* GlassCamera)
     {
         if (bTried) return Mesh.Get();
         bTried=true;
@@ -225,7 +264,7 @@ struct ATrackLabDrive::FLensState
         Sheet->SetVisibility(false);
         Sheet->SetMaterial(0,Material);
 
-        const int32 N=bBladeOnly ? 4 : (TrackLab::Glass::Capacity+1)*4; // Last quad is the cabin blade.
+        constexpr int32 N=TrackLab::Glass::Capacity*4;
         Positions.Init(FVector::ZeroVector,N);
         Local.Init(FVector2D::ZeroVector,N);
         Radius.Init(FVector2D::ZeroVector,N);
@@ -240,39 +279,8 @@ struct ATrackLabDrive::FLensState
         return Sheet;
     }
 
-    // Hide the physical assembly only while its cockpit substitute is actually
-    // drawn. Keep component visibility intact for recorded exterior views.
-    TWeakObjectPtr<UStaticMeshComponent> HiddenWipers;
-    void Substitute(UStaticMeshComponent* Parked)
+    void Submit(UProceduralMeshComponent* Sheet,int32 Vertex)
     {
-        if (HiddenWipers.Get()==Parked) return;
-        if (auto* Previous=HiddenWipers.Get()) Previous->SetHiddenInGame(false);
-        if (Parked) Parked->SetHiddenInGame(true);
-        HiddenWipers=Parked;
-    }
-
-    void Submit(UProceduralMeshComponent* Sheet,int32 Vertex,const ATrackLabDrive& Run,
-                const TrackLab::Glass::FScreenOpening& Pane,float Angle)
-    {
-        const auto* RestAssembly=Angle>=0.f ? Run.Visuals.Find(TEXT("ParkedWipers")) : nullptr;
-        Substitute(RestAssembly ? RestAssembly->Mesh : nullptr);
-        if (Angle>=0.f)
-        {
-            constexpr double Depth=TrackLab::Glass::FScreenOpening::Depth;
-            const FVector2f Extent=Pane.Extents();
-            const double C=std::cos(Angle), S=std::sin(Angle);
-            for (int32 K=0; K<4; ++K)
-            {
-                const double T=(K&1) ? TrackLab::Glass::FWiper::Outer+.012 : 0.;
-                const double Side=(K&2) ? .046 : -.02;
-                const double X=Depth*(Pane.Pivot+Extent.X*(C*T-S*Side));
-                const double Z=Depth*(Pane.Base+Extent.Y*(S*T+C*Side));
-                Positions[Vertex]=FVector(Depth,X,Z);
-                Local[Vertex]=FVector2D(T,Side);
-                Radius[Vertex]=FVector2D(-1.,0.);
-                Colors[Vertex++]=FColor::White;
-            }
-        }
         if (!Vertex) { Hide(); return; }
         // A fixed index buffer, no collision, no full-screen procedural shader.
         for (;Vertex<Positions.Num();++Vertex) Positions[Vertex]=Positions[0];
@@ -282,7 +290,6 @@ struct ATrackLabDrive::FLensState
 
     void Hide()
     {
-        Substitute(nullptr);
         if (auto* Sheet=Mesh.Get(); Sheet && Sheet->IsVisible()) Sheet->SetVisibility(false);
     }
 };
@@ -290,41 +297,25 @@ struct ATrackLabDrive::FLensState
 float ATrackLabDrive::WiperSweep() const
 {
     using TrackLab::Glass::FWiper;
-    if (!LensState || LensState->Wiper.IsParked() || Review.bActive || Workshop || bSelecting) return 0.f;
+    if (!LensState || LensState->Wiper.IsParked() || Review.bActive || (bSelecting && !Workshop)) return 0.f;
     return (LensState->Wiper.Angle-FWiper::ParkAngle)/(FWiper::FarAngle-FWiper::ParkAngle);
 }
 
 void ATrackLabDrive::HideLensDrops(bool bClear)
 {
     SubmittedDroplets=0;
-    PresentedBlade=-1.f;
     if (!LensState) return;
     LensState->Hide();
     if (bClear) { LensState->Film={}; LensState->Wiper={}; }
 }
 
-// Keep the replay camera independent of the live film and motor. No droplets,
-// phase simulation or viewport queries are needed for four lens-local vertices.
-void ATrackLabDrive::ReviewBlade(ACameraActor* Lens,float Angle)
-{
-    if (!Lens || Angle<0.f)
-    {
-        if (ReviewLens) ReviewLens->Hide();
-        if (!Lens) ReviewLens.Reset();
-        return;
-    }
-    if (!ReviewLens) ReviewLens=MakeShared<FLensState>();
-    if (auto* Sheet=ReviewLens->Prepare(Lens,true))
-        ReviewLens->Submit(Sheet,0,*this,TrackLab::Glass::FScreenOpening::ForCar(CarId),Angle);
-}
-
 void ATrackLabDrive::UpdateLensDrops(float Seconds)
 {
-    PresentedBlade=-1.f;
     SubmittedDroplets=0;
-    if (!bRaining && !LensState) return;
-    if (bIsRival || !Camera || !Driver || Workshop || bSelecting ||
-        Recovery.Committed() || ServiceTime>=0. || bWatchWildlife || bGroundCheck || Review.bActive ||
+    const bool bRain=RainOnVehicle();
+    if (!bRain && !LensState) return;
+    if (bIsRival || !Camera || !Driver || (!Workshop && (bSelecting || Recovery.Committed())) ||
+        bWatchWildlife || bGroundCheck || Review.bActive ||
         Driver->GetViewTarget()!=Camera.Get())
     {
         HideLensDrops();
@@ -338,20 +329,19 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
     if (HasScreen(CarId))
     {
         const float Previous=WiperSweep();
-        State.Wiper.Step(Seconds,bRaining);
+        State.Wiper.Step(Seconds,bRain);
         // PositionVehicle ran before the motor advanced. Also move during countdown.
         if (Previous!=WiperSweep()) PositionWiper();
     }
-    State.Film.Step(Seconds,bRaining ? 1.f : 0.f,float(Car.SpeedMps),bMounted,bReduceMotion);
+    State.Film.Step(Seconds,bRain ? 1.f : 0.f,float(Car.SpeedMps),bMounted,bReduceMotion);
+    // Service advances live weather. Drain and park the real blade while
+    // the external pit camera keeps the cockpit overlay hidden.
+    if (ServiceTime>=0.) { State.Hide(); return; }
     auto* View=Camera->GetCameraComponent();
     static const auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("sg.EffectsQuality"));
     const int32 Tier=Quality ? Quality->GetInt() : 2;
-    // The cockpit blade shares the sheet with the optional optical effect.
-    // Keep its motor visible until it parks, even on Low or with drops off.
-    const bool bDrops=bLensDrops && Tier>0 && State.Film.Water>0.f;
-    const auto* Blade=bCabin && CarId==TEXT("GT") ? Visuals.Find(TEXT("Wiper")) : nullptr;
-    const bool bOverlay=bCabin && !Blade && !State.Wiper.IsParked();
-    if ((!bDrops && !bOverlay) || View->ProjectionMode!=ECameraProjectionMode::Perspective)
+    // Optical quality never suppresses a physical motor or its park stroke.
+    if (!bLensDrops || Tier<=0 || State.Film.Water<=0.f || View->ProjectionMode!=ECameraProjectionMode::Perspective)
     {
         State.Hide();
         return;
@@ -382,13 +372,13 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
 
     const bool bTV=CameraMode==2;
     const int32 Feed=bTV ? 1+(bCircuit ? FMath::FloorToInt(Road.DistanceM/65.)%83 : 0) : 0;
-    const int32 Count=!bDrops ? 0 : Tier==1 ? 104 : TrackLab::Glass::Capacity;
-    if (Blade && !State.GTPath)
-        State.GTPath=MakeUnique<FLensState::FGTPath>(
+    const int32 Count=Tier==1 ? 104 : TrackLab::Glass::Capacity;
+    const auto* Blade=bCabin ? Visuals.Find(TEXT("Wiper")) : nullptr;
+    if (Blade && (!State.SweepPath || State.SweepPath->Car!=CarId))
+        State.SweepPath=MakeUnique<FLensState::FPath>(*this,
             ChassisFrame.GetRelativeTransform(Camera->GetActorTransform()),Blade->Centre);
     using TrackLab::Glass::FScreenOpening;
     const auto Pane=bCabin ? FScreenOpening::ForCar(CarId) : FScreenOpening{};
-    const FVector2f Extent=Pane.Extents();
     int32 Vertex=0;
     for (int32 I=0;I<(bTV ? Count*2/3 : Count);++I)
     {
@@ -400,9 +390,7 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
             const FVector2D Ray((B.X-.5)*SpanY/Depth,(.5-B.Y)*SpanZ/Depth);
             const float Border=Pane.Edge(float(Ray.X),float(Ray.Y),float(SpanZ/Depth)/Height,B);
             if (Border<=0.f) continue;
-            const float X=(float(Ray.X)-Pane.Pivot)/Extent.X;
-            const float Y=(float(Ray.Y)-Pane.Base)/Extent.Y;
-            B.Opacity*=Border*(Blade ? State.Wiper.Refill(State.GTPath->SweepAt(Ray)) : State.Wiper.Amount(X,Y));
+            B.Opacity*=Border*(Blade ? State.Wiper.Refill(State.SweepPath->SweepAt(Ray)) : 1.f);
             if (B.Opacity<.004f) continue;
         }
         const FColor Shape=FLinearColor(B.Opacity,B.Trail/8.f,B.Shape,1.f).ToFColor(false);
@@ -420,6 +408,5 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
         }
     }
     SubmittedDroplets=Vertex/4;
-    PresentedBlade=bOverlay ? State.Wiper.Angle : -1.f;
-    State.Submit(Sheet,Vertex,*this,Pane,PresentedBlade);
+    State.Submit(Sheet,Vertex);
 }

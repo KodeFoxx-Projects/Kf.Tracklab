@@ -197,8 +197,12 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
                for part in rig.split()} - set(entries)
     if missing:
         raise ValueError("Missing recovery meshes in the UFS manifest: " + ", ".join(sorted(missing)))
-    if "TrackLab/Content/Inspection/Racers/GT/StaticMeshes/Wiper.uasset" not in entries:
-        raise ValueError("Missing articulated GT wiper in the UFS manifest")
+    # The source pivot list is checked before packaging. The cook must
+    # retain every moving mesh even when loaded only by its runtime name.
+    blades = [entry for entry in entries if re.fullmatch(
+        r"TrackLab/Content/Inspection/Racers/[^/]+/StaticMeshes/WiperR?\.uasset", entry)]
+    if len(blades) != 39 or sum(b.endswith('/Wiper.uasset') for b in blades) != 21:
+        raise ValueError("Missing physical wipers in the UFS manifest")
     descriptors = {entry for entry in entries if entry.lower().endswith(".uplugin")}
     if not descriptors:
         raise ValueError("No plugin descriptors in the staged manifest")
