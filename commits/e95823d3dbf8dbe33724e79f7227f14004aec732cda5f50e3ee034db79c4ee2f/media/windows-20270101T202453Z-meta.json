@@ -1,0 +1,20 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T202453Z",
+  "caption": "Windows UE Development DX12, 1440 x 900 fixed simulation, GT 12 Hz and Ridgeback 15 Hz. Pickup, lift, transit, return. Muted.",
+  "files": [
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-01-accept.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-02-approach.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-04-lifted.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-06-departure.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-07-pit-entry.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-09-repaired.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Rig-10-restart.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Ridgeback-1-02-approach.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Ridgeback-1-04-lift.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Ridgeback-1-05-secured.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202453Z-Ridgeback-1-09-pit.png"
+  ]
+}
