@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "45d08edf43508e1bb7ce1015b0f41526e0954b9b00f725301345ddd3ab6b54d3",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T204335Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Verified 26 Unreal checks and an Indy guide finish with correct sector times. Preview 3 is the earlier e95823d build."
+}
