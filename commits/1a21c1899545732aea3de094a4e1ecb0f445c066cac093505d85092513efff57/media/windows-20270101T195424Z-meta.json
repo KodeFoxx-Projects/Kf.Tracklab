@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T195424Z",
+  "caption": "Windows Unreal 5.9 Development DX12 960 x 600 fixed 60 Hz. Dry two-car Indy lap with timing tower.",
+  "files": [
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195424Z-TowerDry-Range-FunCup-00.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195424Z-TowerDry-Range-FunCup-08.png"
+  ]
+}
