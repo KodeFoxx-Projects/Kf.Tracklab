@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "8fc86a1a67f3af4dd6d7ef6b4a274685484b7c7da29901f53cd0d1b2acd1415e",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T191025Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Vehicle exports checked for 23 cars, four reimports verified. Further gameplay review open."
+}
