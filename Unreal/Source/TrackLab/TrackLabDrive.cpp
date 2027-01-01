@@ -835,7 +835,8 @@ void ATrackLabDrive::PositionVehicle()
     {
         if (const FVisual* V = Visuals.Find(Part))
         {
-            V->Mesh->SetVisibility(bShow);
+            // Hide attached number films with their parent endplate or wing.
+            V->Mesh->SetVisibility(bShow,V->Mesh->IsVisible()!=bShow && V->Mesh->GetNumChildrenComponents()>0);
             // ReleasePart takes its launch pose from the original mount even
             // when the damaged replacement is the mesh currently on screen.
             if (!bShow && !bMount) return;
@@ -995,6 +996,7 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     Skin->SetupAttachment(Solid);
     Skin->SetRelativeLocation(-Bounds.GetCenter());
     Skin->RegisterComponent();
+    TransferRacePlate(V->Mesh,Skin);
     if (Name == Wheels[Hit.Corner])
         FRaceTyreVisuals::AttachReleased(Hit.Corner,Skin,Car.Wheels[Hit.Corner]);
     Solid->SetMassOverrideInKg(NAME_None,MassKg);

@@ -27,7 +27,7 @@ Choose **Design track** or press F4 / View. Select a point in Plan. Use Tab or t
 
 Open **Paint** beside **Design track**. Browse 24 collections of nine designs from [the original catalogue](../Storage/RaceDesigns.cs) with PgUp/PgDn or LB/RB. Preview a swatch, then use C or X to customize it. Choose a race number, one sponsor, a pattern and body, trim and accent colours. The number and sponsor lists support ten-step jumps with the collection buttons. Comet is exclusive to the GT.
 
-**Review paint** returns to the preview. Confirm **Apply** to save. Leave customization and choose **Cancel** to restore the previous design. **Original** restores the authored finish. Number and sponsor are independent controls. Select None to remove added markings. Fixed exhibition graphics on some meshes are still part of the original model. Helmets and additional sponsor slots remain open.
+**Review paint** returns to the preview. Confirm **Apply** to save. Leave customization and choose **Cancel** to restore the previous design. **Original** restores the authored finish. Number and sponsor are independent controls. Select None to remove added markings. When you choose a number, look for it on both sides. FunCup and M2 also carry it on the rear wing, Apex on the roof and Vela on the nose and front wing. Released panels retain their number. Choosing None reveals any original markings built into the mesh. Helmets and additional sponsor slots remain open.
 
 ## Tune a controller
 

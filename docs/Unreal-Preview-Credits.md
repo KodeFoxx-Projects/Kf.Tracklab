@@ -4,7 +4,9 @@ Copyright (c) 2026 KodeFoxx Projects
 
 TrackLab's own software is distributed under the MIT License. See the accompanying `LICENSE` for the permission notice and warranty disclaimer. The engine, geographic data, fonts and other third-party content retain their respective terms.
 
-The TrackLab team created the racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray and collision sounds in real time. Vehicle, circuit and selectable sponsor names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
+The TrackLab team created the startup illustration, racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray, collision and pit service sounds in real time.
+
+Optional sponsor labels use typeset text on the vehicle. Vehicle, circuit and selectable sponsor names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
 
 ## Engine
 
@@ -12,7 +14,7 @@ TrackLab uses Unreal® Engine. Unreal® is a trademark or registered trademark o
 
 Unreal® Engine, Copyright 1998 – 2027, Epic Games, Inc. All rights reserved.
 
-The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unrealengine) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
+The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unreal) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
 
 ## Windows runtime
 
@@ -49,7 +51,7 @@ The following six assets are available from [Poly Haven](https://polyhaven.com/l
 
 TrackLab converted [Barlow Condensed SemiBold Italic](https://github.com/jpt/barlow) outlines into mesh lettering on vehicles, uniforms and pit signs. Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
 
-The in-game interface uses Unreal's default Slate typeface. Slate includes additional weights and fallback fonts.
+The loading screen, interface and customizable race plates use Unreal's default Slate typeface. Slate includes additional weights and fallback fonts.
 
 | Typeface | Copyright and licence |
 | --- | --- |

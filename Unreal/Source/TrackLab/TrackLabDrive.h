@@ -165,7 +165,11 @@ private:
     void LoadPaint();
     void RestoreGraphics();
     void PositionGraphics(const FTransform& Chassis);
-    TWeakObjectPtr<class UDecalComponent> RacePlates[2];
+    void MountRacePlates(UMaterialInterface* Vinyl, bool bNumber);
+    void TransferRacePlate(UStaticMeshComponent* Original,UStaticMeshComponent* ReleasedMesh);
+    TWeakObjectPtr<USceneComponent> PlateFrame;
+    UPROPERTY(Transient) TObjectPtr<class UTextureRenderTarget2D> LivePlateInk;
+    TArray<TWeakObjectPtr<UDecalComponent>> RacePlates;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PatternMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PlateMaterial;
     void RefreshGraphics(const TrackLab::FLivery& Design);

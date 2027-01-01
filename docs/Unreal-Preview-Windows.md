@@ -20,6 +20,7 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Reset and drive | Y | R |
 | Change view | RB | C |
 | Switch car | LB | Tab |
+| Switch Indy / GP and restart | D-pad down | L |
 | Toggle rain | D-pad up | V |
 | Pit service when stopped in the lane | D-pad right | P |
 | Pause | Menu | Esc |
@@ -28,15 +29,27 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Diagnostics | Press both sticks | F6 |
 | Switch diagnostics between overview and impact data | Press and release R3 alone | I |
 
-Use the driver button beside **Quick drive** to pick a local profile. No password is required. Back up `UserData` beside the launcher when updating the game. The driver menu shows the folder. If the launcher folder is read-only, look under `%LOCALAPPDATA%\TrackLab\Saved\UserData`. This is a separate set of drivers. Each driver has a Preferences.ini file, a Tracks folder for saved circuits and a Benchmarks folder for test results.
+## Drivers and paint
 
-Open **Paint** beside **Design track**. Switch collections with PgUp/PgDn or LB/RB. Preview a design and press C or X to change the pattern, colours, number or sponsor. Choose **Review paint**, then **Apply**. Use **Cancel** to discard changes.
+From **Start driving**, press Up or click the driver beside **Quick drive**. Choose one of eight local drivers and confirm **Switch**. Save or revert an unfinished track first. The last confirmed driver returns at startup. There are no passwords or access controls.
 
-Select **Settings** to adjust the theme, volume, mute or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
+Close the game before backing up the whole `UserData` folder beside `TrackLab.exe`. It includes `Active.txt` and separate driver folders such as `Driver-1` with `Preferences.ini`, `Tracks` and `Benchmarks`. If the game cannot write there, it uses a separate set of drivers under `%LOCALAPPDATA%\TrackLab\Saved\UserData`. Check the folder shown in **Local drivers**. If it says **Read only**, changes may be lost.
+
+Open **Paint** beside **Design track**. Use PgUp/PgDn or LB/RB to browse 24 collections of nine designs. Preview a design and press C or X to customize it. **Original** keeps the factory finish and allows number and sponsor changes. Select a design to edit the pattern and three colours. On the number or sponsor row, PgUp/PgDn or LB/RB jumps by ten. Esc or B returns from customization to the grid. Choose **Review paint**, then **Apply** to save for this car and driver. **Cancel** on the grid discards the preview.
+
+## Sound and controller
+
+While driving, **M** toggles mute and `[` and `]` change the volume in five-point steps. **Settings** keeps **Volume** and **Sound** separate. Raising the volume leaves mute engaged. The active driver keeps these settings across cars.
+
+Select **Settings** to change the theme or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
 
 If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
 
-In the workshop, move a corner, change its radius, switch to **3D view** and test the result. **Save copy** writes a separate design. Kerb side follows the driving direction. Auto kerbs only affects points set to Auto. Use Esc or B to cancel a large track load. This preview uses its own profile. It does not import older saves.
+## Workshop
+
+Use Q/E or LB/RB to choose a corner. Adjust **Kerb side** relative to the driving direction. Choose auto, none, left, right or both. **Auto kerbs** affects only corners set to auto. Use V to switch between plan and 3D views, then F5 or Menu to drive the design. Press F5 or Menu again to return. During the test, B is reverse.
+
+**Save copy** writes a new file under the active driver's `Tracks` folder. Use Ctrl+S to save a copy or Ctrl+O to open one. Esc or B cancels a large track load. Earlier saves are not imported automatically.
 
 ## Try a controlled collision
 
@@ -54,14 +67,18 @@ Run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=crest -TrackLabSpeed=46 -Trac
 
 **Settings → Test graphics** measures the stationary view for five seconds after warmup and can retry a lower preset. Keep current or apply the suggestion for this session. Driving in rain or traffic can cost more.
 
-From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. Read the timestamped CSV in your active driver's `Benchmarks` folder. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
+From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. The active driver's `Benchmarks` folder contains a CSV summary and a `.frames.json` file with individual frame times for each tested preset. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
 
 ## Scope and known limits
 
-This is a work in progress. The two Brands layouts, workshop loop, guided driving, weather and damage studies cover part of the planned game. Cars share components and some shapes. Crash visuals use authored stages and physical loose parts. Rear body damage has fewer detachable pieces. The full venue list, complete competition and replay modes, finished art, controller remapping and Mac build remain in development. The frame-rate target is 60 FPS and performance varies by hardware.
+This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
+
+For a second car, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The preview has no separate rival engine mix or spoken team radio.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 
-## Notices
+## End-user terms and notices
 
-Read LICENSE and Unreal-Preview-Credits.md for software and asset credits. The supplied brands-hatch.json contains the shared circuit data under the Open Database Licence. You may use the included Unreal Engine technology only as incorporated in this game. To the extent allowed by applicable law, the licensed Unreal Engine technology is supplied as is. All warranties, conditions and representations relating to it are disclaimed, and Epic and its licensors have no liability relating to that technology.
+The MIT licence in `LICENSE` covers TrackLab's own software. See `Unreal-Preview-Credits.md` for the separate engine, font and asset terms. The supplied brands-hatch.json contains the shared circuit data under the Open Database Licence.
+
+You may use the included Unreal Engine technology only as incorporated in this game. To the extent allowed by applicable law, the licensed Unreal Engine technology is supplied as is. All warranties, conditions and representations relating to it are disclaimed, and Epic and its licensors have no liability relating to that technology.
