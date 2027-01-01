@@ -6,7 +6,7 @@ The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports
 
 ## Take your first lap
 
-Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **X** or **T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. Press the same button again to give the AI control of the moving car. Both changes preserve lap timing, damage and camera. To restart, press **Y** or **R** for manual driving or select **Watch a lap** from the menu for a new guided run. The GP layout uses the same venue. Changing car or layout starts a new run.
+Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **gamepad X** or **keyboard T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. Press the same button again to give the AI control of the moving car. Both changes preserve lap timing, damage and camera. To restart, press **Y** or **R** for manual driving or pause and select **Finish or restart → Restart guided lap**. The GP layout uses the same venue. Changing car or layout starts a new run.
 
 | Action | Xbox layout | Keyboard |
 | --- | --- | --- |
@@ -30,6 +30,16 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Start or end a workshop test | Menu | F5 |
 | Diagnostics | Press both sticks | F6 |
 | Switch diagnostics between overview and impact data | Press and release R3 alone | I |
+
+## Finish and review
+
+On Indy or GP, pause and choose **Finish or restart**. **Finish this lap** waits for the next valid lap. You can also press **X** on the keyboard to arm or cancel it. **End now** keeps only completed laps. Look for last and best sectors and your fastest full lap.
+
+Select **Review** to watch the last 20 seconds of driving, or the available portion of a shorter run. **A** or **Space** pauses or resumes. Left and right step two seconds and pause. **RB** or **C** switches between the recorded view, chase and overhead. **B** or **Esc** returns to results. Retry starts a fresh session. Review is silent, omits loose debris and transient effects, and is discarded when the run resets.
+
+Your manual best is separate from session times. A valid lap must be under your control from line to line in stable dry or wet conditions. Changing control or going through the pits breaks that attempt. Records are separate for each driver, vehicle, layout revision, weather and traffic setting. The game saves improvements when you pause, reset or exit normally. If you see **Unsaved**, check the driver folder is writable before changing cars or exiting.
+
+Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80s TV. Reduced motion removes driving blur and TV grain.
 
 ## Drivers and paint
 

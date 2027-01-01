@@ -4,6 +4,8 @@ Use the [41-page visual guide](AAA_Racing_Game_Visual_Quality_and_Implementation
 
 ## Whole session review
 
+Use the [driving comparison](Unreal-Driving-Parity.md) for the corresponding 0.7 code and acceptance cases, from starts and timing through coaching, results and replay.
+
 [Review #356](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/356) applies across the port. Start with a new disposable driver. Compare the same route through the 0.7 game, including cancellation, switching input and returning. Record where a player can continue, where state changes, and where the path ends. A standalone scene, screenshot or automated lap proves only that step.
 
 | Play through in order | State to verify on the way back |

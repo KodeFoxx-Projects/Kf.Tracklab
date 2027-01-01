@@ -296,14 +296,18 @@ def contact_material():
                 constant=u.LinearColor(.001,.001,.002,1.)),MP.MP_BASE_COLOR)
     pin = u.CustomInput()
     pin.set_editor_property('input_name','Coordinates')
-    shape = node(m,u.MaterialExpressionCustom,-300,70,inputs=[pin],
+    core = u.CustomInput()
+    core.set_editor_property('input_name','Core')
+    shape = node(m,u.MaterialExpressionCustom,-300,70,inputs=[pin,core],
                  output_type=u.CustomMaterialOutputType.CMOT_FLOAT1,
                  code="""
 float2 q = abs(Coordinates.xy*2.-1.);
 float2 sq = q*q;
-return .83*(1.-smoothstep(.06,.97,sqrt(dot(sq,sq))));
+return .83*(1.-smoothstep(Core,.97,sqrt(dot(sq,sq))));
 """)
     wire(node(m,u.MaterialExpressionTextureCoordinate,-590,70),shape,'Coordinates')
+    wire(node(m,u.MaterialExpressionScalarParameter,-590,220,
+              parameter_name='ContactCore',default_value=.06),shape,'Core')
     output(shape,MP.MP_OPACITY)
     return save(m)
 

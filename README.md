@@ -6,6 +6,9 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 3
 
+- **Review a run** · From results, replay up to 20 seconds. Press **Space** or gamepad **A** to pause, left or right to seek and **C** or **RB** to switch cameras. The review stays in memory and is silent. [#339](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/339)
+- **Driver records** · A clean manual lap can set a personal best. Guided attempts stay in the session results. [Driving feature comparison](docs/Unreal-Driving-Parity.md)
+- **Recovery** · Transport straps connect to the wheel clamps and deck sockets. [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335)
 - **Cameras** · Press **C** or **RB** to cycle through the views, including the overhead driving camera. In **Settings → Cameras**, pick Clean, 80s, 90s or 2000s TV. Tape strength affects the 80s look. Reduced motion turns off driving blur and TV grain. [#339](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/339)
 
 - **Finish a timed run** · On either Brands Hatch layout, press **X** on the keyboard or pause and choose **Finish or restart**. Finish the next valid lap or end immediately. Compare three sectors, retry or return to setup with the same car and weather. Gamepad **X** still hands control to the guide. [#328](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/328)

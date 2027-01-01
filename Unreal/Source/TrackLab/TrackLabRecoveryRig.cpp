@@ -191,7 +191,7 @@ void ATrackLabRecoveryRig::Hoist(const FTransform& LocalCar, const ATrackLabDriv
     for (int32 I=0; I<4; ++I)
     {
         const double Side=I%2 ? 1. : -1., Fore=I<2 ? 1. : -1.;
-        const double Axle=Fore*Spec.Wheelbase*50., Edge=Side*(Spec.HalfWidth*100.+5.);
+        const double Axle=Fore*Spec.Wheelbase*50., Edge=Side*(Spec.HalfWidth*100.+7.);
         const FVector Mount=LocalCar.TransformPosition(FVector(Axle,Edge,Height-21.9));
         const FVector Foot=LocalCar.TransformPosition(FVector(Axle,Edge,Spec.WheelRadius*100.));
         const double Hub=Drive.Car.Wheels[I].bWheelReleased ? .63*Spec.HalfWidth : Spec.TrackWidth*.5;
@@ -200,16 +200,26 @@ void ATrackLabRecoveryRig::Hoist(const FTransform& LocalCar, const ATrackLabDriv
         {
             Stretch(Spreader+4*I,Block-Up*18.6,Mount);
             Stretch(Sling+4*I,Mount,Foot);
-            Stretch(Clamp+4*I,Foot,Eyelet);
         }
         else
         {
-            for (int32 J=Spreader; J<=Clamp; ++J) Parts[J+4*I]->SetVisibility(false);
+            Parts[Spreader+4*I]->SetVisibility(false);
+            Parts[Sling+4*I]->SetVisibility(false);
         }
+        // The hub clamp stays on the outboard face for transport. A direct
+        // tie to the axle centre would pass through the sidewall and rim.
+        const bool bWheel = !Drive.Car.Wheels[I].bWheelReleased;
+        if (bAttached || (bTied && bWheel)) Stretch(Clamp+4*I,Foot,Eyelet);
+        else Parts[Clamp+4*I]->SetVisibility(false);
         if (bTied)
         {
-            const FVector Rail=LocalCar.TransformPosition(FVector(Fore*(Spec.HalfLength*100.+19.),Side*(bMonster ? 190. : 138.),0.));
-            Stretch(Ratchet+4*I,Rail,Eyelet);
+            // Twelve socket pins in race_flatbed.py, relative to the deck's
+            // load centre. Only the monster deck stretches across the truck.
+            const double Wanted = Fore*(Spec.HalfLength*100.+19.);
+            const int32 PinIndex = FMath::Clamp(FMath::RoundToInt((Wanted+353.1)/59.),0,11);
+            const double RailY = Side*139.5*(bMonster ? 1.38 : 1.);
+            const FVector Rail=LocalCar.TransformPosition(FVector(-353.1+59.*PinIndex,RailY,.2));
+            Stretch(Ratchet+4*I,Rail,bWheel ? Foot : Eyelet);
         }
         else Parts[Ratchet+4*I]->SetVisibility(false);
     }
@@ -303,7 +313,7 @@ bool ATrackLabRecoveryRig::Update(ATrackLabDrive& Drive)
     P.Z=FMath::Lerp(FMath::Lerp(Ground.GetLocation().Z,High,Up),Deck.Z,Down);
     const FTransform LocalCar(FQuat::Slerp(Ground.GetRotation(),Tray.GetRotation(),Across),P);
     Drive.SetRecoveryPose(LocalCar*Truck);
-    Hoist(LocalCar,Drive,Reach,U>=.2 && U<=.8,U>=.86);
+    Hoist(LocalCar,Drive,Reach,U>=.2 && U<=.8,U>.8);
 
     // Cut across the long circuit transfer. Both shots retain real metre
     // distances, without driving a straight line through the infield.

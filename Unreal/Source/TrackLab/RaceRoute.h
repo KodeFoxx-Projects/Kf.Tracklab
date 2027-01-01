@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RaceDynamics.h"
+#include <cstdint>
 
 namespace TrackLab
 {
@@ -31,6 +32,7 @@ struct FRaceRoute
 {
     bool bGP = false;
     double LengthM() const;
+    std::uint64_t TimingFingerprint() const;
     std::array<double,2> SectorGatesM() const;
     double SplitM() const;
     double MergeM() const;

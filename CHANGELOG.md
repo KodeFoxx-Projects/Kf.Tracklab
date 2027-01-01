@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Added a 20-second instant review with seek and three views, isolated clean manual bests and a driving parity audit (#328, #336, #339, #355). Strengthened the low GT contact shadow and routed truck restraints through clamps (#332, #335). Passed 28 Unreal checks and 49 replay captures. Across six wet views median brightness error fell from 40-47 levels to under 5. Review is silent and omits loose debris and transient spray.
 - Restored aerial driving, four circuit TV looks, three tape settings and reduced motion per driver (#339, #338, #356). Verified 26 Unreal checks, 12 matched GT camera captures and eight menu captures across restart. Clean replay and remaining director views still need work.
 - Added finish, results and retry for Brands Hatch Indy and GP with original sector distances, millisecond rounding and invalidation on wall contact and unsafe wheels. Broke up wet asphalt bands with two noise scales. Windows development passed 26 Unreal checks and the GT returned to setup after 1:34.142. Published the earlier e95823d as Windows Preview 3. Replay and driver records remain open (#328, #332, #336, #338, #340, #356).
 - Added the full session and visual review (#356) to the development rules. Compare the original cameras, pit views, broadcast styles and return paths on every player-facing change.

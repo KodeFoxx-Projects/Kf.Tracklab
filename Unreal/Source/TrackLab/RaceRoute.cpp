@@ -1,6 +1,7 @@
 #include "RaceRoute.h"
 
 #include <iterator>
+#include <bit>
 
 namespace TrackLab
 {
@@ -64,6 +65,24 @@ double FRaceRoute::LengthM() const
 std::array<double,2> FRaceRoute::SectorGatesM() const
 {
     return bGP ? Brands::GPGates : Brands::IndyGates;
+}
+
+// Only the driven layout contributes. Hash fields individually, never struct padding.
+std::uint64_t FRaceRoute::TimingFingerprint() const
+{
+    std::uint64_t Key = 14695981039346656037ull;
+    auto Mix = [&Key](double Value)
+    {
+        Key = (Key ^ std::bit_cast<std::uint64_t>(Value))*1099511628211ull;
+    };
+    for (double Gate : SectorGatesM()) Mix(Gate);
+    for (int I=0; I<=Brands::IndyLast+(bGP ? Brands::ExtraCount : 0); ++I)
+    {
+        const auto P = Brands::At(bGP,I);
+        Mix(P.X); Mix(P.Y); Mix(P.Z); Mix(P.Yaw); Mix(P.Bank); Mix(P.Grade);
+        Mix(P.Distance); Mix(P.Width); Mix(P.Kerbs);
+    }
+    return Key;
 }
 
 double FRaceRoute::SplitM() const

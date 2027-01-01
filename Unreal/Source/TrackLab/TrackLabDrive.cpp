@@ -124,7 +124,11 @@ void ATrackLabDrive::ReloadDriver()
     ArmControls();
     LoadControls();
     if (Audio) Audio->LoadPreferences();
-    if (bReady) LoadPaint();
+    if (bReady)
+    {
+        LoadPaint();
+        BindDriverBests();
+    }
 }
 
 void ATrackLabDrive::LoadControls()
@@ -339,6 +343,7 @@ void ATrackLabDrive::CreateFootprints()
             auto* Patch = NewObject<UDecalComponent>(this);
             Patch->SetMobility(EComponentMobility::Movable);
             Patch->SetDecalMaterial(Ink);
+            if (I==4) Patch->CreateDynamicMaterialInstance();
             Patch->SetFadeScreenSize(.001f);
             Patch->RegisterComponent();
             AmbientShadows.Add(Patch);
@@ -478,7 +483,12 @@ void ATrackLabDrive::StartTrial(bool bGuided)
 
 void ATrackLabDrive::ShowSelection(bool bVisible)
 {
-    if (bVisible) StopRumble();
+    EndReview();
+    if (bVisible)
+    {
+        StopRumble();
+        DriverBests.Flush();
+    }
     bSelecting = bVisible;
     if (Effects) Effects->SetActorHiddenInGame(bVisible);
     RefreshWeather();
@@ -521,6 +531,7 @@ bool ATrackLabDrive::LoadModel(int32 Index)
     };
     MirrorMount(TEXT("HurtLampL"),TEXT("HurtLampR"),TEXT("MirrorLampR"));
     MirrorMount(TEXT("HurtCornerL"),TEXT("HurtCornerR"),TEXT("MirrorCornerR"));
+    EndReview();
     Tread.Reset();
     for (auto& Pair : Visuals) Pair.Value.Mesh->DestroyComponent();
     Visuals.Reset();
@@ -532,6 +543,13 @@ bool ATrackLabDrive::LoadModel(int32 Index)
     Paint.Load(this,FPaths::GetPath(File));
     ModelIndex = Index;
     Model = Chassis(Index);
+    // Keep the soft fringe tight to the low GT floors. Only the body patch
+    // changes when swapping cars. The four tyre decals share the default.
+    if (AmbientShadows.Num()==5)
+    {
+        if (auto* Floor = Cast<UMaterialInstanceDynamic>(AmbientShadows[4]->GetDecalMaterial()))
+            Floor->SetScalarParameterValue(TEXT("ContactCore"), Model==ERaceModel::GT ? .53f : .06f);
+    }
     bReady = true;
     ResetRun();
     LoadPaint();
@@ -551,6 +569,8 @@ void ATrackLabDrive::ClearDebris()
 
 void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ResetReview();
+    DriverBests.Flush();
     StopRumble();
     if (IsValid(RecoveryRig))
     {
@@ -627,8 +647,19 @@ void ATrackLabDrive::ResetRival()
         *CarId,int32(Route.bGP),std::remainder(Rival->Road.DistanceM-Road.DistanceM,Route.LengthM()),Elapsed,Rival->Elapsed);
 }
 
+void ATrackLabDrive::BindDriverBests()
+{
+    if (bIsRival || bTelemetry || bScriptedBenchmark || bControlTrial || bGroundCheck || !bCircuit || !Scenario.IsEmpty() ||
+        GIsEditor || FApp::UseFixedTimeStep() || FApp::IsUnattended() ||
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("TrackLabUITest"))) return;
+    DriverBests.Bind(TrackLab::ProfileDir(),CarId,Route.bGP,Route.TimingFingerprint(),bRivalEnabled);
+}
+
 void ATrackLabDrive::ResetRun()
 {
+    ResetReview();
+    BindDriverBests();
     ClearRecovery();
     StopRumble();
     Paint.Reset();
@@ -1163,6 +1194,11 @@ void ATrackLabDrive::RefreshBroadcast()
         return;
     }
 
+    GradeCamera(P,Era,Tape);
+}
+
+void ATrackLabDrive::GradeCamera(FPostProcessSettings& P,int32 Era,int32 Tape) const
+{
     // Only the scene passes through the native lens. The HUD stays sharp.
     // Approximate the three colour responses from Editor/Broadcast.cs without
     // an extra screen copy. PAL lines, delayed chroma and torn fields are omitted.
@@ -1378,6 +1414,7 @@ void ATrackLabDrive::PositionCamera()
 void ATrackLabDrive::InterruptLap()
 {
     Timing.Invalidate();
+    DriverBests.Interrupt();
     LapProgress = {};
     LapStart = -1.;
 }
@@ -1394,6 +1431,10 @@ void ATrackLabDrive::UpdateLap(double PreviousM, double Dt)
         InterruptLap();
         return;
     }
+    // The timing clock owns track limits, invalid crossings, barrier and wheel safety.
+    const bool bManual = !bIsRival && !bDemo && !bAwaitRecoveryRelease && (!bRivalEnabled || IsValid(Rival));
+    DriverBests.Observe(bManual && Car.Impacts.empty() && Car.RubCount==0,bRaining,Wetness,
+        Event!=EGate::None,Event==EGate::Complete ? FRaceLapClock::Milliseconds(Timing.GateTime-LapStart) : 0);
     LapProgress.Advance(Delta);
     if (Event==EGate::None) return;
     if (Event==EGate::Complete)
@@ -1502,6 +1543,8 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     }
     if (!Workshop)
     {
+        DriverBests.Interrupt();
+        DriverBests.Flush();
         Parked = MoveTemp(Car);
         ParkedRoad = Road;
         ParkedView = CameraMode;
@@ -1605,6 +1648,7 @@ void ATrackLabDrive::ClearRecovery()
 
 void ATrackLabDrive::ReturnToPit()
 {
+    CutReview();
     ClearRecovery();
     ClearDebris();
     Paint.Reset();
@@ -1670,6 +1714,7 @@ void ATrackLabDrive::StartService()
 {
     if (!Crew || !CanService() || !Crew->Start()) return;
     InterruptLap();
+    CutReview();
     ServiceTime = 0.;
     Car.SetSpeed(0.);
     bDemo = false;
@@ -1708,6 +1753,7 @@ void ATrackLabDrive::Service(float DeltaSeconds)
 void ATrackLabDrive::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (Review.bActive) return AdvanceReview(DeltaSeconds);
     if (!bReady || !Driver || bControlsBlocked || bPadLost)
     {
         StopRumble();
@@ -1798,6 +1844,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     if (Wildlife) Wildlife->Advance(Car,Dt);
     FinishStep(Dt);
     PositionCamera();
+    RecordReview(Dt);
     if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness,
         Rival ? &Rival->Car : nullptr,Rival ? Rival->Road.Z : 0.);
     if (bCircuit && !bScriptedBenchmark && !bTelemetry) StepRecovery(Dt);
@@ -1831,9 +1878,9 @@ float ATrackLabDrive::DisplayWetness() const
     return Wetness;
 }
 
-void ATrackLabDrive::RefreshWeather()
+void ATrackLabDrive::RefreshWeather(float OverrideFilm)
 {
-    const float Film = DisplayWetness();
+    const float Film = OverrideFilm>=0.f ? OverrideFilm : DisplayWetness();
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Film);
     if (!bCircuit) return;
     UpdateCircuitSun(Film);

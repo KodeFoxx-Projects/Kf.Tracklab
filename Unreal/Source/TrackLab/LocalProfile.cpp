@@ -173,6 +173,65 @@ FString ProfileLabel(int32 Slot) { return Drivers().Label(Slot); }
 bool RenameProfile(int32 Slot, const FString& Name) { return Drivers().Rename(Slot,Name); }
 bool SwitchProfile(int32 Slot) { return Drivers().Select(Slot); }
 
+static int32 ReadBest(const FString& File)
+{
+    auto& Files = IFileManager::Get();
+    const int64 Size = Files.FileSize(*File);
+    FString Value;
+    if (Size<=0 || Size>8 || Files.IsSymlink(*File) ||
+        !FFileHelper::LoadFileToString(Value,*File) || Value.Len()!=Size) return 0;
+    for (const TCHAR Ch : Value) if (Ch<'0' || Ch>'9') return 0;
+    return FCString::Atoi(*Value);
+}
+
+void FDriverBests::Bind(const FString& DriverDir, const FString& Car, bool bGP, uint64 Layout, bool bTraffic)
+{
+    Flush();
+    Interrupt();
+    // Model IDs come from the roster. Never use a driver label in a file name.
+    if (DriverDir.IsEmpty() || Car.IsEmpty() || Car.Len()>32) { *this = {}; return; }
+    for (const TCHAR Ch : Car) if (!FChar::IsAlnum(Ch)) { *this = {}; return; }
+    const FString Key = DriverDir/FString::Printf(TEXT("Best-v1-%s-%s-%016llx-%s-"),
+        *Car,bGP ? TEXT("GP") : TEXT("Indy"),static_cast<unsigned long long>(Layout),
+        bTraffic ? TEXT("Traffic") : TEXT("Solo"));
+    if (Key==Prefix) return;
+    *this = {};
+    if (IFileManager::Get().IsSymlink(*DriverDir)) return;
+    Prefix = Key;
+    Times[0] = ReadBest(Prefix+TEXT("Dry.txt"));
+    Times[1] = ReadBest(Prefix+TEXT("Rain.txt"));
+}
+
+void FDriverBests::Observe(bool bManual, bool bRain, float Film, bool bCrossing, int64 LapMs)
+{
+    if (Prefix.IsEmpty()) return;
+    const int32 Current = bManual && Film==(bRain ? 1.f : 0.f) ? int32(bRain) : -1;
+    // Once disqualified, a lap stays disqualified until the next start line.
+    if (Candidate!=Current) Interrupt();
+    if (!bCrossing) return;
+    if (Candidate>=0 && LapMs>0 && LapMs<100000000 && (!Times[Candidate] || LapMs<Times[Candidate]))
+    {
+        Times[Candidate] = int32(LapMs);
+        Dirty[Candidate] = true;
+    }
+    Candidate = Current;
+}
+
+// Only called on menu/garage transitions, reset or shutdown. No disk I/O at the beam.
+void FDriverBests::Flush()
+{
+    for (int32 I=0; I<2; ++I)
+    {
+        if (!Dirty[I]) continue;
+        const FString File = Prefix+(I ? TEXT("Rain.txt") : TEXT("Dry.txt"));
+        if (IFileManager::Get().IsSymlink(*FPaths::GetPath(File))) continue;
+        const int32 Stored = ReadBest(File);
+        if (Stored>0 && Stored<=Times[I]) Times[I] = Stored;
+        else if (!SaveText(File,FString::FromInt(Times[I]))) continue;
+        Dirty[I] = false;
+    }
+}
+
 FString ProfileSettings()
 {
     const FString Path = FConfigCacheIni::NormalizeConfigIniPath(ProfileDir()/TEXT("Preferences.ini"));
@@ -188,6 +247,44 @@ FString ProfileSettings()
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabDriverBestTest,"TrackLab.Storage.DriverBests",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabDriverBestTest::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    const FString Root = FPaths::ProjectIntermediateDir()/FGuid::NewGuid().ToString();
+    auto& Files = IFileManager::Get();
+    if (Files.DirectoryExists(*Root) || !Files.MakeDirectory(*Root,true)) return false;
+    ON_SCOPE_EXIT { Files.DeleteDirectory(*Root,false,true); };
+    const FString First = Root/Folder(1), Other = Root/Folder(2);
+    if (!Writable(First) || !Writable(Other)) return false;
+    auto Open = [](const FString& Dir, uint64 Layout=1, bool bTraffic=false)
+    {
+        FDriverBests Book;
+        Book.Bind(Dir,TEXT("GT"),false,Layout,bTraffic);
+        return Book;
+    };
+    auto Book = Open(First);
+    Book.Observe(true,false,0.f,true,0); // start line
+    Book.Observe(false,false,0.f,false,0); // guide takes over, then hands back
+    Book.Observe(true,false,0.f,true,87000);
+    Book.Observe(true,true,.5f,false,0); // changing weather, then dry again
+    Book.Observe(true,false,0.f,true,88000);
+    Book.Interrupt(); // service or invalid lap
+    Book.Observe(true,false,0.f,true,89000);
+    TestEqual(TEXT("Shared, mixed and interrupted laps do not qualify"),Book.TimeMs(false),0);
+    Book.Observe(true,false,0.f,true,94142);
+    Book.Observe(true,false,0.f,true,96000);
+    TestTrue(TEXT("Best buffered until pause"),Book.Unsaved(false) && Open(First).TimeMs(false)==0);
+    Book.Flush();
+    TestTrue(TEXT("Best restored after restart"),!Book.Unsaved(false) && Open(First).TimeMs(false)==94142);
+    TestTrue(TEXT("Driver, weather, circuit geometry and traffic are independent"),
+        Open(Other).TimeMs(false)==0 && Open(First).TimeMs(true)==0 &&
+        Open(First,2).TimeMs(false)==0 && Open(First,1,true).TimeMs(false)==0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabDriverTest,"TrackLab.Storage.Drivers",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 

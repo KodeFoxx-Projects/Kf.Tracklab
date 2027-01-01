@@ -367,6 +367,28 @@ FString ATrackLabHUD::LapClock(double Seconds)
 
 void ATrackLabHUD::ChooseFinish(ATrackLabDrive& Run,int32 Choice)
 {
+    if (SessionPage==ESessionPage::Review)
+    {
+        switch (Choice)
+        {
+        case 0:
+            Run.EndReview();
+            SessionPage=ESessionPage::Results;
+            SessionChoice=2;
+            break;
+        case 1: Run.SeekReview(Run.Review.Seconds-2.); break;
+        case 2: Run.PauseReview(); break;
+        case 3: Run.SeekReview(Run.Review.Seconds+2.); break;
+        case 4: Run.CycleReviewCamera(); break;
+        }
+        return;
+    }
+    if (SessionPage==ESessionPage::Results && Choice==2)
+    {
+        SessionChoice=2;
+        if (Run.BeginReview()) SessionPage=ESessionPage::Review;
+        return;
+    }
     if (SessionPage==ESessionPage::Finish)
     {
         if (Choice==1)
@@ -391,10 +413,53 @@ void ATrackLabHUD::ChooseFinish(ATrackLabDrive& Run,int32 Choice)
     OpenSelection(Run,!bStarted);
 }
 
+void ATrackLabHUD::DrawLapReview(ATrackLabDrive& Run)
+{
+    const auto& R=Run.Review;
+    auto Press=[this](const FKey& Key){ return PlayerOwner->WasInputKeyJustPressed(Key); };
+    if (!R.bActive || Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right) || Press(EKeys::Gamepad_Special_Right))
+        return ChooseFinish(Run,0);
+    if (Press(EKeys::SpaceBar) || Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))
+        ChooseFinish(Run,2);
+    else if (Press(EKeys::Left) || Press(EKeys::Gamepad_DPad_Left) || PadStep==3) ChooseFinish(Run,1);
+    else if (Press(EKeys::Right) || Press(EKeys::Gamepad_DPad_Right) || PadStep==4) ChooseFinish(Run,3);
+    else if (Press(EKeys::C) || Press(EKeys::Gamepad_RightShoulder)) ChooseFinish(Run,4);
+
+    const float S=FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
+    const float X=(Canvas->SizeX-752*S)*.5f, Y=Canvas->SizeY-133*S;
+    const auto& T=TrackLab::Theme(ThemeIndex);
+    FLinearColor Surface=T.Base;
+    Surface.A=.78f;
+    RoundPanel(X,Y,752*S,111*S,20*S,Surface);
+    const TCHAR* Names[]={TEXT("Recorded"),TEXT("Chase"),TEXT("Overhead")};
+    const FString State=FString::Printf(TEXT("%s   /   %s     %.1f  /  %.1f s      %.0f km/h"),
+        R.bPlaying ? TEXT("REPLAY") : TEXT("PAUSED"),Names[R.Camera],R.Seconds,R.Duration,R.SpeedMps*3.6);
+    Type(State,X+17*S,Y+23*S,19*S,T.Text,490*S,0,true);
+    const FString Detail=R.Dropped ? FString::Printf(TEXT("Silent   /   %d missing frames"),R.Dropped) : TEXT("Silent review");
+    Type(Detail,X+735*S,Y+23*S,16*S,T.Muted,219*S,1,false);
+    RoundPanel(X+17*S,Y+42*S,718*S,4*S,2*S,T.Muted);
+    RoundPanel(X+17*S,Y+42*S,718*S*FMath::Clamp(float(R.Seconds/R.Duration),.006f,1.f),4*S,2*S,T.Highlight);
+    const TCHAR* Keys[]={TEXT("Esc   Back"),TEXT("Left   -2 s"),R.bPlaying ? TEXT("Space   Pause") : TEXT("Space   Play"),
+                         TEXT("Right   +2 s"),TEXT("C   Camera")};
+    const TCHAR* Pad[]={TEXT("B   Back"),TEXT("Left   -2 s"),R.bPlaying ? TEXT("A   Pause") : TEXT("A   Play"),
+                        TEXT("Right   +2 s"),TEXT("RB   Camera")};
+    float MX=-1,MY=-1;
+    PlayerOwner->GetMousePosition(MX,MY);
+    for (int32 I=0;I<5;++I)
+    {
+        const float Left=X+(17+145*I)*S, Top=Y+58*S, W=138*S, H=40*S;
+        const bool bOver=bPointer && MX>=Left && MX<Left+W && MY>=Top && MY<Top+H;
+        RoundPanel(Left,Top,W,H,10*S,bOver ? T.Hover : I==2 ? T.Primary : T.Surface);
+        Type(bUsingPad ? Pad[I] : Keys[I],Left+W*.5f,Top+H*.5f,17*S,I==2 && !bOver ? T.OnPrimary : T.Text,W-12*S,.5f,true);
+        AddHitBox({Left,Top},{W,H},FName(*FString::Printf(TEXT("Finish_%d"),I)),true);
+    }
+}
+
 void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
 {
+    if (SessionPage==ESessionPage::Review) return DrawLapReview(Run);
     const bool bResults=SessionPage==ESessionPage::Results;
-    const int32 Count=bResults ? 2 : 4;
+    const int32 Count=bResults ? 3 : 4;
     auto Press=[this](const FKey& Key){ return PlayerOwner->WasInputKeyJustPressed(Key); };
     if (Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right) || Press(EKeys::Gamepad_Special_Right))
         return ChooseFinish(Run,bResults ? 0 : 3);
@@ -409,8 +474,9 @@ void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
 
     const auto& T=TrackLab::Theme(ThemeIndex);
     const float S=FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
-    const float X=32*S, Y=(Canvas->SizeY-520*S)*.5f;
-    RoundPanel(X,Y,440*S,520*S,24*S,T.Base);
+    const float Height=bResults ? 586.f : 520.f;
+    const float X=32*S, Y=(Canvas->SizeY-Height*S)*.5f;
+    RoundPanel(X,Y,440*S,Height*S,24*S,T.Base);
     auto TextAt=[&](const FString& Value,float U,float V,float H,FLinearColor Ink,float Width,bool Bold=false,float Align=0.f)
     {
         Type(Value,X+U*S,Y+V*S,H*S,Ink,Width*S,Align,Bold);
@@ -439,6 +505,12 @@ void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
             TextAt(LapClock(bTimed ? Last : -1.),237,V,20,T.Text,140,I==3,1);
             TextAt(LapClock(bTimed ? Best : -1.),406,V,20,T.Text,140,I==3,1);
         }
+        const int32 BestMs=Run.DriverBests.TimeMs(Run.bRaining);
+        const TCHAR* Label=Run.bRaining ? TEXT("Manual best   /   Rain") : TEXT("Manual best   /   Dry");
+        TextAt(Label,26,349,17,T.Highlight,208,true);
+        const FString Clock=LapClock(BestMs>0 ? .001*BestMs : -1.);
+        TextAt(Run.DriverBests.Unsaved(Run.bRaining) ? TEXT("Unsaved   ")+Clock : Clock,
+               406,349,17,T.Text,170,true,1);
     }
     else
     {
@@ -447,12 +519,14 @@ void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
     }
     const TCHAR* Actions[]={Run.Timing.bFinishRequested ? TEXT("Cancel finish and resume") : TEXT("Finish this lap"),
                             TEXT("End now"),TEXT("Restart guided lap"),TEXT("Back")};
-    const TCHAR* Results[]={TEXT("Back to setup"),TEXT("Retry")};
+    const FString ReviewTitle=Run.Review.Reason.IsEmpty() ?
+        FString::Printf(TEXT("Review last %.1f s"),Run.Review.Duration) : Run.Review.Reason;
+    const TCHAR* Results[]={TEXT("Back to setup"),TEXT("Retry"),*ReviewTitle};
     float MX=-1,MY=-1;
     PlayerOwner->GetMousePosition(MX,MY);
     for (int32 I=0;I<Count;++I)
     {
-        const float Top=(bResults ? 346 : 222)+62*I;
+        const float Top=bResults ? 366+58*I : 222+62*I;
         const float Left=X+24*S, V=Y+Top*S;
         const bool bFocus=!bPointer && I==SessionChoice;
         const bool bOver=bPointer && MX>=Left && MX<Left+392*S && MY>=V && MY<V+52*S;
@@ -461,7 +535,7 @@ void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
         AddHitBox({Left,V},{392*S,52*S},FName(*FString::Printf(TEXT("Finish_%d"),I)),true);
     }
     TextAt(bUsingPad ? TEXT("D-pad    Choose      A    Select      B    Back") :
-                       TEXT("Arrows    Choose      Enter    Select      Esc    Back"),220,487,16,T.Muted,392,false,.5f);
+                       TEXT("Arrows    Choose      Enter    Select      Esc    Back"),220,bResults ? 555 : 487,16,T.Muted,392,false,.5f);
 }
 
 void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)

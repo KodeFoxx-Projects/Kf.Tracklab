@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RaceOpponent.h"
 #include "RaceLapClock.h"
+#include "LocalProfile.h"
 #include "RaceRumble.h"
 #include "RacePad.h"
 #include "RaceRecovery.h"
@@ -57,6 +58,20 @@ public:
     void StartTrial(bool bGuided);
     void ShowSelection(bool bVisible);
     void ToggleMenuWeather();
+
+    struct FReviewStatus
+    {
+        bool bAvailable = false, bActive = false, bPlaying = false;
+        int32 Frames = 0, Dropped = 0, Camera = 0; // recorded, chase, overhead
+        double Seconds = 0., Duration = 0., SpeedMps = 0.;
+        FString Reason = TEXT("Drive a little longer");
+    } Review;
+    bool BeginReview();
+    void EndReview();
+    void PauseReview();
+    void SeekReview(double Seconds);
+    void CycleReviewCamera();
+
     UPROPERTY() TObjectPtr<ATrackLabAudio> Audio;
 
     TrackLab::FRaceDynamics Car;
@@ -94,6 +109,7 @@ public:
     const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
     TrackLab::FRaceProgress LapProgress;
     TrackLab::FRaceLapClock Timing;
+    TrackLab::FDriverBests DriverBests;
     int32 CompletedLaps = 0;
     double LapStart = -1.;
     double LastLap = 0., BestLap = 0.;
@@ -143,6 +159,13 @@ private:
     void ResetRival();
     void AdvanceSession(double Dt, bool bInService);
     void FinishStep(double Dt);
+    struct FReviewData;
+    TSharedPtr<FReviewData> ReviewData;
+    void RecordReview(double Dt);
+    void ResetReview();
+    void CutReview();
+    void AdvanceReview(float Dt);
+    void DrawReview(bool bSeek);
     UPROPERTY() TObjectPtr<ATrackLabWildlife> Wildlife;
     UPROPERTY() TObjectPtr<ATrackLabPitCrew> Crew;
     UPROPERTY() TArray<TObjectPtr<UDecalComponent>> AmbientShadows;
@@ -176,7 +199,7 @@ private:
     TObjectPtr<UTextureCube> RainSky;
     float DryScattering = 0.f, DryAnisotropy = 0.f;
     float DisplayWetness() const;
-    void RefreshWeather();
+    void RefreshWeather(float OverrideFilm = -1.f);
     void UpdateCircuitSun(float Film);
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;
@@ -224,6 +247,7 @@ private:
     bool SetPaint(const TrackLab::FLivery& Design);
     bool LoadModel(int32 Index);
     void ResetRun();
+    void BindDriverBests();
     void UpdateLap(double PreviousM, double Dt);
     void InterruptLap();
     void PlaceScenery();
@@ -231,6 +255,7 @@ private:
     int32 AppliedBroadcast = 0;
     TSharedPtr<struct FPostProcessSettings> CleanPost;
     void RefreshBroadcast();
+    void GradeCamera(FPostProcessSettings& Settings,int32 Era,int32 Tape) const;
     FVector AerialFacing = FVector::ZeroVector;
     double AerialTime = -1., AerialSpeed = 0.;
     void PositionCamera();

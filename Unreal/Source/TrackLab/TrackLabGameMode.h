@@ -68,11 +68,12 @@ private:
     void DrawRecoveryPrompt(ATrackLabDrive& Run);
     void ResolveRecovery(ATrackLabDrive& Run, bool bAccept);
     void DrawRecoveryStatus(const ATrackLabDrive& Run);
-    enum class ESessionPage : uint8 { Drive, Finish, Results };
+    enum class ESessionPage : uint8 { Drive, Finish, Results, Review };
     ESessionPage SessionPage = ESessionPage::Drive;
     int32 SessionChoice = 0;
     void ChooseFinish(ATrackLabDrive& Run, int32 Choice);
     void DrawFinish(ATrackLabDrive& Run);
+    void DrawLapReview(ATrackLabDrive& Run);
     static FString LapClock(double Seconds);
     void DrawSelection(ATrackLabDrive& Run);
     void SelectAction(ATrackLabDrive& Run, int32 Direction);
