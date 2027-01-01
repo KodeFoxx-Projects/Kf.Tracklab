@@ -576,7 +576,7 @@ void ATrackLabHUD::DrawPerformanceOptions()
     const auto& T = TrackLab::Theme(ThemeIndex);
     if (bShowFPS)
     {
-        RoundPanel(Right-104*S,20*S,104*S,40*S,10*S,T.Base);
+        RoundPanel(Right-104*S,20*S,104*S,40*S,10*S,T.Base.CopyWithNewOpacity(bMenu || bOptionsVisible ? 1.f : .74f));
         const FString Rate = DisplayFPS ? FString::FromInt(DisplayFPS) : FString(TEXT("--"));
         Type(Rate,Right-48*S,40*S,23*S,T.Text,49*S,1,true);
         Type(TEXT("FPS"),Right-41*S,40*S,15*S,T.Muted,35*S);
@@ -722,36 +722,68 @@ void ATrackLabHUD::DrawHUD()
         {
             const auto& T = TrackLab::Theme(ThemeIndex);
             const float S = FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f, Canvas->SizeY/800.f),1.f,2.f);
-            const float Y = Canvas->SizeY-105*S;
-            RoundPanel(20*S,20*S,610*S,40*S,10*S,T.Base);
+            // As in the original timing tower, separate continuous readings
+            // from non-critical shortcuts. Keep text and warning colours solid.
+            const FLinearColor Glass=T.Base.CopyWithNewOpacity(.78f);
+            const FLinearColor Hint=T.Base.CopyWithNewOpacity(.66f);
+            const FLinearColor Detail=FMath::Lerp(T.Muted,T.Text,.72f);
+            const float Y = Canvas->SizeY-94*S;
+            RoundPanel(20*S,20*S,610*S,40*S,10*S,Hint);
             RoundPanel(27*S,27*S,55*S,26*S,6*S,T.Primary);
             Type(Run->bRaining ? TEXT("RAIN") : TEXT("DRY"),54*S,40*S,15*S,T.OnPrimary,48*S,.5f,true);
             const TCHAR* Shortcuts = bUsingPad ?
                 TEXT("D-pad up   Weather     View   Workshop     Menu   Pause") :
                 TEXT("V   Weather     Esc   Pause     F4   Workshop     F6   Data     F7   FPS");
             Type(Shortcuts,94*S,40*S,16*S,T.Text,399*S);
-            DrawRect(T.Divider,503*S,29*S,S,22*S);
+            DrawRect(Detail.CopyWithNewOpacity(.46f),503*S,29*S,S,22*S);
             const FString Level = !Run->Audio || Run->Audio->IsMuted() ? FString(TEXT("Muted")) :
                 Run->Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
                 FString::Printf(TEXT("Sound %d%%"),Run->Audio->VolumePercent());
             Type(bUsingPad ? Level : TEXT("M   ")+Level,566*S,40*S,15*S,T.Text,108*S,.5f,true);
 
-            RoundPanel(20*S,Y,454*S,85*S,13*S,T.Base);
-            Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),71*S,Y+31*S,45*S,T.Text,86*S,.5f,true);
-            Type(TEXT("KM/H"),71*S,Y+65*S,15*S,T.Muted,75*S,.5f,true);
-            RoundPanel(123*S,Y+18*S,41*S,49*S,9*S,T.Primary);
-            const FString Gear = Run->Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run->Car.Gear);
-            Type(Gear,143.5f*S,Y+42*S,29*S,T.OnPrimary,35*S,.5f,true);
-            Type(Run->CarId+TEXT("   /   ")+Run->Status,180*S,Y+26*S,19*S,T.Text,278*S,0,true);
-            const double Toe = FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad);
-            const double Lap = Run->LapStart < 0. ? 0. : Run->Elapsed-Run->LapStart;
-            const FString Last = Run->LastLap>0. ? FString::Printf(TEXT("%.2f"),Run->LastLap) : FString(TEXT("--"));
-            const FString Stats = Run->bCircuit ?
-                FString::Printf(TEXT("Lap %d    %02d:%06.3f    Last %s"),Run->CompletedLaps+1,
-                    int32(Lap/60.),FMath::Fmod(Lap,60.),*Last) :
-                FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),Toe,Run->PartsReleased);
-            Type(Stats,180*S,Y+57*S,17*S,T.Muted,278*S);
-            RoundPanel(Canvas->SizeX-415*S,Y,395*S,85*S,13*S,T.Base);
+            const auto Clock=[](double Seconds)
+            {
+                if (Seconds<0.) return FString(TEXT("--:--.---"));
+                const int64 Ms=int64(Seconds*1000.);
+                return FString::Printf(TEXT("%02d:%02d.%03d"),int32(Ms/60000),int32(Ms/1000%60),int32(Ms%1000));
+            };
+            if (Run->bCircuit)
+            {
+                // A compact edge column leaves the centre open in chase view.
+                RoundPanel(20*S,68*S,228*S,34*S,8*S,Glass);
+                Type(Run->Status,33*S,85*S,17*S,T.Text,202*S,0,true);
+                DrawRect(T.Primary,26*S,102*S,216*S,2*S);
+                RoundPanel(20*S,107*S,228*S,47*S,8*S,Glass);
+                Type(FString::Printf(TEXT("LAP  %02d"),Run->CompletedLaps+1),
+                    33*S,130*S,15*S,Detail,66*S,0,true);
+                Type(Clock(Run->LapStart<0. ? -1. : Run->Elapsed-Run->LapStart),
+                    236*S,130*S,28*S,T.Text,138*S,1,true);
+                RoundPanel(20*S,157*S,228*S,49*S,8*S,Hint);
+                Type(TEXT("LAST"),33*S,170*S,14*S,Detail,50*S,0,true);
+                Type(Clock(Run->LastLap>0. ? Run->LastLap : -1.),236*S,170*S,16*S,T.Text,138*S,1,true);
+                Type(TEXT("BEST"),33*S,192*S,14*S,Detail,50*S,0,true);
+                Type(Clock(Run->BestLap>0. ? Run->BestLap : -1.),236*S,192*S,16*S,T.Text,138*S,1,true);
+            }
+            const float Readout=Run->bCircuit ? 243.f : 436.f;
+            RoundPanel(20*S,Y,Readout*S,74*S,12*S,Glass);
+            Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),68*S,Y+27*S,41*S,T.Text,82*S,.5f,true);
+            Type(TEXT("KM/H"),68*S,Y+56*S,14*S,Detail,75*S,.5f,true);
+            RoundPanel(115*S,Y+14*S,39*S,46*S,9*S,T.Primary);
+            const FString Gear=Run->Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run->Car.Gear);
+            Type(Gear,134.5f*S,Y+37*S,28*S,T.OnPrimary,34*S,.5f,true);
+            if (Run->bCircuit)
+            {
+                Type(Run->CarId,167*S,Y+25*S,18*S,T.Text,84*S,0,true);
+                Type(TEXT("RPM"),167*S,Y+50*S,13*S,Detail,30*S);
+                Type(FString::FromInt(FMath::RoundToInt32(Run->Car.EngineRpm)),251*S,Y+50*S,16*S,T.Text,52*S,1,true);
+            }
+            else
+            {
+                Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,273*S,0,true);
+                Type(FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),
+                    FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad),Run->PartsReleased),
+                    168*S,Y+51*S,17*S,Detail,273*S);
+            }
             const bool bWatching = Run->bCircuit && Run->bDemo;
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
                 TEXT("WASD   Drive    S   Reverse    Space   Handbrake    C   Camera");
@@ -775,8 +807,11 @@ void ATrackLabHUD::DrawHUD()
                 SessionKeys = bUsingPad ? TEXT("X  Give AI control    Y  Reset    LB  Car    D-pad right  Pit") :
                     TEXT("T  Give AI control   R  Reset   Tab  Car   L  Layout   P  Pit");
             }
-            Type(DriveKeys,Canvas->SizeX-402*S,Y+27*S,16*S,T.Text,369*S);
-            Type(SessionKeys,Canvas->SizeX-402*S,Y+58*S,16*S,T.Muted,369*S);
+            const float Help=Run->bCircuit && Run->bTelemetry ? 141.f : 395.f;
+            const float Left=Canvas->SizeX-(20+Help)*S;
+            RoundPanel(Left,Y+9*S,Help*S,65*S,11*S,Hint);
+            Type(DriveKeys,Left+13*S,Y+28*S,16*S,T.Text,(Help-26)*S);
+            Type(SessionKeys,Left+13*S,Y+54*S,16*S,Detail,(Help-26)*S);
         }
     }
     if (!bScripted) ReadDiagnosticInput(Run!=nullptr);

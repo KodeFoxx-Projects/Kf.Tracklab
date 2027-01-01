@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Restore a translucent lap tower, add best-lap and RPM readouts, shrink the camera hint and soften direct sunlight in rain. Win64 editor passed 24/24 automation checks, a 960 x 600 dry lap and a 1440 x 900 wet lap. Glare improved on the grid but still needs work in the bend (#332, #338).
 - Name local drivers with a keyboard, on-screen keys or gamepad. Keep split road profiles and paving, remove an absolute Slate source label in the loading screen and document release and review rules. Windows passed 13 rename and 17 profile captures including cancellation and restart. The desktop suite catches F2 accidentally switching to unlit mode. Fresh Shipping archive verification follows (#324, #337, #338, #340, #355).
 - Brands Hatch cars now clear water for following tyres on Indy and GP. Wheel spray, smoke and dust respond locally. Across 32 paired solver cases dry travel was unchanged. Win64 editor passed 24/24 automation checks and a wet Fun Cup Indy lap with a rival. The road shader still uses overall wetness (#329, #332, #342).
 - Apply race numbers to additional wing, roof and nose panels on 12 cars, preserve them on released parts and reuse the inscription texture. Updated Windows preview controls and credits. Win64 editor passed 23/23 automation checks, three offset runs and a FunCup workshop return. The exposure shift remains visible (#325, #337, #340, #343, #355).

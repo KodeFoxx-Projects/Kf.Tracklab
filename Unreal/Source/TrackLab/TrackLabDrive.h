@@ -19,6 +19,7 @@ class UDecalComponent;
 class ATrackLabEffects;
 class ATrackLabSkids;
 class ATrackLabAudio;
+class UDirectionalLightComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 class APlayerController;
@@ -82,7 +83,7 @@ public:
     const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
     int32 CompletedLaps = 0;
     double LapStart = -1.;
-    double LastLap = 0.;
+    double LastLap = 0., BestLap = 0.;
     float Wetness = 0.f;
     TrackLab::FRaceWater TrackWater;
     double SweptM = 0.;
@@ -138,6 +139,9 @@ private:
     void UpdateRumble(double Dt);
     void StopRumble();
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
+    TWeakObjectPtr<UDirectionalLightComponent> CircuitSun;
+    float DryIntensity = 0.f, DrySoftAngle = 0.f;
+    void UpdateCircuitSun();
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;
     TSet<FName> Released;

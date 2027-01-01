@@ -248,7 +248,12 @@ void ATrackLabDrive::BeginPlay()
         for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
         {
             if (auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>())
+            {
                 Sun->SetAtmosphereSunLight(true);
+                CircuitSun = Sun;
+                DryIntensity = Sun->Intensity;
+                DrySoftAngle = Sun->LightSourceSoftAngle;
+            }
         }
         GetWorld()->SpawnActor<ASkyAtmosphere>();
         auto* Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
@@ -259,6 +264,12 @@ void ATrackLabDrive::BeginPlay()
         {
             if (auto* Mesh = Venue->FindComponentByClass<UProceduralMeshComponent>())
                 Surface = Mesh->CreateDynamicMaterialInstance(4);
+        }
+        // The starting countdown renders before the first physics step.
+        if (Wetness > 0.f)
+        {
+            UpdateCircuitSun();
+            if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
         }
         PlaceScenery();
         Wildlife = GetWorld()->SpawnActor<ATrackLabWildlife>();
@@ -610,7 +621,7 @@ void ATrackLabDrive::ResetRun()
         if (bCrest) Car.SetSpeed(LaunchSpeed);
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
-        MaxOffset = LastLap = 0.;
+        MaxOffset = LastLap = BestLap = 0.;
         LapStart = -1.;
         Status = Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy");
 #if !UE_BUILD_SHIPPING
@@ -1236,6 +1247,7 @@ void ATrackLabDrive::UpdateLap(double PreviousM)
         {
             ++CompletedLaps;
             LastLap = Elapsed - LapStart;
+            if (BestLap<=0. || LastLap<BestLap) BestLap=LastLap;
             UE_LOG(LogTemp, Display, TEXT("%s car=%s layout=%s lap=%d length_m=%.3f seconds=%.4f max_offset_m=%.3f"),
                 bIsRival ? TEXT("TrackLabRivalLap") : TEXT("TrackLabLap"),*CarId,
                 Route.bGP ? TEXT("GP") : TEXT("Indy"),CompletedLaps,Length,LastLap,MaxOffset);
@@ -1519,13 +1531,27 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
 }
 
+void ATrackLabDrive::UpdateCircuitSun()
+{
+    if (auto* Sun = CircuitSun.Get())
+    {
+        // A clouded sun contributes less direct light. Broaden its glints without
+        // enlarging the sun disc or dimming the skylight and reflected scenery.
+        const float Cloud = FMath::SmoothStep(0.f,1.f,Wetness);
+        Sun->SetIntensity(DryIntensity * (1.f - .74f*Cloud));
+        Sun->SetLightSourceSoftAngle(FMath::Lerp(DrySoftAngle,FMath::Max(DrySoftAngle,5.f),Cloud));
+    }
+}
+
 void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
 {
     const FRaceContacts Contacts = !bCircuit ? RangeSurface::Contacts() :
         Venue ? Venue->Contacts() : FRaceContacts{};
+    const float PreviousWetness = Wetness;
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
     if (bCircuit)
     {
+        if (Wetness != PreviousWetness) UpdateCircuitSun();
         TrackWater.Advance(Route.LengthM(),Wetness,bRaining,Dt);
         Route.ApplySurface(Car,&TrackWater,bInService ? 0. : Car.DistanceM-SweptM);
         SweptM = Car.DistanceM;

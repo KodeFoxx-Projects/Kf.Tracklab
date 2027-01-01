@@ -9,6 +9,7 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 - **Local drivers** · Press Up from Start driving. Pick one of eight passwordless slots. Use **F2** or gamepad **X** to name it. A new name leaves your tracks, finishes, settings and benchmark folder in place. [#355](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/355)
 - **Workshop** · Test a change from the driver's seat and return to your design. Set kerbs per corner and keep elevation, banking and paving when splitting a raised straight. [#337](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/337)
 - **Paint** · Browse 216 designs, change the colours, choose a sponsor and add a race number. Wing, roof and nose markings vary by vehicle. [See the comparison](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325#issuecomment-8289153592)
+- **Driving HUD** · A translucent timing tower shows the current lap, last lap and session best. A smaller speed panel adds engine RPM. [#338](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/338)
 - **Driving in rain** · A car ahead clears a narrow path through water. The following tyres react to it until rain refills the track. [Wet lap and measurements](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/329#issuecomment-8289289629)
 
 The preview download predates these source changes. The port is in development. Windows is the first test platform, and the Mac build and full editor parity are pending.
