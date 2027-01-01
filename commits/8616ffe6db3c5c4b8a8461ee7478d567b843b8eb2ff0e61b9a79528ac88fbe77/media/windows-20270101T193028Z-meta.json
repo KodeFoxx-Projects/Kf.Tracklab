@@ -1,0 +1,26 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T193028Z",
+  "caption": "Windows x64 UE 5.9 development 1600 x 1000 dry range fixed 60 Hz. Original, Orbitec 19, approach, impact, recovery and FunCup workshop return.",
+  "files": [
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-original.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-custom.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-approach.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-impact.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-recovery.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-GT-original.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-GT-custom.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-GT-approach.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-GT-impact.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-GT-recovery.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-Apex-original.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-Apex-custom.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-Apex-approach.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-Apex-recovery.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-applied.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-workshop.png",
+    "commits/8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77/media/windows-20270101T193028Z-FunCup-returned.png"
+  ]
+}
