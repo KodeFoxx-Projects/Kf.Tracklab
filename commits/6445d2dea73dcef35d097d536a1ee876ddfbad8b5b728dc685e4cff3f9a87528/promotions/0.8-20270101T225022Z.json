@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "6445d2dea73dcef35d097d536a1ee876ddfbad8b5b728dc685e4cff3f9a87528",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T225022Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows Development 33 of 33 automation checks passed, wet cameras, live versus recorded wiper, Silver Basin save and open road start verified offscreen. Packaged followup pending."
+}
