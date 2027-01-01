@@ -1,0 +1,20 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T202408Z",
+  "caption": "Windows UE Development DX12 1440 x 900 isolated fixed simulation. Indy wet FunCup rival 60 Hz and dry bird inspection 60 Hz. Orbitec weather toggle at 12 Hz.",
+  "files": [
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-WetCloud-Range-FunCup-00.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-WetCloud-Range-FunCup-02.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-WetCloud-Range-FunCup-05.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-WetCloud-Range-FunCup-06.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-WetCloud-Range-FunCup-08.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Orbitec-dry.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Orbitec-restored.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Orbitec-wet.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Jackdaws-398-approach.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Jackdaws-444-lift.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202408Z-Jackdaws-510-flight.png"
+  ]
+}
