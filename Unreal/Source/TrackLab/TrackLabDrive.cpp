@@ -20,6 +20,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -128,6 +129,12 @@ void ATrackLabDrive::ReloadDriver()
 
 void ATrackLabDrive::LoadControls()
 {
+    int32 Era = 0, Tape = 1;
+    bReduceMotion = false;
+    GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("Broadcast"),Era,TrackLab::ProfileSettings());
+    GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("TapeStrength"),Tape,TrackLab::ProfileSettings());
+    GConfig->GetBool(TEXT("TrackLab.Display"),TEXT("ReduceMotion"),bReduceMotion,TrackLab::ProfileSettings());
+    SetBroadcast(Era,Tape);
     Pad = {};
     RumbleLevel = 0;
     GConfig->GetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,TrackLab::ProfileSettings());
@@ -631,6 +638,7 @@ void ATrackLabDrive::ResetRun()
     ServiceTime = -1.;
     if (Crew) Crew->Hide();
     WildlifeEye = FVector::ZeroVector;
+    AerialTime = -1.;
     ClearDebris();
     if (Skids) Skids->ResetMarks();
     if (Effects) Effects->ResetEffects();
@@ -1121,9 +1129,107 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
     else Status = Affected.IsEmpty() ? FString(TEXT("Contact")) : TEXT("Damage")+Affected;
 }
 
+void ATrackLabDrive::SetBroadcast(int32 Era, int32 Tape)
+{
+    BroadcastEra = Era>=0 && Era<=3 ? Era : 0;
+    TapeStrength = FMath::Clamp(Tape,0,2);
+    RefreshBroadcast();
+}
+
+void ATrackLabDrive::RefreshBroadcast()
+{
+    if (!Camera) return;
+    const bool bTV = CameraMode==2 && !bSelecting && !Workshop && ServiceTime<0. &&
+        !Recovery.Parked() && !bWatchWildlife && !bScriptedBenchmark;
+    const int32 Era = bTV && BroadcastEra>=1 && BroadcastEra<=3 ? BroadcastEra : 0;
+    const int32 Tape = Era==1 ? FMath::Clamp(TapeStrength,0,2) : 0;
+    const int32 Key = Era*8 + Tape*2 + int32(bReduceMotion);
+    if (Key==AppliedBroadcast) return;
+
+    // The camera is shared with the garage, workshop and pit stop. Capture its
+    // complete prior overrides once on entry, including exposure and base blur.
+    FPostProcessSettings& P = Camera->GetCameraComponent()->PostProcessSettings;
+    if (!CleanPost) CleanPost = MakeShared<FPostProcessSettings>(P);
+    else P = *CleanPost;
+    AppliedBroadcast = Key;
+    if (!Era)
+    {
+        if (bReduceMotion)
+        {
+            P.bOverride_MotionBlurAmount = true;
+            P.MotionBlurAmount = 0.f;
+        }
+        else CleanPost.Reset();
+        return;
+    }
+
+    // Only the scene passes through the native lens. The HUD stays sharp.
+    // Approximate the three colour responses from Editor/Broadcast.cs without
+    // an extra screen copy. PAL lines, delayed chroma and torn fields are omitted.
+    const bool bTape = Era==1;
+    const bool bNineties = Era==2;
+    const float Wear = Tape==0 ? .33f : Tape==1 ? 1.f : 1.65f;
+    P.bOverride_ColorSaturation = P.bOverride_ColorContrast = true;
+    P.bOverride_ColorGain = P.bOverride_ColorOffsetShadows = P.bOverride_ColorGainHighlights = true;
+    P.ColorSaturation = FVector4(1.,1.,1.,bTape ? .91 : bNineties ? 1.14 : 1.055);
+    P.ColorContrast = FVector4(1.,1.,1.,bTape ? .94 : bNineties ? 1.095 : 1.04);
+    P.ColorGain = bTape ? FVector4(1.088,1.015,.923,1.) :
+        bNineties ? FVector4(.974,1.,1.029,1.) : FVector4(.928,1.028,1.072,1.);
+    P.ColorOffsetShadows = bTape ? FVector4(.009,.005,.006,0.) :
+        bNineties ? FVector4(.0005,.002,.006,0.) : FVector4(0.,.001,.002,0.);
+    P.ColorGainHighlights = bTape ? FVector4(.986,.97,.945,1.) :
+        bNineties ? FVector4(1.066,1.002,.931,1.) : FVector4(.985,1.,1.01,1.);
+
+    P.bOverride_VignetteIntensity = P.bOverride_SceneFringeIntensity = true;
+    P.bOverride_ChromaticAberrationStartOffset = P.bOverride_FilmGrainIntensity = true;
+    P.VignetteIntensity = bTape ? .17f : bNineties ? .26f : .115f;
+    P.ChromaticAberrationStartOffset = .34f;
+    P.SceneFringeIntensity = bTape ? .82f*Wear : bNineties ? .42f : .12f;
+    P.FilmGrainIntensity = bReduceMotion ? 0.f : bTape ? .047f*Wear : bNineties ? .022f : .009f;
+    P.bOverride_MotionBlurAmount = P.bOverride_MotionBlurMax = true;
+    P.MotionBlurAmount = bReduceMotion ? 0.f : bTape ? .21f : bNineties ? .17f : .125f;
+    P.MotionBlurMax = 1.2f;
+}
+
 void ATrackLabDrive::PositionCamera()
 {
     const FVector Origin = FVector(Car.X*100.,Car.Y*100.,Road.Z*100.) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
+    UCameraComponent* Lens = Camera->GetCameraComponent();
+    const bool bAerial = CameraMode==4 && !Workshop && !bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked();
+    const bool bWasAerial = Lens->ProjectionMode==ECameraProjectionMode::Orthographic;
+    if (bAerial!=bWasAerial)
+    {
+        if (Driver && Driver->PlayerCameraManager)
+            Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
+        Lens->SetProjectionMode(bAerial ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
+        Lens->bOverrideAspectRatioAxisConstraint = bAerial;
+    }
+    if (bAerial)
+    {
+        RefreshBroadcast();
+        // Keep the vertical span from Editor/Driving.cs irrespective of monitor
+        // width. Screen up follows yaw alone so banking cannot tilt the map.
+        if (!bWasAerial)
+        {
+            Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
+            Lens->SetAutoCalculateOrthoPlanes(false);
+            Lens->SetUpdateOrthoPlanes(false);
+            Lens->SetOrthoNearClipPlane(80.f);
+            Lens->SetOrthoFarClipPlane(180000.f);
+        }
+        const FVector Forward(FMath::Cos(Car.YawRad),FMath::Sin(Car.YawRad),0.);
+        const double Speed = FMath::SmoothStep(4.,.89*Car.Spec.TopMps,Car.SpeedMps);
+        const double Dt = Elapsed-AerialTime;
+        const bool bSnap = !bWasAerial || AerialTime<0. || Dt<0. || Dt>.25;
+        AerialTime = Elapsed;
+        AerialFacing = bSnap ? Forward :
+            FMath::Lerp(AerialFacing,Forward,1.-FMath::Exp(-10.*Dt)).GetSafeNormal(1.e-8,Forward);
+        AerialSpeed = bReduceMotion ? 0. : bSnap ? Speed : FMath::Lerp(AerialSpeed,Speed,1.-FMath::Exp(-5.*Dt));
+        Lens->SetOrthoWidth(float(7200.+2600.*AerialSpeed));
+        const FVector Focus = Origin+AerialFacing*(800.+700.*AerialSpeed);
+        Camera->SetActorLocationAndRotation(Focus+FVector(0,0,16000.),FRotator(-90.,AerialFacing.Rotation().Yaw,0.));
+        return;
+    }
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
     const double Ratio = Car.Spec.HalfLength/2.42;
     const double Height = Model == ERaceModel::Ironvale || Model == ERaceModel::Ridgeback ? 153. :
@@ -1260,6 +1366,11 @@ void ATrackLabDrive::PositionCamera()
         Fov = FMath::Lerp(Fov,FMath::Max(69.f,Fov),float(Above));
         Target = FMath::Lerp(Target,Origin+FVector(0,0,Height),Above);
     }
+    RefreshBroadcast();
+    // Discard the previous tripod's velocity history on a broadcast cut.
+    if (CameraMode==2 && !bSelecting && bCircuit && FVector::DistSquared(Eye,Camera->GetActorLocation())>1. &&
+        Driver && Driver->PlayerCameraManager)
+        Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
     Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
 }
@@ -1633,7 +1744,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     if (!bTow && !bScriptedBenchmark && (Driver->WasInputKeyJustPressed(EKeys::C) ||
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)))
     {
-        CameraMode = (CameraMode+1)%4;
+        CameraMode = (CameraMode+1)%5;
         PositionCamera();
     }
     if (!bTow && !bScriptedBenchmark && Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;

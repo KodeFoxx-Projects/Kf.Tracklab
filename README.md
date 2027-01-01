@@ -6,6 +6,8 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 3
 
+- **Cameras** · Press **C** or **RB** to cycle through the views, including the overhead driving camera. In **Settings → Cameras**, pick Clean, 80s, 90s or 2000s TV. Tape strength affects the 80s look. Reduced motion turns off driving blur and TV grain. [#339](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/339)
+
 - **Finish a timed run** · On either Brands Hatch layout, press **X** on the keyboard or pause and choose **Finish or restart**. Finish the next valid lap or end immediately. Compare three sectors, retry or return to setup with the same car and weather. Gamepad **X** still hands control to the guide. [#328](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/328)
 - **Lap rules** · A pit crossing, barrier contact, broken suspension or a missing wheel prevents a clean finish. The next valid crossing starts a fresh attempt. [#336](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/336)
 - **Wet asphalt** · Fine and broad patches vary the reflections across the surface. [#332](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/332)

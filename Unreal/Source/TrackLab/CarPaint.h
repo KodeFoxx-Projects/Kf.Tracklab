@@ -26,7 +26,8 @@ struct FLivery
 };
 
 constexpr int32 PaintMenu = 23;
-constexpr int32 FirstPaint = PaintMenu+1;
+constexpr int32 CameraMenu = PaintMenu+1;
+constexpr int32 FirstPaint = CameraMenu+5;
 constexpr int32 ApplyPaint = FirstPaint+UE_ARRAY_COUNT(Paints)+9;
 constexpr int32 CancelPaint = ApplyPaint+1;
 

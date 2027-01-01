@@ -73,7 +73,10 @@ constexpr int32 CaseKey = FirstLetter+LetterCount, SpaceKey=CaseKey+1, EraseKey=
 constexpr int32 SaveName=CaseKey+3, LeaveName=CaseKey+4;
 constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8,ProfileMenu};
 constexpr int32 TowRows[] = {0,6,11,8};
-constexpr int32 Settings[] = {10,6,11,7,13,14,12};
+constexpr int32 Settings[] = {10,6,11,7,13,14,TrackLab::CameraMenu,12};
+constexpr int32 LookRow=TrackLab::CameraMenu+1, TapeRow=LookRow+1, MotionRow=LookRow+2, ReturnRow=LookRow+3;
+constexpr int32 CameraRows[] = {LookRow,TapeRow,MotionRow,ReturnRow};
+static_assert(ReturnRow+1==TrackLab::FirstPaint);
 constexpr int32 ControllerRows[] = {15,16,17,18,19,20,21,22};
 using EDrift = TrackLab::FRacePad::EDrift;
 
@@ -328,6 +331,22 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         Run.SavePadAxis();
         break;
     case 22: MenuRow=14; break;
+    case TrackLab::CameraMenu: MenuRow=LookRow; break;
+    case ReturnRow: MenuRow=TrackLab::CameraMenu; break;
+    case LookRow:
+    case TapeRow:
+    case MotionRow:
+    {
+        if (MenuRow==MotionRow) Run.bReduceMotion=!Run.bReduceMotion;
+        Run.SetBroadcast((Run.BroadcastEra+4+(MenuRow==LookRow ? Direction : 0))%4,
+                         (Run.TapeStrength+3+(MenuRow==TapeRow ? Direction : 0))%3);
+        const auto File=TrackLab::ProfileSettings();
+        GConfig->SetInt(TEXT("TrackLab.Display"),TEXT("Broadcast"),Run.BroadcastEra,File);
+        GConfig->SetInt(TEXT("TrackLab.Display"),TEXT("TapeStrength"),Run.TapeStrength,File);
+        GConfig->SetBool(TEXT("TrackLab.Display"),TEXT("ReduceMotion"),Run.bReduceMotion,File);
+        GConfig->Flush(false,File);
+        break;
+    }
     case TrackLab::PaintMenu:
         if (Run.CanPaint())
         {
@@ -453,14 +472,15 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     };
     const bool bTow=Run.Recovery.Committed();
     const bool bCanCall=bStarted && Run.CanRequestRecovery();
-    const auto Adjustable = [](int I){return (I>=1 && I<=3) || I==6 || I==7 || I==10 || I==11 || (I>=15 && I<=19);};
+    const auto Adjustable = [](int I){return (I>=1 && I<=3) || I==6 || I==7 || I==10 || I==11 || (I>=15 && I<=19) || (I>=LookRow && I<=MotionRow);};
     auto& Pad=Run.Pad;
     const bool bMeasuring=Pad.Drift==EDrift::Measuring;
     if (MenuRow==20 && (bMeasuring || Pad.Drift==EDrift::Review)) SampleNeutral(Pad,*PlayerOwner);
     auto Back = [&]()
     {
         if (Pad.Drift==EDrift::Measuring || Pad.Drift==EDrift::Review) Pad.Drift=EDrift::Cancelled;
-        else if (bMenuSettings && MenuRow>=15) MenuRow=14;
+        else if (bMenuSettings && MenuRow>=LookRow) MenuRow=TrackLab::CameraMenu;
+        else if (bMenuSettings && MenuRow>=15 && MenuRow<=22) MenuRow=14;
         else if (bMenuSettings) { bMenuSettings=false; MenuRow=9; }
         else if (bStarted) OpenSelection(Run,false);
     };
@@ -575,9 +595,11 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     }
     else if (!bOptionsVisible)
     {
-        const bool bControllerPage=bMenuSettings && MenuRow>=15;
-        const auto* Rows = bTow ? TowRows : bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
-        const int32 Count = bTow ? UE_ARRAY_COUNT(TowRows) : bControllerPage ? UE_ARRAY_COUNT(ControllerRows) :
+        const bool bCameraPage=bMenuSettings && MenuRow>=LookRow;
+        const bool bControllerPage=bMenuSettings && MenuRow>=15 && MenuRow<=22;
+        const auto* Rows = bTow ? TowRows : bCameraPage ? CameraRows : bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
+        const int32 Count = bTow ? UE_ARRAY_COUNT(TowRows) : bCameraPage ? UE_ARRAY_COUNT(CameraRows) :
+            bControllerPage ? UE_ARRAY_COUNT(ControllerRows) :
             bMenuSettings ? UE_ARRAY_COUNT(Settings) : UE_ARRAY_COUNT(Main)-((bStarted && !bCanCall) || Run.bTelemetry ? 1 : 0);
         int32 Index = 0;
         while (Index<Count-1 && Rows[Index]!=MenuRow) ++Index;
@@ -603,6 +625,8 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         }
         else if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
         else if (!bTow && (MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
+        else if ((MenuRow==14 || MenuRow==TrackLab::CameraMenu) && (bLess || bMore))
+            MenuRow=bLess ? 14 : TrackLab::CameraMenu;
         else if ((MenuRow==5 || MenuRow==TrackLab::PaintMenu) && (bLess || bMore)) MenuRow=bLess ? 5 : TrackLab::PaintMenu;
         else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
         else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right)) Back();
@@ -792,9 +816,10 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
                           TEXT("Arrows  Preview    Enter  Select    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
         return;
     }
-    const bool bController = bMenuSettings && MenuRow>=15;
+    const bool bController = bMenuSettings && MenuRow>=15 && MenuRow<=22;
+    const bool bCamera = bMenuSettings && MenuRow>=LookRow;
     const bool bShowDriver = !bMenuSettings && (!bStarted || bCanCall) && !Run.bTelemetry;
-    Label(bController ? TEXT("Controller") : bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
+    Label(bCamera ? TEXT("Cameras") : bController ? TEXT("Controller") : bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
         23,96,39,T.Text,bShowDriver ? 190.f : 324.f,0,true);
     if (bShowDriver)
     {
@@ -812,7 +837,10 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design track"), TEXT("Volume"),
         TEXT("Show FPS"),TEXT("Quit"),TEXT("Settings"),TEXT("Theme"),TEXT("Sound"),TEXT("Back"),TEXT("Test graphics"),
         TEXT("Controller"),TEXT("Rumble"),TEXT("Axis"),TEXT("Dead zone"),TEXT("Full at"),TEXT("Curve"),Measure,
-        TEXT("Reset this axis"),TEXT("Back"),Run.CanPaint() ? TEXT("Paint") : TEXT("Paint off")};
+        TEXT("Reset this axis"),TEXT("Back"),Run.CanPaint() ? TEXT("Paint") : TEXT("Paint off"),
+        TEXT("Cameras"),TEXT("TV look"),TEXT("Tape"),TEXT("Motion"),TEXT("Back")};
+    const TCHAR* Looks[]={TEXT("Clean"),TEXT("80s TV"),TEXT("90s TV"),TEXT("2000s TV")};
+    const TCHAR* Tapes[]={TEXT("Subtle"),TEXT("Classic"),TEXT("Worn")};
     const FString Values[] = {TEXT(""),DisplayModel(Run.CarId), Run.bCircuit ?
             (Run.Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy")) : TEXT("Crash range"),
         Run.bRaining ? TEXT("Rain") : TEXT("Sunshine"),TEXT(""),TEXT("F4"),
@@ -822,7 +850,9 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         TEXT(""),Run.RumblePercent() ? FString::Printf(TEXT("%d%%"),Run.RumblePercent()) : TEXT("Off"),
         AxisNames[Pad.Axis],FString::Printf(TEXT("%d%%"),Axis.Dead),FString::Printf(TEXT("%d%%"),Axis.Full),
         FString::Printf(TEXT("%.2f   %s"),Axis.Curve*.01,Axis.Curve==100 ? TEXT("Linear") :
-            Axis.Curve>100 ? TEXT("Gentle") : TEXT("Quick"))};
+            Axis.Curve>100 ? TEXT("Gentle") : TEXT("Quick")),TEXT(""),TEXT(""),TEXT(""),TEXT(""),TEXT(""),
+        Looks[Run.BroadcastEra],Tapes[Run.TapeStrength],Run.bReduceMotion ? TEXT("Reduced") : TEXT("Full")};
+    static_assert(UE_ARRAY_COUNT(Captions)==ReturnRow+1 && UE_ARRAY_COUNT(Values)==MotionRow+1);
     auto Row = [&](int32 I,float U,float V,float W,float H,bool bMain=false)
     {
         const bool bSel=!bPointer && I==MenuRow, bOver=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
@@ -855,6 +885,19 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Row(6,21,365,334,47);
         Row(11,21,422,334,47);
         Row(8,21,546,334,44);
+    }
+    else if (bCamera)
+    {
+        Row(LookRow,21,140,334,50);
+        Row(TapeRow,21,201,334,50);
+        Label(Run.BroadcastEra==1 ? TEXT("Adjust the grain and colour fringing.") :
+              TEXT("Tape strength applies to 80s TV only."),188,277,17,T.Muted,326,.5f);
+        Row(MotionRow,21,324,334,50);
+        Label(TEXT("Reduced removes motion blur in every view"),188,401,16,T.Muted,330,.5f);
+        Label(TEXT("and film grain on TV cameras."),188,424,16,T.Muted,330,.5f);
+        Label(bUsingPad ? TEXT("Cycle views with RB while driving.") : TEXT("Press C to cycle views while driving."),
+              188,483,17,T.Text,326,.5f,true);
+        Row(ReturnRow,21,535,334,51,true);
     }
     else if (bController)
     {
@@ -894,7 +937,8 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Row(7,21,352,334,44);
         Row(13,21,404,334,44);
         Label(TEXT("Stationary view    /    About 7 to 19 seconds"),188,463,15,T.Muted,330,.5f);
-        Row(14,21,479,334,44);
+        Row(14,21,479,162,44);
+        Row(TrackLab::CameraMenu,193,479,162,44);
         Row(12,21,535,334,51,true);
     }
     else

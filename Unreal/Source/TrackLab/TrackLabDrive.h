@@ -63,6 +63,10 @@ public:
     FString CarId;
     FString Status;
     int32 CameraMode = 0;
+    int32 BroadcastEra = 0; // Clean, 80s, 90s, 2000s
+    int32 TapeStrength = 1; // Subtle, Classic, Worn
+    bool bReduceMotion = false;
+    void SetBroadcast(int32 Era, int32 Tape);
     int32 PartsReleased = 0;
     double Elapsed = 0.0;
     double FirstHit = -1.0;
@@ -224,6 +228,11 @@ private:
     void InterruptLap();
     void PlaceScenery();
     void PositionVehicle();
+    int32 AppliedBroadcast = 0;
+    TSharedPtr<struct FPostProcessSettings> CleanPost;
+    void RefreshBroadcast();
+    FVector AerialFacing = FVector::ZeroVector;
+    double AerialTime = -1., AerialSpeed = 0.;
     void PositionCamera();
     void Contact(const TrackLab::FRaceImpact& Hit);
     void ReleasePart(FName Name, const TrackLab::FRaceImpact& Hit, float MassKg);

@@ -23,7 +23,7 @@ Driver 1 is muted at 60%. An unsaved Workshop edit blocks switching, so those va
 
 ## What to listen for
 
-- Engine pitch follows a four-stroke firing rate. The four-cylinder mix covers Fun Cup and Clio. The six-cylinder mix covers Vela, Ironvale, M2, Kessel, Boreal, Montier and Aster. The other 14 cars use the eight-cylinder mix. Load changes the exhaust harmonics. Shifts briefly cut the engine level. The chase, front, TV and hood views all use exterior sound.
+- Engine pitch follows a four-stroke firing rate. The four-cylinder mix covers Fun Cup and Clio. The six-cylinder mix covers Vela, Ironvale, M2, Kessel, Boreal, Montier and Aster. The other 14 cars use the eight-cylinder mix. Load changes the exhaust harmonics. Shifts briefly cut the engine level. The chase, front, TV, hood and aerial views all use exterior sound.
 - Each tyre contributes to its side. Grass rustles, gravel adds intermittent stone hits and dirt blends both at reduced level. Kerb height affects a synthetic rumble at two pulses per metre up to 65 m/s. A braked, nearly stationary rim at high slip produces a rubber rasp in place of slide squeal. Unloaded and detached wheels contribute neither.
 - Rain patter fades out when rain stops. Wet tyres keep throwing spray until the road dries. The open Vela and Montier cockpits receive less patter than the enclosed Aster canopy. The Workshop stays dry.
 - Energy loss sets the thump, peak load sharpens its attack and the struck corner sets the stereo balance. The range tyre stack is damped. Circuit steel rails ring, the pit wall hits harder and another vehicle has a shorter, softer edge. These are sound profiles for the known obstacle IDs.
