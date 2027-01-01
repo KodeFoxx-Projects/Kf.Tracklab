@@ -1,4 +1,5 @@
 #include "TrackLabDrive.h"
+#include "LocalProfile.h"
 #include "TrackLabDamage.h"
 #include "TrackLabFragments.h"
 #include "TrackLabCircuit.h"
@@ -113,6 +114,30 @@ UStaticMeshComponent* ATrackLabDrive::MakeMesh(UStaticMesh* Asset)
     return Component;
 }
 
+void ATrackLabDrive::ReloadDriver()
+{
+    ArmControls();
+    LoadControls();
+    if (Audio) Audio->LoadPreferences();
+    if (bReady) LoadPaint();
+}
+
+void ATrackLabDrive::LoadControls()
+{
+    Pad = {};
+    RumbleLevel = 0;
+    GConfig->GetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,TrackLab::ProfileSettings());
+    RumbleLevel = FMath::Clamp(RumbleLevel,0,100);
+    for (int32 I=0; I<3; ++I)
+    {
+        auto& Axis = Pad.Axes[I];
+        GConfig->GetInt(PadSections[I],TEXT("Dead"),Axis.Dead,TrackLab::ProfileSettings());
+        GConfig->GetInt(PadSections[I],TEXT("Full"),Axis.Full,TrackLab::ProfileSettings());
+        GConfig->GetInt(PadSections[I],TEXT("Curve"),Axis.Curve,TrackLab::ProfileSettings());
+        Axis.Clamp();
+    }
+}
+
 void ATrackLabDrive::BeginPlay()
 {
     Super::BeginPlay();
@@ -148,16 +173,7 @@ void ATrackLabDrive::BeginPlay()
     const TCHAR* Args = FCommandLine::Get();
     bCanRumble = !FApp::IsUnattended() && !FParse::Param(Args,TEXT("RenderOffScreen")) &&
                  !FParse::Param(Args,TEXT("TrackLabUITest"));
-    GConfig->GetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,GGameUserSettingsIni);
-    RumbleLevel = FMath::Clamp(RumbleLevel,0,100);
-    for (int32 I=0; I<3; ++I)
-    {
-        auto& Axis = Pad.Axes[I];
-        GConfig->GetInt(PadSections[I],TEXT("Dead"),Axis.Dead,GGameUserSettingsIni);
-        GConfig->GetInt(PadSections[I],TEXT("Full"),Axis.Full,GGameUserSettingsIni);
-        GConfig->GetInt(PadSections[I],TEXT("Curve"),Axis.Curve,GGameUserSettingsIni);
-        Axis.Clamp();
-    }
+    LoadControls();
 #if !UE_BUILD_SHIPPING
     bWatchWildlife = FParse::Param(Args,TEXT("TrackLabWildlifeView"));
     bGroundCheck = FParse::Param(Args,TEXT("TrackLabGroundCheck"));
@@ -197,12 +213,16 @@ void ATrackLabDrive::BeginPlay()
     FParse::Value(Args, TEXT("TrackLabLaps="), RequestedLaps);
     RequestedLaps = FMath::Clamp(RequestedLaps,1,100);
     const bool bRub = !bCircuit && Scenario == TEXT("rub");
-    bDemo = Scenario == TEXT("offset") || Scenario == TEXT("lap") || bRub || bCrestTrial;
+    // A command-line benchmark owns the controls from warmup through every quality attempt.
+    bScriptedBenchmark = FParse::Param(Args,TEXT("TrackLabBenchmark"));
+    bDemo = bScriptedBenchmark || Scenario == TEXT("offset") || Scenario == TEXT("lap") || bRub || bCrestTrial;
     if (!bCircuit && bDemo)
     {
         FString Strike;
         FParse::Value(Args,TEXT("TrackLabStrike="),Strike);
         bRearTrial = !bRub && (Strike == TEXT("rear-left") || Strike == TEXT("rear-right"));
+        bLockBeforeImpact = bRearTrial && Scenario == TEXT("offset") && FParse::Param(Args,TEXT("TrackLabLockBeforeImpact"));
+        if (bLockBeforeImpact) LaunchSpeed = 43.;
         // Positive world Y hits the right front, or the left rear if reversing.
         StrikeSide = !bRub && Strike == TEXT("centre") ? 0 :
             Strike == TEXT("right") || Strike == TEXT("rear-left") ? 1 : -1;
@@ -674,18 +694,18 @@ void ATrackLabDrive::SavePadAxis()
     auto& Axis = Pad.Axes[Pad.Axis];
     Axis.Clamp();
     const TCHAR* Section = PadSections[Pad.Axis];
-    GConfig->SetInt(Section,TEXT("Dead"),Axis.Dead,GGameUserSettingsIni);
-    GConfig->SetInt(Section,TEXT("Full"),Axis.Full,GGameUserSettingsIni);
-    GConfig->SetInt(Section,TEXT("Curve"),Axis.Curve,GGameUserSettingsIni);
-    GConfig->Flush(false,GGameUserSettingsIni);
+    GConfig->SetInt(Section,TEXT("Dead"),Axis.Dead,TrackLab::ProfileSettings());
+    GConfig->SetInt(Section,TEXT("Full"),Axis.Full,TrackLab::ProfileSettings());
+    GConfig->SetInt(Section,TEXT("Curve"),Axis.Curve,TrackLab::ProfileSettings());
+    GConfig->Flush(false,TrackLab::ProfileSettings());
     ArmControls();
 }
 
 void ATrackLabDrive::AdjustRumble(int32 Direction)
 {
     RumbleLevel = FMath::Clamp(RumbleLevel + 25 * Direction,0,100);
-    GConfig->SetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,GGameUserSettingsIni);
-    GConfig->Flush(false,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("TrackLab.Input"),TEXT("Rumble"),RumbleLevel,TrackLab::ProfileSettings());
+    GConfig->Flush(false,TrackLab::ProfileSettings());
     StopRumble();
 }
 
@@ -742,6 +762,9 @@ FRaceInput ATrackLabDrive::Controls()
         if (bCrestTrial && Route.bGP && Elapsed<1.1) return Route.Guide(Car,LaunchSpeed);
         if (bCircuit) return Route.Guide(Car);
         if (Scenario==TEXT("rub")) return RubTrial::Controls(Car,StrikeSide,FirstHit<0. ? -1. : Elapsed-FirstHit);
+        // Apply the ordinary handbrake, then let the tyres spin back up before the stack.
+        if (bLockBeforeImpact && FirstHit < 0.)
+            return FRaceInput::Driver(Car.ForwardMps,0.,false,0.,0.,Car.X < -10.);
         if (FirstHit < 0.) return {bRearTrial ? 0. : .10,0.,0.};
         const double Since = Elapsed - FirstHit;
         if (Since < 3.) return {.55,0.,0.};
@@ -795,6 +818,7 @@ void ATrackLabDrive::PositionVehicle()
     const FRotator Attitude(RoadPitch+Degrees(Car.PitchRad),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
     const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
     Paint.Position(FTransform(Attitude,Chassis),Workshop!=nullptr);
+    PositionGraphics(FTransform(Attitude,Chassis));
     const FQuat Down(FVector::RightVector,UE_DOUBLE_HALF_PI);
     if (AmbientShadows.Num()==5)
     {
@@ -971,6 +995,8 @@ void ATrackLabDrive::ReleasePart(FName Name, const FRaceImpact& Hit, float MassK
     Skin->SetupAttachment(Solid);
     Skin->SetRelativeLocation(-Bounds.GetCenter());
     Skin->RegisterComponent();
+    if (Name == Wheels[Hit.Corner])
+        FRaceTyreVisuals::AttachReleased(Hit.Corner,Skin,Car.Wheels[Hit.Corner]);
     Solid->SetMassOverrideInKg(NAME_None,MassKg);
     Solid->SetSimulatePhysics(true);
     Solid->SetUseCCD(true);
@@ -1406,7 +1432,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         DrivePrototype(DeltaSeconds);
         return;
     }
-    if (ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
+    if (!bScriptedBenchmark && ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
     if (ServiceTime>=0.)
     {
@@ -1415,13 +1441,14 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         Service(DeltaSeconds);
         return;
     }
-    if (Driver->WasInputKeyJustPressed(EKeys::C) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
+    if (!bScriptedBenchmark && (Driver->WasInputKeyJustPressed(EKeys::C) ||
+        Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)))
     {
         CameraMode = (CameraMode+1)%4;
         PositionCamera();
     }
-    if (Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
-    if (!bTelemetry)
+    if (!bScriptedBenchmark && Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
+    if (!bScriptedBenchmark && !bTelemetry)
     {
         if (Driver->WasInputKeyJustPressed(EKeys::V) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
             bRaining = !bRaining;
@@ -1449,19 +1476,15 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         const bool bPadTrial = Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left);
         if (Driver->WasInputKeyJustPressed(EKeys::T) || bPadTrial)
         {
-            if (bCircuit && bDemo)
+            if (bCircuit)
             {
-                // Hand over the moving car. Keep the session, camera and damage intact.
-                bDemo = false;
+                // Exchange drivers in place. Only an explicit restart moves the car to the grid.
+                bDemo = !bDemo;
                 StartDelay = 0.;
-                bPadDriving = bPadTrial;
+                bPadDriving = !bDemo && bPadTrial;
                 ArmControls();
             }
-            else
-            {
-                bBarrier = !bCircuit;
-                StartTrial(true);
-            }
+            else StartTrial(true);
         }
     }
     if (StartDelay > 0.)
@@ -1485,7 +1508,7 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         RequestEngineExit(TEXT("TrackLab trial complete"));
     }
     const bool bMissedRub = Scenario==TEXT("rub") && FirstHit<0. && Car.X>5.;
-    if (bDemo && !bTelemetry && ((FirstHit >= 0. && Elapsed-FirstHit > 3.0) || bMissedRub))
+    if (!bScriptedBenchmark && !bCircuit && bDemo && !bTelemetry && ((FirstHit >= 0. && Elapsed-FirstHit > 3.0) || bMissedRub))
     {
         bDemo = false;
         CameraMode = 0;

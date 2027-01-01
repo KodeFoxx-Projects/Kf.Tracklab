@@ -39,6 +39,11 @@ public:
 
 private:
     TrackLab::FTrackWorkshop Workshop;
+    FString ProfileMessage;
+    int32 PendingProfile = 1;
+    int32 PaintGroup = 0;
+    void LoadDisplay();
+    void ReloadProfile(ATrackLabDrive& Run);
     void ReadNavigation();
     int32 PadStep = 0;
     bool bUsingPad = false, bStickHeld = false, bTriggerHeld = false;
@@ -71,6 +76,9 @@ private:
     bool ConfigureBenchmark(bool bApply);
     int32 BenchmarkQuality = 2;
     bool bAutoBenchmark = false;
+    bool bUncapped = false;
+    bool bStableView = false;
+    void WriteFrameReport(const TCHAR* Quality, const TArray<double>& Sorted, double FPS, double P95) const;
     FDelegateHandle BenchmarkHandle;
     double WarmupEnd = 0.0;
     double SampleStart = 0.0;

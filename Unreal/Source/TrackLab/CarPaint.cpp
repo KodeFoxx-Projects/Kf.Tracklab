@@ -1,41 +1,120 @@
 #include "CarPaint.h"
 
+#include "LocalProfile.h"
 #include "TrackLabDrive.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ConfigCacheIni.h"
 
+namespace TrackLab::Livery
+{
+static bool ValidScheme(int32 Scheme, bool bGT)
+{
+    return Scheme>=-1 && Scheme<=18 && (Scheme!=9 || bGT);
+}
+
+// Per-design colour edits survive a switch to an authored finish and back.
+// The active design ID in the INI uses the original zero-based catalogue.
+static FString PaletteSection(const FString& Car, int32 Choice)
+{
+    return FString::Printf(TEXT("TrackLab.Livery.%s.Palette.%d"),*Car,Choice-1);
+}
+
+static FLivery Palette(const FString& File, const FString& Car, int32 Choice, bool bGT)
+{
+    if (Choice<=0 || Choice>=UE_ARRAY_COUNT(Paints)) return {};
+    const auto& Base=Paints[Choice];
+    FLivery Out{Choice,-1,-1,Base.Scheme,Base.Body,Base.Trim,Base.Accent};
+    const FString Section=PaletteSection(Car,Choice);
+    int32 Value;
+    if (GConfig->GetInt(*Section,TEXT("Scheme"),Value,File) && ValidScheme(Value,bGT)) Out.Scheme=Value;
+    auto ReadColour = [&](const TCHAR* Key, uint32& Channel)
+    {
+        if (GConfig->GetInt(*Section,Key,Value,File) && Value>=0 && Value<=0xffffff) Channel=uint32(Value);
+    };
+    ReadColour(TEXT("Body"),Out.Body);
+    ReadColour(TEXT("Trim"),Out.Trim);
+    ReadColour(TEXT("Accent"),Out.Accent);
+    return Out;
+}
+
+static FLivery Read(const FString& File, const FString& Car, bool bGT)
+{
+    const FString Section=TEXT("TrackLab.Livery.")+Car;
+    int32 Id=-1;
+    if (!GConfig->GetInt(*Section,TEXT("DesignId"),Id,File))
+    {
+        // Older preview builds stored the name in this profile.
+        FString Saved;
+        if (GConfig->GetString(TEXT("TrackLab.Paint"),*Car,Saved,File))
+            for (int32 I=1; I<UE_ARRAY_COUNT(Paints); ++I)
+                if (Saved==Paints[I].Name) { Id=I-1; break; }
+    }
+    const int32 Choice=Id>=0 && Id<UE_ARRAY_COUNT(Paints)-1 ? Id+1 : 0;
+    FLivery Out=Palette(File,Car,Choice,bGT);
+    int32 Value;
+    if (GConfig->GetInt(*Section,TEXT("Number"),Value,File) && Value>=0 && Value<=99) Out.Number=Value;
+    if (GConfig->GetInt(*Section,TEXT("Sponsor"),Value,File) && Value>=0 && Value<SponsorCount) Out.Sponsor=Value;
+    return Out;
+}
+
+static void Write(const FString& File, const FString& Car, const FLivery& Design)
+{
+    const FString Section=TEXT("TrackLab.Livery.")+Car;
+    GConfig->SetInt(*Section,TEXT("DesignId"),Design.Choice-1,File);
+    GConfig->SetInt(*Section,TEXT("Number"),Design.Number,File);
+    GConfig->SetInt(*Section,TEXT("Sponsor"),Design.Sponsor,File);
+    if (Design.Choice)
+    {
+        const FString PaletteKey=PaletteSection(Car,Design.Choice);
+        GConfig->SetInt(*PaletteKey,TEXT("Scheme"),Design.Scheme,File);
+        GConfig->SetInt(*PaletteKey,TEXT("Body"),int32(Design.Body),File);
+        GConfig->SetInt(*PaletteKey,TEXT("Trim"),int32(Design.Trim),File);
+        GConfig->SetInt(*PaletteKey,TEXT("Accent"),int32(Design.Accent),File);
+    }
+    GConfig->Flush(false,File);
+}
+}
+
 void ATrackLabDrive::LoadPaint()
 {
-    AppliedPaint = DraftPaint = 0;
-    bPaintAvailable = !bIsRival && SetPaint(0);
+    AppliedPaint = DraftPaint = {};
+    bPaintAvailable = !bIsRival && SetPaint(DraftPaint);
     if (!bPaintAvailable) return;
-    FString Saved;
-    if (GConfig->GetString(TEXT("TrackLab.Paint"),*CarId,Saved,GGameUserSettingsIni))
-    {
-        for (int32 I=1; I<UE_ARRAY_COUNT(TrackLab::Paints); ++I)
-            if (Saved==TrackLab::Paints[I].Name) { PreviewPaint(I); AppliedPaint=DraftPaint; break; }
-    }
+    PreviewLivery(TrackLab::Livery::Read(TrackLab::ProfileSettings(),CarId,Model==TrackLab::ERaceModel::GT));
+    AppliedPaint=DraftPaint;
 }
 
 void ATrackLabDrive::PreviewPaint(int32 Choice)
 {
-    if (bPaintAvailable && Choice!=DraftPaint && Choice>=0 && Choice<UE_ARRAY_COUNT(TrackLab::Paints) &&
-        SetPaint(Choice)) DraftPaint=Choice;
+    if (!bPaintAvailable || Choice==DraftPaint.Choice || Choice<0 || Choice>=UE_ARRAY_COUNT(TrackLab::Paints)) return;
+    auto Next=TrackLab::Livery::Palette(TrackLab::ProfileSettings(),CarId,Choice,Model==TrackLab::ERaceModel::GT);
+    Next.Number=DraftPaint.Number;
+    Next.Sponsor=DraftPaint.Sponsor;
+    PreviewLivery(Next);
+}
+
+void ATrackLabDrive::PreviewLivery(const TrackLab::FLivery& Design)
+{
+    if (!bPaintAvailable || Design==DraftPaint || Design.Choice<0 || Design.Choice>=UE_ARRAY_COUNT(TrackLab::Paints) ||
+        Design.Number< -1 || Design.Number>99 || Design.Sponsor< -1 || Design.Sponsor>=TrackLab::SponsorCount ||
+        !TrackLab::Livery::ValidScheme(Design.Scheme,Model==TrackLab::ERaceModel::GT) ||
+        (Design.Body|Design.Trim|Design.Accent)>0xffffff) return;
+    if (SetPaint(Design)) DraftPaint=Design;
 }
 
 void ATrackLabDrive::FinishPaint(bool bApply)
 {
     if (DraftPaint==AppliedPaint) return;
-    if (!bApply) { PreviewPaint(AppliedPaint); return; }
+    if (!bApply) { PreviewLivery(AppliedPaint); return; }
+    TrackLab::Livery::Write(TrackLab::ProfileSettings(),CarId,DraftPaint);
     AppliedPaint=DraftPaint;
-    GConfig->SetString(TEXT("TrackLab.Paint"),*CarId,TrackLab::Paints[AppliedPaint].Name,GGameUserSettingsIni);
-    GConfig->Flush(false,GGameUserSettingsIni);
 }
 
-bool ATrackLabDrive::SetPaint(int32 Choice)
+bool ATrackLabDrive::SetPaint(const TrackLab::FLivery& Design)
 {
+    RestoreGraphics();
     // Validate both channels before changing any visible material. A partial
     // import stays in its original colours. Never edit a shared asset.
     struct FSlot { UMeshComponent* Mesh; int32 Index; UMaterialInterface* Base; };
@@ -82,24 +161,24 @@ bool ATrackLabDrive::SetPaint(int32 Choice)
         for (auto* Mesh : Parts) Collect(Mesh);
     }
     if (!bValid || !bBody || !bTrim) return false;
-    if (Choice)
+    if (Design.Choice)
     {
         for (auto& Pair : Instances)
         {
             if (!Pair.Value.Material) Pair.Value.Material=UMaterialInstanceDynamic::Create(Pair.Key,this);
             if (!Pair.Value.Material) return false;
         }
-        const auto& Scheme=TrackLab::Paints[Choice];
         for (auto& Pair : Instances)
         {
-            const auto Colour=TrackLab::PaintColour(Pair.Value.bTrim ? Scheme.Trim : Scheme.Body);
+            const auto Colour=TrackLab::PaintColour(Pair.Value.bTrim ? Design.Trim : Design.Body);
             Pair.Value.Material->SetVectorParameterValue(Parameter,Colour);
         }
     }
     for (const auto& Slot : Slots)
     {
-        auto* Finish=Choice ? Instances.FindChecked(Slot.Base).Material : Slot.Base;
+        auto* Finish=Design.Choice ? Instances.FindChecked(Slot.Base).Material : Slot.Base;
         if (Slot.Mesh->GetMaterial(Slot.Index)!=Finish) Slot.Mesh->SetMaterial(Slot.Index,Finish);
     }
+    RefreshGraphics(Design);
     return true;
 }

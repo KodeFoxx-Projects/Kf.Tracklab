@@ -33,6 +33,10 @@ python -B tools/unreal/drive.py --car GT --trace
 python -B tools/unreal/drive.py --car GT --trace --repair
 ```
 
+## Lock a rear tyre before impact
+
+Run `python -B tools/unreal/drive.py --car GT --trial --strike rear-left --lock-before-impact` or launch `TrackLab.exe -TrackLabRange -TrackLabCar=GT -TrackLabTrial=offset -TrackLabStrike=rear-left -TrackLabLockBeforeImpact`. Use `rear-right` for the other side. The car starts in reverse at 43 m/s by default. It applies the handbrake for 20 m and coasts from X = −10 m to the tyre stack. The tyre model determines lock, scuffing and wheel release. Compare with the same strike at `--speed 43` or `-TrackLabSpeed=43` without the modifier. At low speed the car may stop short.
+
 ## Two-car trial
 
 Call `FRaceDynamics::AdvancePair(dt, A, inputA, B, inputB)` once per frame for two distinct cars. Apply road state to both before stepping. This mode handles the pair alone. The first car supplies the shared fractional step clock. Both cars receive local events with `bVehicle` true and `BarrierId` −1. Sum the contact shares on **one** car for the normal impulse. Sum `LostJ` across **both** cars for total dissipated energy. The current model divides this budget by inverse mass as an approximation of crush compliance.

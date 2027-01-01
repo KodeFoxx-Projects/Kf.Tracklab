@@ -1,16 +1,21 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 
 class FJsonObject;
 
 namespace TrackLab
 {
+enum class ETrackKerb : uint8 { Auto, None, Left, Right, Both };
+inline constexpr const TCHAR* KerbNames[] = {TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")};
+
 struct FTrackKnot
 {
     double X = 0., Y = 0., Radius = 30., Elevation = 0., Banking = 0., Width = 0.;
     // Width zero inherits the layout width. Banking is in degrees.
     int32 SourceIndex = INDEX_NONE;
+    ETrackKerb Kerb = ETrackKerb::Auto;
     bool operator==(const FTrackKnot&) const = default;
 };
 
@@ -21,6 +26,7 @@ struct FTrackDesign
     bool bClosed = true;
     TArray<FTrackKnot> Points;
     int32 PitSegment = INDEX_NONE;
+    bool bAutoKerbs = true;
     bool operator==(const FTrackDesign& Other) const;
 };
 
@@ -39,6 +45,7 @@ public:
     bool InsertPoint(int32 I, FTrackKnot P);
     bool RemovePoint(int32 I);
     bool SetWidth(double Width);
+    bool SetAutoKerbs(bool bEnabled);
     bool SetClosed(bool bClosed);
     bool Rename(const FString& Name);
     void BeginEdit();
@@ -47,6 +54,7 @@ public:
     bool Undo();
     bool Redo();
     void Cancel();
+    bool ListFiles(const FString& Directory, TArray<FString>& Files);
     bool Import(const FString& Path);
     bool ExportNew(const FString& Path);
 
@@ -59,5 +67,20 @@ private:
     bool Fail(const TCHAR* Reason);
     bool Change(FTrackDesign Next);
     void Remember(FTrackDesign Previous);
+};
+
+// The worker owns a fresh document. Only the active workshop can accept it.
+class FTrackLoad
+{
+public:
+    enum class EResult { Waiting, Cancelled, Failed, Opened };
+    bool StartLarge(const FString& Path, int32 Driver);
+    bool IsReady() const { return Pending.IsReady(); }
+    EResult Poll(int32 Driver, FTrackDocument& Draft, FString& Error);
+    void Cancel() { Pending = {}; }
+
+private:
+    int32 Owner = 0;
+    TFuture<FTrackDocument> Pending;
 };
 }

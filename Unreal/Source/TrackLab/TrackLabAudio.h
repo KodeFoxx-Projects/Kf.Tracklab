@@ -129,6 +129,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool IsMuted() const { return bMuted; }
     int32 VolumePercent() const { return Volume; }
+    void LoadPreferences();
     void AdjustVolume(int32 DeltaPercent);
     void ToggleMute();
 

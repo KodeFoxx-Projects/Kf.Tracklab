@@ -4,13 +4,13 @@ Copyright (c) 2026 KodeFoxx Projects
 
 TrackLab's own software is distributed under the MIT License. See the accompanying `LICENSE` for the permission notice and warranty disclaimer. The engine, geographic data, fonts and other third-party content retain their respective terms.
 
-The TrackLab team created the racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray and collision sounds in real time. Vehicle and circuit names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
+The TrackLab team created the racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray and collision sounds in real time. Vehicle, circuit and selectable sponsor names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
 
 ## Engine
 
 TrackLab uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
 
-Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+Unreal® Engine, Copyright 1998 – 2027, Epic Games, Inc. All rights reserved.
 
 The [Unreal Engine End User License Agreement](https://www.unrealengine.com/eula/unrealengine) governs Epic's technology. See also [Epic's release guidance](https://www.unrealengine.com/release).
 
@@ -53,7 +53,7 @@ The in-game interface uses Unreal's default Slate typeface. Slate includes addit
 
 | Typeface | Copyright and licence |
 | --- | --- |
-| Roboto, including Regular and Bold | Font data copyright Google 2011. The engine's Roboto notice also credits Google 2012. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Roboto, including Regular, Bold and Black Italic | Font data copyright Google 2011. The engine's Roboto notice also credits Google 2012. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Droid Sans Fallback and [Droid Sans Mono](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/fonts/Android.bp) | Digitized data copyright © 2006, Google Corporation. Copyright (c) 2005–2008, The Android Open Source Project. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Noto Naskh Arabic UI | Copyright 2013 Google Inc. All Rights Reserved. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) |
 | Noto Sans Thai | Copyright 2016 Google Inc. All Rights Reserved. [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) |

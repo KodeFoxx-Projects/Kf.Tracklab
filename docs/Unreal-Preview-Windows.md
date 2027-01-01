@@ -6,7 +6,7 @@ The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports
 
 ## Take your first lap
 
-Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **X** or **T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. In manual mode the same shortcut restarts the circuit in guided mode. The GP layout uses the same venue. Changing car or layout starts a new run.
+Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a lap** to learn the downhill turns, or **Start driving** to go straight to the grid. During a guided lap, press **X** or **T** to take control in place. Centre the stick and release held pedals and buttons before driving with a controller. Press the same button again to give the AI control of the moving car. Both changes preserve lap timing, damage and camera. To restart, press **Y** or **R** for manual driving or select **Watch a lap** from the menu for a new guided run. The GP layout uses the same venue. Changing car or layout starts a new run.
 
 | Action | Xbox layout | Keyboard |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Brake | LT | S |
 | Reverse | Hold B | Hold S |
 | Handbrake | A | Space |
-| Take control during a guided lap or restart a manual lap in guided mode | X | T |
+| Take control or hand back to the AI on a circuit | X | T |
 | Reset and drive | Y | R |
 | Change view | RB | C |
 | Switch car | LB | Tab |
@@ -28,13 +28,15 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Diagnostics | Press both sticks | F6 |
 | Switch diagnostics between overview and impact data | Press and release R3 alone | I |
 
-Open **Paint** beside **Design track**. Move through the swatches to preview the six team colours on your car. Select a swatch, then **Apply** to save that car's choice. **Back** discards the preview. Select **Original** and apply it to restore the factory finish.
+Use the driver button beside **Quick drive** to pick a local profile. No password is required. Back up `UserData` beside the launcher when updating the game. The driver menu shows the folder. If the launcher folder is read-only, look under `%LOCALAPPDATA%\TrackLab\Saved\UserData`. This is a separate set of drivers. Each driver has a Preferences.ini file, a Tracks folder for saved circuits and a Benchmarks folder for test results.
+
+Open **Paint** beside **Design track**. Switch collections with PgUp/PgDn or LB/RB. Preview a design and press C or X to change the pattern, colours, number or sponsor. Choose **Review paint**, then **Apply**. Use **Cancel** to discard changes.
 
 Select **Settings** to adjust the theme, volume, mute or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
 
 If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
 
-In the workshop, move a corner, change its radius, switch to **3D view** and test the result. **Save copy** writes a separate design. This preview uses its own profile. It does not import older saves.
+In the workshop, move a corner, change its radius, switch to **3D view** and test the result. **Save copy** writes a separate design. Kerb side follows the driving direction. Auto kerbs only affects points set to Auto. Use Esc or B to cancel a large track load. This preview uses its own profile. It does not import older saves.
 
 ## Try a controlled collision
 
@@ -52,7 +54,7 @@ Run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=crest -TrackLabSpeed=46 -Trac
 
 **Settings → Test graphics** measures the stationary view for five seconds after warmup and can retry a lower preset. Keep current or apply the suggestion for this session. Driving in rain or traffic can cost more.
 
-From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. Read the timestamped CSV in the game's `Saved/Benchmarks` folder. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
+From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. Read the timestamped CSV in your active driver's `Benchmarks` folder. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
 
 ## Scope and known limits
 

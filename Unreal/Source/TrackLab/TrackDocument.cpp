@@ -1,5 +1,6 @@
 #include "TrackDocument.h"
 
+#include "Async/Async.h"
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -40,6 +41,7 @@ const TCHAR* Invalid(const FTrackDesign& D)
     for (int32 I = 0; I < D.Points.Num(); ++I)
     {
         const auto& P = D.Points[I];
+        if (P.Kerb>ETrackKerb::Both) return TEXT("Choose a valid kerb side.");
         if (!In(P.X,-100000.,100000.) || !In(P.Y,-100000.,100000.)) return TEXT("Stay within 100 km of the origin.");
         if (!In(P.Radius,0.,10000.)) return TEXT("Radius must be 0–10,000 m.");
         if (!In(P.Elevation,-10000.,10000.)) return TEXT("Elevation must be within 10,000 m of the datum.");
@@ -60,30 +62,32 @@ bool Unambiguous(const FString& Text)
 {
     const auto Reader = TJsonReaderFactory<>::Create(Text);
     EJsonNotation Kind;
-    TArray<TSet<FString>> Keys;
+    // Keep each level's allocation across sibling points, props and terrain samples.
+    TSet<FString> Keys[5];
+    int32 Depth = 0;
     while (Reader->ReadNext(Kind))
     {
         if (Kind == EJsonNotation::Error) return false;
         if (Kind == EJsonNotation::ObjectEnd || Kind == EJsonNotation::ArrayEnd)
         {
-            if (Keys.IsEmpty()) return false;
-            Keys.Pop();
+            if (!Depth) return false;
+            --Depth;
             continue;
         }
         const FString& Key = Reader->GetIdentifier();
         if (!Key.IsEmpty())
         {
-            if (Key.Len() > 32 || Keys.IsEmpty() || Keys.Last().Contains(Key)) return false;
-            Keys.Last().Add(Key);
+            if (Key.Len() > 32 || !Depth || Keys[Depth-1].Contains(Key)) return false;
+            Keys[Depth-1].Add(Key);
         }
         if (Kind == EJsonNotation::ObjectStart || Kind == EJsonNotation::ArrayStart)
         {
-            if (Keys.Num() >= 5) return false;
-            Keys.Emplace();
+            if (Depth >= UE_ARRAY_COUNT(Keys)) return false;
+            Keys[Depth++].Reset();
         }
         if (Kind == EJsonNotation::Number && !std::isfinite(Reader->GetValueAsNumber())) return false;
     }
-    return Keys.IsEmpty() && Reader->GetErrorMessage().IsEmpty();
+    return !Depth && Reader->GetErrorMessage().IsEmpty();
 }
 
 bool Fields(const FJsonObject& Obj, std::initializer_list<const TCHAR*> Allowed)
@@ -141,9 +145,14 @@ bool Knot(const FJsonObject& O, FTrackKnot& P)
                             TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")})) return false;
     if (O.HasField(TEXT("width")) && !O.HasTypedField<EJson::Null>(TEXT("width")) &&
         (!Number(O,TEXT("width"),P.Width) || !In(P.Width,1.,100.))) return false;
+    if (!O.HasTypedField<EJson::String>(TEXT("kerb"))) return false;
+    const FString Kerb = O.GetStringField(TEXT("kerb"));
+    int32 Mode = 0;
+    while (Mode<UE_ARRAY_COUNT(KerbNames) && !Kerb.Equals(KerbNames[Mode],ESearchCase::IgnoreCase)) ++Mode;
+    if (Mode==UE_ARRAY_COUNT(KerbNames)) return false;
+    P.Kerb = ETrackKerb(Mode);
     return Number(O,TEXT("x"),P.X) && Number(O,TEXT("y"),P.Y) && Number(O,TEXT("radius"),P.Radius) &&
         Number(O,TEXT("elevation"),P.Elevation,false) && Number(O,TEXT("banking"),P.Banking,false) &&
-        O.HasField(TEXT("kerb")) && Choice(O,TEXT("kerb"),{TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")}) &&
         Choice(O,TEXT("runoff"),{TEXT("auto"),TEXT("paved"),TEXT("gravel")}) &&
         Choice(O,TEXT("strip"),{TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")}) && Paving(O);
 }
@@ -328,11 +337,12 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
     bool Flag;
     if (!O.HasTypedField<EJson::String>(TEXT("name")) || !O.TryGetStringField(TEXT("name"),D.Name) ||
         !Number(O,TEXT("width"),D.Width) || !Boolean(O,TEXT("closed"),D.bClosed) ||
-        !Boolean(O,TEXT("pitEnabled"),Flag) || !Boolean(O,TEXT("autoKerbs"),Flag) ||
+        !Boolean(O,TEXT("pitEnabled"),Flag) || !Boolean(O,TEXT("autoKerbs"),D.bAutoKerbs) ||
         !Number(O,TEXT("pitSide"),Side) || std::abs(Side) != 1. ||
         !Number(O,TEXT("pitSegment"),Segment) || !In(Segment,-1.,MaxPoints) || std::trunc(Segment) != Segment ||
         !O.TryGetArrayField(TEXT("points"),Points) || Points->Num() > MaxPoints || !Paving(O)) return false;
     D.PitSegment = int32(Segment);
+    D.Points.Reserve(Points->Num());
     for (const auto& V : *Points)
     {
         FTrackKnot P;
@@ -356,21 +366,22 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
     }
     else
     {
-        C->SetBoolField(TEXT("autoKerbs"),true);
         C->SetBoolField(TEXT("pitEnabled"),true);
         C->SetNumberField(TEXT("pitSide"),1);
     }
+    C->SetBoolField(TEXT("autoKerbs"),D.bAutoKerbs);
     C->SetStringField(TEXT("name"),D.Name);
     C->SetNumberField(TEXT("width"),D.Width);
     C->SetBoolField(TEXT("closed"),D.bClosed);
     C->SetNumberField(TEXT("pitSegment"),D.PitSegment);
     FValues Points;
+    Points.Reserve(D.Points.Num());
     for (const auto& P : D.Points)
     {
         FObject V = MakeShared<FJsonObject>();
         if (SourcePoints && SourcePoints->IsValidIndex(P.SourceIndex))
             V->Values = (*SourcePoints)[P.SourceIndex]->AsObject()->Values;
-        else V->SetStringField(TEXT("kerb"),TEXT("auto"));
+        V->SetStringField(TEXT("kerb"),KerbNames[int32(P.Kerb)]);
         V->SetNumberField(TEXT("x"),P.X);
         V->SetNumberField(TEXT("y"),P.Y);
         V->SetNumberField(TEXT("radius"),P.Radius);
@@ -394,7 +405,8 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
 bool FTrackDesign::operator==(const FTrackDesign& Other) const
 {
     return Name.Equals(Other.Name, ESearchCase::CaseSensitive) && Width == Other.Width &&
-           bClosed == Other.bClosed && PitSegment == Other.PitSegment && Points == Other.Points;
+           bClosed == Other.bClosed && bAutoKerbs == Other.bAutoKerbs &&
+           PitSegment == Other.PitSegment && Points == Other.Points;
 }
 
 void FTrackDocument::New(bool bStarterLoop)
@@ -479,6 +491,13 @@ bool FTrackDocument::SetClosed(bool bClosed)
     return Change(MoveTemp(Next));
 }
 
+bool FTrackDocument::SetAutoKerbs(bool bEnabled)
+{
+    FTrackDesign Next = Current;
+    Next.bAutoKerbs = bEnabled;
+    return Change(MoveTemp(Next));
+}
+
 bool FTrackDocument::Rename(const FString& Name)
 {
     FTrackDesign Next = Current;
@@ -531,26 +550,51 @@ void FTrackDocument::Cancel()
     LastError.Reset();
 }
 
+bool FTrackDocument::ListFiles(const FString& Directory, TArray<FString>& Files)
+{
+    // Enumerate once when the picker opens. Only decode the chosen circuit.
+    Files.Reset();
+    if (Directory.IsEmpty() || FPaths::IsRelative(Directory) ||
+        !IFileManager::Get().IterateDirectory(*Directory,[&Files](const TCHAR* Path, bool bDirectory)
+        {
+            if (!bDirectory && FStringView(Path).EndsWith(TEXT(".tracklab"),ESearchCase::IgnoreCase))
+                Files.Add(FPaths::GetCleanFilename(Path));
+            return true;
+        }))
+    {
+        Files.Reset();
+        return Fail(TEXT("Can't list this profile's tracks. Check the folder permissions."));
+    }
+    Files.Sort([](const FString& A,const FString& B){ return B < A; });
+    LastError.Reset();
+    return true;
+}
+
 bool FTrackDocument::Import(const FString& Path)
 {
     if (BeforeEdit.IsSet()) return Fail(TEXT("Finish the current edit first."));
     if (!Path.EndsWith(TEXT(".tracklab"))) return Fail(TEXT("Choose a .tracklab file."));
+    if (IFileManager::Get().IsSymlink(*Path)) return Fail(TEXT("Choose a local circuit file instead of a link."));
     TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Path, FILEREAD_Silent));
     if (!File) return Fail(TEXT("Could not open that circuit."));
     const int64 Size = File->TotalSize();
     if (Size <= 0 || Size > Portable::MaxBytes) return Fail(TEXT("Choose a nonempty circuit of at most 1 MiB."));
-    TArray<uint8> Bytes;
-    Bytes.SetNumUninitialized(int32(Size));
-    File->Serialize(Bytes.GetData(), Size);
-    if (!File->Close() || File->IsError()) return Fail(TEXT("Could not read the entire circuit."));
-    const int32 Skip = Size >= 3 && !FMemory::Memcmp(Bytes.GetData(),"\xef\xbb\xbf",3) ? 3 : 0;
-    const int32 Length = Bytes.Num()-Skip;
-    const auto* Start = reinterpret_cast<const ANSICHAR*>(Bytes.GetData()+Skip);
-    const FUTF8ToTCHAR Decoded(Start, Length);
-    const FString Text(Decoded.Length(),Decoded.Get());
-    const FTCHARToUTF8 Check(*Text);
-    if (Length <= 0 || Length != Check.Length() || FMemory::Memcmp(Start,Check.Get(),Length))
-        return Fail(TEXT("The circuit must contain valid UTF-8."));
+    FString Text;
+    {
+        // Release the raw file and both conversion buffers before building the JSON tree.
+        TArray<uint8> Bytes;
+        Bytes.SetNumUninitialized(int32(Size));
+        File->Serialize(Bytes.GetData(), Size);
+        if (!File->Close() || File->IsError()) return Fail(TEXT("Could not read the entire circuit."));
+        const int32 Skip = Size >= 3 && !FMemory::Memcmp(Bytes.GetData(),"\xef\xbb\xbf",3) ? 3 : 0;
+        const int32 Length = Bytes.Num()-Skip;
+        const auto* Start = reinterpret_cast<const ANSICHAR*>(Bytes.GetData()+Skip);
+        const FUTF8ToTCHAR Decoded(Start, Length);
+        Text = FString(Decoded.Length(),Decoded.Get());
+        const FTCHARToUTF8 Check(*Text);
+        if (Length <= 0 || Length != Check.Length() || FMemory::Memcmp(Start,Check.Get(),Length))
+            return Fail(TEXT("The circuit must contain valid UTF-8."));
+    }
     Portable::FObject Candidate;
     FTrackDesign Design;
     if (!Portable::Decode(Text,Candidate,Design)) return Fail(TEXT("Choose a valid version 1 TrackLab circuit."));
@@ -558,6 +602,39 @@ bool FTrackDocument::Import(const FString& Path)
     Baseline = MoveTemp(Design);
     Cancel();
     return true;
+}
+
+bool FTrackLoad::StartLarge(const FString& Path, int32 Driver)
+{
+    Cancel();
+    IFileManager& Files = IFileManager::Get();
+    if (!GThreadPool || FPaths::IsRelative(Path) || Files.IsSymlink(*Path)) return false;
+    // A dense 64 KiB loop can already consume most of a 60 Hz frame.
+    const int64 Size = Files.FileSize(*Path);
+    if (Size < 32*1024 || Size > Portable::MaxBytes) return false;
+    Owner = Driver;
+    Pending = AsyncPool(*GThreadPool, [Path]()
+    {
+        FTrackDocument Candidate;
+        Candidate.Import(Path);
+        return Candidate;
+    });
+    return true;
+}
+
+FTrackLoad::EResult FTrackLoad::Poll(int32 Driver, FTrackDocument& Draft, FString& Error)
+{
+    if (Owner != Driver || !Pending.IsValid())
+    {
+        Cancel();
+        return EResult::Cancelled;
+    }
+    if (!IsReady()) return EResult::Waiting;
+    FTrackDocument Candidate = Pending.Consume();
+    Error = Candidate.Error();
+    if (!Error.IsEmpty()) return EResult::Failed;
+    Draft = MoveTemp(Candidate);
+    return EResult::Opened;
 }
 
 bool FTrackDocument::ExportNew(const FString& Path)

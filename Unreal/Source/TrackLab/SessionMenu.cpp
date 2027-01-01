@@ -2,6 +2,7 @@
 #include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
 #include "CarPaint.h"
+#include "LocalProfile.h"
 #include "TrackLabDrive.h"
 #include "Application/SlateApplicationBase.h"
 #include "GenericPlatform/GenericApplication.h"
@@ -14,7 +15,57 @@
 
 namespace
 {
-constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8};
+constexpr int32 GroupSize=TrackLab::PaintGroupSize;
+constexpr int32 GroupCount=(UE_ARRAY_COUNT(TrackLab::Paints)-1)/GroupSize;
+constexpr int32 CollectionRow=TrackLab::FirstPaint+UE_ARRAY_COUNT(TrackLab::Paints);
+constexpr int32 EditRow=CollectionRow+1, NumberRow=EditRow+1, SponsorRow=NumberRow+1, PatternRow=SponsorRow+1;
+constexpr int32 BodyRow=PatternRow+1, TrimRow=BodyRow+1, AccentRow=TrimRow+1, DoneRow=AccentRow+1;
+static_assert(DoneRow+1==TrackLab::ApplyPaint && GroupSize==9);
+// The same thirteen showroom swatches are available for each channel, plus the design colour.
+constexpr uint32 Swatches[]={0x131627,0xf6f7fb,0xc0c6d6,0xff302e,0xff8714,0xffdc13,0xadff31,
+                             0x00a876,0x03e3ec,0x187bff,0x3c35b9,0x9751ff,0xff61ae};
+
+int32 FirstDesign(int32 Group) { return TrackLab::FirstPaint+1+Group*GroupSize; }
+
+void AdjustDesign(ATrackLabDrive& Run,int32 Row,int32 Step)
+{
+    auto Design=Run.CurrentLivery();
+    if (Row==NumberRow) Design.Number=(Design.Number+1+101+Step)%101-1;
+    else if (Row==SponsorRow)
+    {
+        constexpr int32 Count=TrackLab::SponsorCount+1;
+        Design.Sponsor=(Design.Sponsor+1+Count+Step)%Count-1;
+    }
+    else if (!Design.Choice) return;
+    else if (Row==PatternRow)
+    {
+        const bool bGT=Run.CarId==TEXT("GT") || Run.CarId==TEXT("Volante") || Run.CarId==TEXT("Mirage");
+        do Design.Scheme=(Design.Scheme+1+20+Step)%20-1;
+        while (Design.Scheme==9 && !bGT);
+    }
+    else
+    {
+        const auto& Base=TrackLab::Paints[Design.Choice];
+        auto& Colour=Row==BodyRow ? Design.Body : Row==TrimRow ? Design.Trim : Design.Accent;
+        const uint32 Original=Row==BodyRow ? Base.Body : Row==TrimRow ? Base.Trim : Base.Accent;
+        constexpr int32 Count=UE_ARRAY_COUNT(Swatches)+1;
+        int32 Index=0;
+        while (Index<Count-1 && Colour!=Original && Colour!=Swatches[Index]) ++Index;
+        if (Colour==Original) Index=Count-1;
+        do
+        {
+            Index=(Index+Count+Step)%Count;
+            Colour=Index==Count-1 ? Original : Swatches[Index];
+        } while (Index!=Count-1 && Colour==Original);
+    }
+    Run.PreviewLivery(Design);
+}
+
+constexpr int32 ProfileMenu = TrackLab::CancelPaint+1;
+constexpr int32 FirstDriver = ProfileMenu+1;
+constexpr int32 ApplyDriver = FirstDriver+TrackLab::ProfileCount;
+constexpr int32 CancelDriver = ApplyDriver+1;
+constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8,ProfileMenu};
 constexpr int32 Settings[] = {10,6,11,7,13,14,12};
 constexpr int32 ControllerRows[] = {15,16,17,18,19,20,21,22};
 using EDrift = TrackLab::FRacePad::EDrift;
@@ -75,13 +126,49 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
+    if (MenuRow>=ProfileMenu)
+    {
+        if (!bMenu || bStarted || bMenuSettings || bOptionsVisible || bGraphicsTest || Workshop.bOpen || Run.bTelemetry)
+        {
+            MenuRow=0;
+            return;
+        }
+        ProfileMessage.Reset();
+        if (MenuRow==ProfileMenu)
+        {
+            PendingProfile=TrackLab::ActiveProfile();
+            MenuRow=FirstDriver+PendingProfile-1;
+        }
+        else if (MenuRow<ApplyDriver)
+        {
+            PendingProfile=MenuRow-FirstDriver+1;
+            if (!bPointer && PendingProfile!=TrackLab::ActiveProfile()) MenuRow=ApplyDriver;
+        }
+        else if (MenuRow==ApplyDriver)
+        {
+            if (PendingProfile==TrackLab::ActiveProfile()) ProfileMessage=TEXT("Choose a different driver first.");
+            else if (Workshop.HasUnsavedChanges()) ProfileMessage=TEXT("Save or revert your track first.");
+            else if (!TrackLab::SwitchProfile(PendingProfile)) ProfileMessage=TEXT("Could not switch. Check folder access.");
+            else
+            {
+                ReloadProfile(Run);
+                MenuRow=ProfileMenu;
+            }
+        }
+        else MenuRow=ProfileMenu;
+        return;
+    }
     if (MenuRow>=TrackLab::FirstPaint)
     {
-        if (MenuRow<TrackLab::ApplyPaint)
+        if (MenuRow<CollectionRow)
         {
             Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
             if (!bPointer) MenuRow=TrackLab::ApplyPaint;
         }
+        else if (MenuRow==CollectionRow) PaintGroup=(PaintGroup+GroupCount+Direction)%GroupCount;
+        else if (MenuRow==EditRow) MenuRow=NumberRow;
+        else if (MenuRow==DoneRow) MenuRow=TrackLab::ApplyPaint;
+        else if (MenuRow<DoneRow) AdjustDesign(Run,MenuRow,Direction);
         else
         {
             Run.FinishPaint(MenuRow==TrackLab::ApplyPaint);
@@ -121,8 +208,8 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
     case 9: bMenuSettings = true; MenuRow = 10; break;
     case 10:
         ThemeIndex = (ThemeIndex+4+Direction)%4;
-        GConfig->SetInt(TEXT("TrackLab.Display"),TEXT("Theme"),ThemeIndex,GGameUserSettingsIni);
-        GConfig->Flush(false,GGameUserSettingsIni);
+        GConfig->SetInt(TEXT("TrackLab.Display"),TEXT("Theme"),ThemeIndex,TrackLab::ProfileSettings());
+        GConfig->Flush(false,TrackLab::ProfileSettings());
         break;
     case 11: if (Run.Audio) Run.Audio->ToggleMute(); break;
     case 12: bMenuSettings = false; MenuRow = 9; break;
@@ -157,7 +244,11 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         break;
     case 22: MenuRow=14; break;
     case TrackLab::PaintMenu:
-        if (Run.CanPaint()) MenuRow=TrackLab::FirstPaint+Run.CurrentPaint();
+        if (Run.CanPaint())
+        {
+            PaintGroup=Run.CurrentPaint()>0 ? (Run.CurrentPaint()-1)/GroupSize : 0;
+            MenuRow=TrackLab::FirstPaint+Run.CurrentPaint();
+        }
         break;
     case 8: RequestEngineExit(TEXT("TrackLab desktop exit")); break;
     }
@@ -180,7 +271,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         else if (bMenuSettings) { bMenuSettings=false; MenuRow=9; }
         else if (bStarted) OpenSelection(Run,false);
     };
-    if (!bOptionsVisible && MenuRow>=TrackLab::FirstPaint)
+    if (!bOptionsVisible && MenuRow>=TrackLab::FirstPaint && MenuRow!=ProfileMenu)
     {
         const bool bTab=PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
         const bool bShift=PlayerOwner->IsInputKeyDown(EKeys::LeftShift) || PlayerOwner->IsInputKeyDown(EKeys::RightShift);
@@ -188,30 +279,80 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         const bool bDown=Press(EKeys::Down,EKeys::Gamepad_DPad_Down) || PadStep==2 || (bTab && !bShift);
         const bool bLess=Press(EKeys::Left,EKeys::Gamepad_DPad_Left) || PadStep==3;
         const bool bMore=Press(EKeys::Right,EKeys::Gamepad_DPad_Right) || PadStep==4;
+        const int32 Jump=Press(EKeys::PageUp,EKeys::Gamepad_LeftShoulder) ? -1 :
+                         Press(EKeys::PageDown,EKeys::Gamepad_RightShoulder) ? 1 : 0;
+        const bool bDrivers=MenuRow>=FirstDriver;
+        const bool bCustom=MenuRow>=NumberRow && MenuRow<=DoneRow;
         if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right) || PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
         {
-            Run.FinishPaint(false);
-            MenuRow=TrackLab::PaintMenu;
-        }
-        else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
-        else if (bUp || bDown || bLess || bMore)
-        {
-            if ((bLess || bMore) && MenuRow>=TrackLab::ApplyPaint)
-                MenuRow=bLess ? TrackLab::ApplyPaint : TrackLab::CancelPaint;
+            if (bDrivers) MenuRow=ProfileMenu;
+            else if (bCustom) MenuRow=EditRow;
             else
             {
-                MenuRow+=bUp || bLess ? -1 : 1;
-                if (MenuRow<TrackLab::FirstPaint) MenuRow=TrackLab::CancelPaint;
-                if (MenuRow>TrackLab::CancelPaint) MenuRow=TrackLab::FirstPaint;
+                Run.FinishPaint(false);
+                MenuRow=TrackLab::PaintMenu;
             }
-            if (MenuRow<TrackLab::ApplyPaint) Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
+        }
+        else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
+        else if (bDrivers)
+        {
+            // Four rows of drivers, then Switch and Cancel. Tab visits each cell.
+            constexpr int32 Cells=CancelDriver-FirstDriver+1;
+            const int32 Cell=MenuRow-FirstDriver;
+            if (bTab) MenuRow=FirstDriver+(Cell+Cells+(bShift ? -1 : 1))%Cells;
+            else if (bUp || bDown) MenuRow=FirstDriver+(Cell+Cells+(bUp ? -2 : 2))%Cells;
+            else if (bLess || bMore) MenuRow=FirstDriver+(Cell^1);
+        }
+        else if (bCustom)
+        {
+            const int32 Last=Run.CurrentPaint() ? AccentRow : SponsorRow;
+            if (bUp) MenuRow=MenuRow==NumberRow ? DoneRow : MenuRow==DoneRow ? Last : MenuRow-1;
+            else if (bDown) MenuRow=MenuRow==Last ? DoneRow : MenuRow==DoneRow ? NumberRow : MenuRow+1;
+            else if (Jump && MenuRow<=SponsorRow) SelectAction(Run,10*Jump);
+            else if ((bLess || bMore) && MenuRow!=DoneRow) SelectAction(Run,bLess ? -1 : 1);
+        }
+        else if (Press(EKeys::C,EKeys::Gamepad_FaceButton_Left)) MenuRow=NumberRow;
+        else if (Jump || (MenuRow==CollectionRow && (bLess || bMore)))
+        {
+            const int32 Cell=MenuRow-FirstDesign(PaintGroup);
+            PaintGroup=(PaintGroup+GroupCount+(Jump ? Jump : bLess ? -1 : 1))%GroupCount;
+            if (Cell>=0 && Cell<GroupSize)
+            {
+                MenuRow=FirstDesign(PaintGroup)+Cell;
+                Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
+            }
+        }
+        else if (bUp || bDown || bLess || bMore)
+        {
+            // Collection, Original / Customize, 3 x 3 previews, Apply / Cancel.
+            const int32 First=FirstDesign(PaintGroup);
+            const int32 Rows[]={CollectionRow,TrackLab::FirstPaint,EditRow,First,First+1,First+2,
+                First+3,First+4,First+5,First+6,First+7,First+8,TrackLab::ApplyPaint,TrackLab::CancelPaint};
+            constexpr int32 Count=UE_ARRAY_COUNT(Rows);
+            int32 Cell=0;
+            while (Cell<Count-1 && Rows[Cell]!=MenuRow) ++Cell;
+            if (bTab) Cell=(Cell+Count+(bShift ? -1 : 1))%Count;
+            else if (bUp || bDown)
+            {
+                constexpr int32 Above[]={12,0,0,1,1,2,3,4,5,6,7,8,9,11};
+                constexpr int32 Below[]={1,3,5,6,7,8,9,10,11,12,12,13,0,0};
+                Cell=bUp ? Above[Cell] : Below[Cell];
+            }
+            else if (Cell>=3 && Cell<=11) Cell=3+(Cell-3+GroupSize+(bLess ? -1 : 1))%GroupSize;
+            else if (Cell>=12) Cell=bLess ? 12 : 13;
+            else Cell=bLess ? 1 : 2;
+            MenuRow=Rows[Cell];
+            // Passing Original on the way to Customize must not discard the preview.
+            if (MenuRow>TrackLab::FirstPaint && MenuRow<CollectionRow)
+                Run.PreviewPaint(MenuRow-TrackLab::FirstPaint);
         }
     }
     else if (!bOptionsVisible)
     {
         const bool bControllerPage=bMenuSettings && MenuRow>=15;
         const auto* Rows = bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
-        const int32 Count = bControllerPage ? UE_ARRAY_COUNT(ControllerRows) : bMenuSettings ? UE_ARRAY_COUNT(Settings) : UE_ARRAY_COUNT(Main);
+        const int32 Count = bControllerPage ? UE_ARRAY_COUNT(ControllerRows) : bMenuSettings ? UE_ARRAY_COUNT(Settings) :
+            UE_ARRAY_COUNT(Main)-(bStarted || Run.bTelemetry ? 1 : 0);
         int32 Index = 0;
         while (Index<Count-1 && Rows[Index]!=MenuRow) ++Index;
         const bool bTab = PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
@@ -272,33 +413,121 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const bool bMuted = !Run.Audio || Run.Audio->IsMuted();
     const bool bZero = Run.Audio && Run.Audio->VolumePercent()==0;
     Label(bMuted ? TEXT("MUTED") : bZero ? TEXT("SILENT") : TEXT("PREVIEW"),308,36,14,T.Text,79,.5f,true);
-    if (MenuRow>=TrackLab::FirstPaint)
+    const auto Tile=[&](int32 I,float U,float V,float W,float H,bool bMain)
     {
-        Label(TEXT("Car paint"),23,96,39,T.Text,324,0,true);
-        Label(DisplayModel(Run.CarId),24,139,17,T.Muted,326);
-        const auto Tile=[&](int32 I,float U,float V,float W,float H,bool bMain)
+        const bool bFocus=!bPointer && MenuRow==I;
+        const bool bHover=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
+        if (bFocus) Box(U-3,V-3,W+6,H+6,15,T.Highlight);
+        Box(U,V,W,H,12,bMain ? T.Primary : bFocus ? T.Active : bHover ? T.Hover : T.Surface);
+        Hit(I,U,V,W,H);
+    };
+    if (MenuRow>=FirstDriver)
+    {
+        const int32 Current=TrackLab::ActiveProfile();
+        const bool bChange=PendingProfile!=Current;
+        Label(TEXT("Local drivers"),23,96,39,T.Text,324,0,true);
+        Label(TEXT("No password. Anyone here can switch."),24,138,17,T.Muted,326);
+        Box(21,161,334,69,12,T.Well);
+        Label(TrackLab::ProfileLabel(Current)+TEXT("   /   Current folder"),36,181,17,T.Text,304,0,true);
+        Label(TrackLab::ProfileLocation(),36,207,16,T.Muted,304);
+        for (int32 I=0; I<TrackLab::ProfileCount; ++I)
         {
-            const bool bFocus=!bPointer && MenuRow==I;
-            const bool bHover=bPointer && MX>=U && MX<U+W && MY>=V && MY<V+H;
-            if (bFocus) Box(U-3,V-3,W+6,H+6,15,T.Highlight);
-            Box(U,V,W,H,12,bMain ? T.Primary : bFocus ? T.Active : bHover ? T.Hover : T.Surface);
-            Hit(I,U,V,W,H);
-        };
-        for (int32 I=0; I<UE_ARRAY_COUNT(TrackLab::Paints); ++I)
-        {
-            const auto& Scheme=TrackLab::Paints[I];
-            const float V=162.f+51.f*I;
-            Tile(TrackLab::FirstPaint+I,21,V,334,43,false);
-            if (I)
-            {
-                Box(34,V+9,57,25,6,TrackLab::PaintColour(Scheme.Body));
-                Box(69,V+9,10,25,0,TrackLab::PaintColour(Scheme.Trim));
-            }
-            else Label(TEXT("Stock"),62,V+21.5f,15,T.Muted,60,.5f);
-            Label(Scheme.Name,105,V+21.5f,19,T.Text,149,0,true);
-            if (I==Run.CurrentPaint() || I==Run.SavedPaint())
-                Label(I==Run.SavedPaint() ? TEXT("Saved") : TEXT("Preview"),340,V+21.5f,15,T.Text,78,1);
+            const float U=21.f+172.f*(I%2), V=246.f+58.f*(I/2);
+            const bool bCurrent=I+1==Current, bChosen=I+1==PendingProfile;
+            Tile(FirstDriver+I,U,V,162,48,false);
+            Label(TrackLab::ProfileLabel(I+1),U+13,V+24,19,T.Text,79,0,true);
+            if (bCurrent || bChosen) Label(bCurrent ? TEXT("Active") : TEXT("Picked"),
+                U+150,V+24,15,bCurrent ? T.Muted : T.Text,54,1);
         }
+        Label(ProfileMessage.IsEmpty() ? TEXT("Each driver has separate settings and tracks.") : ProfileMessage,
+              188,501,17,ProfileMessage.IsEmpty() ? T.Muted : T.Text,333,.5f,!ProfileMessage.IsEmpty());
+        Tile(ApplyDriver,21,535,198,54,bChange);
+        Tile(CancelDriver,229,535,126,54,false);
+        Label(bChange ? FString(TEXT("Switch to "))+TrackLab::ProfileLabel(PendingProfile) : TEXT("Switch"),
+              120,562,19,bChange ? T.OnPrimary : T.Muted,178,.5f,true);
+        Label(TEXT("Cancel"),292,562,19,T.Text,106,.5f,true);
+        Label(bUsingPad ? TEXT("Stick or D-pad    A  Select    B  Cancel") :
+                          TEXT("Arrows  Move    Enter  Select    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
+        return;
+    }
+    if (MenuRow>=TrackLab::FirstPaint && MenuRow<=TrackLab::CancelPaint)
+    {
+        const auto& Design=Run.CurrentLivery();
+        const auto& Base=TrackLab::Paints[Design.Choice];
+        const bool bCustom=MenuRow>=NumberRow && MenuRow<=DoneRow;
+        Label(bCustom ? TEXT("Customize") : TEXT("Car paint"),23,96,39,T.Text,324,0,true);
+        Label(DisplayModel(Run.CarId)+TEXT("   /   ")+Base.Name,24,132,17,T.Muted,326);
+        const auto Arrows=[&](float U,float V,float W)
+        {
+            for (int D : {-1,1})
+            {
+                DrawLine(X+(U+5)*S,Y+(V+D*5)*S,X+U*S,Y+V*S,T.Text,2*S);
+                DrawLine(X+(U+W-5)*S,Y+(V+D*5)*S,X+(U+W)*S,Y+V*S,T.Text,2*S);
+            }
+        };
+        if (bCustom)
+        {
+            const auto Field=[&](int32 Id,const TCHAR* Caption,const FString& Value,uint32 Colour=0)
+            {
+                const float V=157.f+55.f*(Id-NumberRow);
+                Tile(Id,21,V,334,46,false);
+                Arrows(39,V+23,298);
+                Label(Caption,59,V+23,17,T.Muted,78);
+                if (Id>=BodyRow) Box(148,V+10,47,26,6,TrackLab::PaintColour(Colour));
+                Label(Value,318,V+23,18,T.Text,Id>=BodyRow ? 113.f : 174.f,1,true);
+            };
+            Field(NumberRow,TEXT("Number"),Design.Number<0 ? TEXT("Original") : FString::FromInt(Design.Number));
+            Field(SponsorRow,TEXT("Sponsor"),TrackLab::SponsorName(Design.Sponsor));
+            if (Design.Choice)
+            {
+                const TCHAR* Names[]={TEXT("Twin stripe"),TEXT("Chevron"),TEXT("Diagonal"),TEXT("Apex fade"),TEXT("Checker"),
+                    TEXT("Lightning"),TEXT("Offset"),TEXT("Sweep"),TEXT("Pulse"),TEXT("Comet")};
+                const FString Pattern=Design.Scheme<0 ? TEXT("Solid") : Design.Scheme<10 ?
+                    Names[Design.Scheme] : FString::Printf(TEXT("Pattern %d"),Design.Scheme+1);
+                Field(PatternRow,TEXT("Pattern"),Pattern);
+                Field(BodyRow,TEXT("Body"),FString::Printf(TEXT("#%06X"),Design.Body),Design.Body);
+                Field(TrimRow,TEXT("Trim"),FString::Printf(TEXT("#%06X"),Design.Trim),Design.Trim);
+                Field(AccentRow,TEXT("Accent"),FString::Printf(TEXT("#%06X"),Design.Accent),Design.Accent);
+            }
+            else
+            {
+                Label(TEXT("Original finish"),188,341,22,T.Text,320,.5f,true);
+                Label(TEXT("Choose a design to edit colours and pattern."),188,375,17,T.Muted,324,.5f);
+            }
+            const TCHAR* Hint=MenuRow<=SponsorRow ?
+                (bUsingPad ? TEXT("LB / RB   Jump by 10") : TEXT("Page Up / Page Down   Jump by 10")) :
+                TEXT("Apply on the next screen to save.");
+            Label(Hint,188,504,16,T.Muted,330,.5f);
+            Tile(DoneRow,21,535,334,54,true);
+            Label(TEXT("Review paint"),188,562,21,T.OnPrimary,293,.5f,true);
+            Label(bUsingPad ? TEXT("Stick or D-pad    Adjust     B  Back") :
+                              TEXT("Left / Right    Adjust     Esc  Back"),188,619,16,T.Muted,335,.5f);
+            return;
+        }
+        const int32 First=FirstDesign(PaintGroup);
+        Tile(CollectionRow,21,155,334,43,false);
+        Arrows(39,176,298);
+        Label(TrackLab::Paints[First-TrackLab::FirstPaint].Group,60,176,19,T.Text,175,0,true);
+        Label(FString::Printf(TEXT("%d / %d"),PaintGroup+1,GroupCount),315,176,16,T.Muted,75,1);
+        Tile(TrackLab::FirstPaint,21,208,161,42,false);
+        Tile(EditRow,192,208,163,42,false);
+        Label(TEXT("Original"),101,229,18,T.Text,132,.5f,true);
+        Label(TEXT("Customize"),273,229,18,T.Text,132,.5f,true);
+        for (int32 I=0; I<GroupSize; ++I)
+        {
+            const int32 Choice=First-TrackLab::FirstPaint+I;
+            const auto& Scheme=TrackLab::Paints[Choice];
+            const float U=21.f+114.f*(I%3), V=261.f+75.f*(I/3);
+            const bool bCurrent=Choice==Design.Choice;
+            Tile(First+I,U,V,106,65,false);
+            Box(U+9,V+9,88,21,5,TrackLab::PaintColour(bCurrent ? Design.Body : Scheme.Body));
+            Box(U+59,V+9,18,21,0,TrackLab::PaintColour(bCurrent ? Design.Trim : Scheme.Trim));
+            Box(U+79,V+9,6,21,0,TrackLab::PaintColour(bCurrent ? Design.Accent : Scheme.Accent));
+            Label(Scheme.Name,U+53,V+46,16,T.Text,96,.5f,true);
+            if (bCurrent) Box(U+37,V+59,32,3,1,T.Text);
+        }
+        Label(bUsingPad ? TEXT("LB / RB   Collection       X   Customize") : TEXT("PgUp / PgDn   Collection       C   Customize"),
+              188,504,16,T.Muted,332,.5f);
         Tile(TrackLab::ApplyPaint,21,535,181,54,true);
         Tile(TrackLab::CancelPaint,213,535,142,54,false);
         Label(TEXT("Apply"),111,562,21,T.OnPrimary,158,.5f,true);
@@ -308,8 +537,15 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         return;
     }
     const bool bController = bMenuSettings && MenuRow>=15;
+    const bool bShowDriver = !bMenuSettings && !bStarted && !Run.bTelemetry;
     Label(bController ? TEXT("Controller") : bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
-        23,96,39,T.Text,324,0,true);
+        23,96,39,T.Text,bShowDriver ? 190.f : 324.f,0,true);
+    if (bShowDriver)
+    {
+        Tile(ProfileMenu,225,75,130,42,false);
+        Label(TrackLab::ProfileLabel(TrackLab::ActiveProfile()),241,96,19,T.Text,83,0,true);
+        for (int D : {-1,1}) DrawLine(X+332*S,Y+(96+D*5)*S,X+337*S,Y+96*S,T.Text,2*S);
+    }
     const auto& Axis=Pad.Axes[Pad.Axis];
     const TCHAR* AxisNames[]={TEXT("Steering"),TEXT("LT   Brake"),TEXT("RT   Throttle")};
     const FString Measure = Pad.Drift==EDrift::Measuring ? TEXT("Cancel measurement") :

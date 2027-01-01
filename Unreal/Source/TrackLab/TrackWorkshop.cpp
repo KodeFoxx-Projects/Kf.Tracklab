@@ -1,4 +1,5 @@
 #include "TrackWorkshop.h"
+#include "LocalProfile.h"
 #include "TrackLabGameMode.h"
 #include "TrackLabAudio.h"
 #include "TrackLabTheme.h"
@@ -22,13 +23,13 @@ namespace Workshop
 {
 enum EAction : int32
 {
-    Point, East, South, Radius, Elevation, Banking, LocalWidth, RoadWidth, Closure,
+    Point, East, South, Radius, Elevation, Banking, LocalWidth, RoadWidth, Kerbs, AutoKerbs, Closure,
     Insert, Remove, Revert, Undo, Redo, NewTrack, Open, Save, Back, Select, DrawRoad, PlanView, Tilt, Fit, ZoomOut, ZoomIn, More, Test, Count
 };
 constexpr int32 PageSize = 6;
 const TCHAR* const Rows[] = {TEXT("Corner"),TEXT("East"),TEXT("South"),TEXT("Bend radius"),TEXT("Raise road"),
-                              TEXT("Bank angle"),TEXT("Width here"),TEXT("Road width"),TEXT("Loop")};
-FString Directory() { return FPaths::ProjectSavedDir() / TEXT("Workshop"); }
+                              TEXT("Bank angle"),TEXT("Width here"),TEXT("Road width"),TEXT("Kerb side"),
+                              TEXT("Auto kerbs"),TEXT("Loop")};
 
 struct FBox2
 {
@@ -76,12 +77,14 @@ void Pin(const FPaint& Paint, FVector2D P, float Radius, FLinearColor Colour)
 FString Value(const FTrackDesign& D, int32 Selected, int32 Row)
 {
     if (Row == Closure) return D.bClosed ? TEXT("Closed") : TEXT("Open");
+    if (Row == AutoKerbs) return D.bAutoKerbs ? TEXT("On") : TEXT("Off");
     if (Row == RoadWidth) return FString::Printf(TEXT("%.2f m"),D.Width);
     if (!D.Points.IsValidIndex(Selected)) return TEXT("No points");
     const auto& P = D.Points[Selected];
     switch (Row)
     {
         case Point: return FString::Printf(TEXT("%02d / %02d"),Selected+1,D.Points.Num());
+        case Kerbs: return KerbNames[int32(P.Kerb)];
         case East: return FString::Printf(TEXT("%.1f m"),P.X);
         case South: return FString::Printf(TEXT("%.1f m"),P.Y);
         case Radius: return FString::Printf(TEXT("%.1f m"),P.Radius);
@@ -117,6 +120,7 @@ void FTrackWorkshop::TestDrive(bool bStart)
 
 void FTrackWorkshop::Close()
 {
+    Load.Cancel();
     if (bTesting) TestDrive(false);
     if (Active.IsValid() && Previous.IsValid()) Active->SetViewTarget(Previous.Get());
     if (Camera.IsValid()) Camera->Destroy();
@@ -141,6 +145,21 @@ void FTrackWorkshop::Report(bool bSuccess, const FString& Success)
     Selected = FMath::Clamp(Selected,0,FMath::Max(0,Document.Get().Points.Num()-1));
 }
 
+bool FTrackWorkshop::TrackDirectory(FString& Directory)
+{
+    const FString Root = ProfileDir();
+    if (!Root.IsEmpty() && !FPaths::IsRelative(Root))
+    {
+        Directory = Root / TEXT("Tracks");
+        auto& Filesystem = IFileManager::Get();
+        if (!Filesystem.IsSymlink(*Directory) &&
+            (Filesystem.DirectoryExists(*Directory) || Filesystem.MakeDirectory(*Directory,true))) return true;
+    }
+    bError = true;
+    Message = TEXT("Can't access this profile's Tracks folder. Your edit is still open.");
+    return false;
+}
+
 void FTrackWorkshop::Confirm()
 {
     using namespace Workshop;
@@ -148,8 +167,11 @@ void FTrackWorkshop::Confirm()
     Dialog = EDialog::None;
     if (Choice == EDialog::Open)
     {
-        if (!Files.IsValidIndex(FileIndex)) return;
-        if (!Document.Import(Directory()/Files[FileIndex])) { Report(false); return; }
+        FString Dir;
+        if (!Files.IsValidIndex(FileIndex) || !TrackDirectory(Dir)) return;
+        const FString Path = Dir/Files[FileIndex];
+        if (Load.StartLarge(Path,ActiveProfile())) { Dialog = EDialog::Loading; return; }
+        if (!Document.Import(Path)) { Report(false); return; }
         Report(true,TEXT("Opened ")+Files[FileIndex]);
     }
     else if (Choice == EDialog::New)
@@ -162,6 +184,11 @@ void FTrackWorkshop::Confirm()
         Document.Cancel();
         Report(true,TEXT("Working copy restored"));
     }
+    ResetView();
+}
+
+void FTrackWorkshop::ResetView()
+{
     bFit = true;
     bDraw = Document.Get().Points.IsEmpty();
     Selected = Focus = 0;
@@ -190,8 +217,8 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     }
     if (Action == Save)
     {
-        const FString Dir = Directory();
-        IFileManager::Get().MakeDirectory(*Dir,true);
+        FString Dir;
+        if (!TrackDirectory(Dir)) return;
         const FString File = FString::Printf(TEXT("Circuit-%s-%s.tracklab"),
             *FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-%s")), *FGuid::NewGuid().ToString().Left(4));
         Report(Document.ExportNew(Dir/File),TEXT("Saved ")+File);
@@ -199,9 +226,9 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     }
     if (Action == Open)
     {
-        Files.Reset();
-        IFileManager::Get().FindFiles(Files,*(Directory()/TEXT("*.tracklab")),true,false);
-        Files.Sort([](const FString& A,const FString& B){ return B < A; });
+        FString Dir;
+        if (!TrackDirectory(Dir)) return;
+        if (!Document.ListFiles(Dir,Files)) { Report(false); return; }
         if (Files.IsEmpty()) { Report(true,TEXT("No saved circuits yet. Choose Save copy first.")); return; }
         Dialog = EDialog::Files;
         FileIndex = 0;
@@ -249,6 +276,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     if (Action == Remove) { Report(Document.RemovePoint(Selected)); return; }
     const double Step = Direction*(bFine ? .1 : 1.);
     if (Action == RoadWidth) { Report(Document.SetWidth(D.Width+Step*.1)); return; }
+    if (Action == AutoKerbs) { Report(Document.SetAutoKerbs(!D.bAutoKerbs)); return; }
     if (!D.Points.IsValidIndex(Selected)) { Report(true,TEXT("Insert a point to start drawing.")); return; }
     FTrackKnot P = D.Points[Selected];
     switch (Action)
@@ -259,6 +287,12 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         case Radius: P.Radius += Step; break;
         case Elevation: P.Elevation += Direction*(bFine ? .1 : .5); break;
         case Banking: P.Banking += Direction*(bFine ? .1 : .5); break;
+        case Kerbs:
+        {
+            constexpr int32 Modes = UE_ARRAY_COUNT(KerbNames);
+            P.Kerb = ETrackKerb((int32(P.Kerb)+Modes+(Direction<0 ? -1 : 1))%Modes);
+            break;
+        }
         case LocalWidth:
             P.Width = Direction ? (P.Width > 0. ? P.Width : D.Width)+Step*.1 : 0.;
             break;
@@ -274,6 +308,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     const bool bOpening = Active.Get() != &Controller;
     if (bOpening)
     {
+        ClickTime = -1.;
         Active = &Controller;
         Vehicle = &Run;
         Previous = Controller.GetViewTarget();
@@ -312,10 +347,10 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     const bool bValid = bPlayable;
     FBox2 Boxes[Count]{};
-    const int32 Fields[] = {Point,Radius,Elevation,Banking,LocalWidth,RoadWidth,Closure,East,South};
-    const int32 Visible = bMore ? 9 : 7;
-    for (int32 I=0; I<Visible; ++I) Boxes[Fields[I]] = {Side+12,125.f+I*43,236,39};
-    const float Foot = 128.f+Visible*43;
+    const int32 Fields[] = {Point,Radius,Elevation,Banking,LocalWidth,Kerbs,RoadWidth,AutoKerbs,Closure,East,South};
+    const int32 Visible = bMore ? UE_ARRAY_COUNT(Fields) : UE_ARRAY_COUNT(Fields)-2;
+    for (int32 I=0; I<Visible; ++I) Boxes[Fields[I]] = {Side+12,125.f+I*36,236,33};
+    const float Foot = 128.f+Visible*36;
     Boxes[More] = {Side+12,Foot,236,34};
     Boxes[Insert] = {Side+12,Foot+41,116,39};
     Boxes[Remove] = {Side+134,Foot+41,114,39};
@@ -334,15 +369,17 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     Boxes[ZoomIn] = {130,H-111,46,41};
     Boxes[Fit] = {181,H-111,69,41};
     Boxes[Test] = {Side-180,H-115,164,45};
-    const auto Press = [&](const FKey& Key) { return Controller.WasInputKeyJustPressed(Key); };
-    const auto Down = [&](const FKey& Key) { return Controller.IsInputKeyDown(Key); };
+    // The opening click, Enter or A belongs to the previous screen. Draw
+    // this frame, then accept the next action on the workshop's controls.
+    const auto Press = [&](const FKey& Key) { return !bOpening && Controller.WasInputKeyJustPressed(Key); };
+    const auto Down = [&](const FKey& Key) { return !bOpening && Controller.IsInputKeyDown(Key); };
     const bool bClick = bMouse && Press(EKeys::LeftMouseButton);
     const bool bCtrl = Down(EKeys::LeftControl) || Down(EKeys::RightControl) ||
                        Down(EKeys::LeftCommand) || Down(EKeys::RightCommand);
     const bool bShift = Down(EKeys::LeftShift) || Down(EKeys::RightShift);
     const bool bFine = bShift || Controller.GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.5f;
     const bool bEnter = Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom);
-    const bool bToggle = !bOpening && (Press(EKeys::F4) || Press(EKeys::Gamepad_Special_Left));
+    const bool bToggle = Press(EKeys::F4) || Press(EKeys::Gamepad_Special_Left);
     const bool bBack = bToggle || Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right);
     const int32 Wheel = Press(EKeys::MouseScrollDown) ? 1 : Press(EKeys::MouseScrollUp) ? -1 : 0;
     const bool bModal = Dialog != EDialog::None;
@@ -358,7 +395,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         const FKey& Key = Directions[I][J];
         if (Down(Key) || Press(Key)) { Direction = I+1; bPressed = Press(Key); }
     }
-    if (Shell.StickStep()) { Direction = Shell.StickStep(); bPressed = true; }
+    if (!bOpening && Shell.StickStep()) { Direction = Shell.StickStep(); bPressed = true; }
     const double Now = FPlatformTime::Seconds();
     if (Direction != RepeatKey || bPressed) { RepeatKey = Direction; RepeatAt = Now+.34; }
     else if (Now >= RepeatAt) RepeatAt = Now+.082;
@@ -513,7 +550,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 else if (bClick && I>Closure) Apply(I,1,bFine);
                 else if (bClick && MX >= R.X+R.W-40) Apply(I,1,bFine);
                 else if (bClick && MX >= R.X+R.W-82) Apply(I,-1,bFine);
-                else if (bClick && (I==Closure || I==LocalWidth)) Apply(I,0,bFine);
+                else if (bClick && (I==Closure || I==LocalWidth || I==Kerbs || I==AutoKerbs)) Apply(I,0,bFine);
                 break;
             }
         }
@@ -533,8 +570,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (bEnter && bDraw && !D.bClosed && Focus == Point) Apply(Closure,1,false);
         else if (Vertical || (Horizontal && Focus>Closure))
         {
-            const int32 Order[] = {Point,Radius,Elevation,Banking,LocalWidth,RoadWidth,Closure,East,South,
+            const int32 Order[] = {Point,Radius,Elevation,Banking,LocalWidth,Kerbs,RoadWidth,AutoKerbs,Closure,East,South,
                 More,Insert,Remove,Revert,Select,DrawRoad,PlanView,Tilt,ZoomOut,ZoomIn,Fit,Test,Undo,Redo,NewTrack,Open,Save,Back};
+            static_assert(UE_ARRAY_COUNT(Order)==Count);
             int32 Current = 0;
             while (Current<Count-1 && Order[Current]!=Focus) ++Current;
             do Current = (Current+Count+(Vertical ? Vertical : Horizontal))%Count;
@@ -542,7 +580,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Focus = Order[Current];
             Report(true);
         }
-        else if (Horizontal && Focus<=Closure && (Focus != Closure || bPressed)) Apply(Focus,Horizontal,bFine);
+        else if (Horizontal && Focus<=Closure && ((Focus!=Closure && Focus!=AutoKerbs && Focus!=Kerbs) || bPressed))
+            Apply(Focus,Horizontal,bFine);
         else if (bEnter) Apply(Focus,Focus == LocalWidth ? 0 : 1,bFine);
         if (!bOpen || bTesting) return;
     }
@@ -614,7 +653,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Paint.Label(Value(D,Selected,I),R.X+150,R.Mid(),16,T.Text,68,1.f);
         for (int32 K=0; K<2; ++K)
         {
-            const FBox2 Hit{R.X+154+42.f*K,R.Y,40,39};
+            const FBox2 Hit{R.X+154+42.f*K,R.Y,40,R.H};
             Paint.Rect(Hit,Hit.Has(MX,MY) ? T.Primary : bHere ? T.Divider : T.Hover);
             Paint.Label(K ? TEXT("+") : TEXT("-"),Hit.X+20,R.Mid(),21,Hit.Has(MX,MY) ? T.OnPrimary : T.Text,25,.5f);
         }
@@ -655,6 +694,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     Paint.Rect({0,H-51,W,51},T.Base);
     const TCHAR* Help = bDragging ? TEXT("Release to move    /    Esc to cancel") :
+        Focus == Kerbs ? TEXT("Choose a side for this corner, facing the driving direction.") :
+        Focus == AutoKerbs ? TEXT("Only corners set to auto follow this switch.") :
         bPad ? (Focus == LocalWidth ? TEXT("Press A to use the width of the whole road.") :
             TEXT("Stick   Choose     A   Select     LT   Fine steps")) :
         bDraw && !D.bClosed ? D.Points.Num()<3 ? TEXT("Click on the grass to place a corner. Add at least three.") :
@@ -674,6 +715,27 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     const bool bLibrary = Dialog == EDialog::Files;
     Paint.Rect({X,Y,508,bLibrary ? 416.f : 204.f},T.Base);
     Paint.Rect({X,Y,508,3},T.Primary);
+    if (Dialog == EDialog::Loading)
+    {
+        Paint.Label(TEXT("Opening circuit"),X+24,Y+35,24,T.Text,460);
+        Paint.Label(FPaths::GetBaseFilename(Files[FileIndex]),X+24,Y+78,17,T.Muted,460);
+        Paint.Rect({X+24,Y+104,460,4},T.Divider);
+        Paint.Rect({X+24+188.f*(1.f-float(std::cos(Now*6.))),Y+104,84,4},T.Primary);
+        const FBox2 Cancel{X+314,Y+133,170,46};
+        Paint.Button(Cancel,bPad ? TEXT("B   Cancel") : TEXT("Esc   Cancel"),true);
+        if (bBack || bEnter || (bClick && Cancel.Has(MX,MY))) Load.Cancel();
+        const auto Result = Load.Poll(ActiveProfile(),Document,Message);
+        if (Result == FTrackLoad::EResult::Waiting) return;
+        Dialog = EDialog::None;
+        if (Result == FTrackLoad::EResult::Cancelled) Report(true,TEXT("Opening cancelled"));
+        else if (Result == FTrackLoad::EResult::Failed) bError = true;
+        else
+        {
+            Report(true,TEXT("Opened ")+Files[FileIndex]);
+            ResetView();
+        }
+        return;
+    }
     Paint.Label(bLibrary ? TEXT("Open a saved circuit") : TEXT("Discard unsaved changes?"),X+24,Y+35,24,T.Text,460);
     if (bModal && bBack)
     {

@@ -2,13 +2,16 @@
 
 Requires a development TrackLabEditor build, prepared Indy and GT assets,
 UE_ROOT and Pillow. Use --size 1440x900 for the larger desktop check.
+Use --profiles for a separate three-process driver and paint round trip.
 """
 import argparse
+import configparser
 import json
 import math
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -59,6 +62,28 @@ STEERING = (
     (150, "Gamepad_FaceButton_Top"), (166, "Gamepad_LeftX axis 1 32"), (193, "shot"), (226, "shot"),
     (236, "Quit"),
 )
+# Keep the same isolated UserDir across two restarts. First attempt to switch
+# while a track is dirty, then save it and switch. Customize the Indy Speedway
+# design, reload it, preview a different colour by pad and cancel.
+DRIVERS = (
+    (5, "T"), (8, "M"), (11, "LeftBracket"), (14, "F4"), (19, "Down"), (22, "Right"), (25, "F4"),
+    (28, "Up"), (31, "Enter"), (34, "Right"), (37, "Enter"), (40, "shot"), (43, "Enter"), (46, "shot"),
+    (49, "F4"), (54, "LeftControl", 59), (56, "S"), (61, "F4"), (64, "Up"), (67, "Enter"),
+    (70, "Right"), (73, "Enter"), (76, "Enter"), (79, "shot"), (85, "Quit"),
+)
+DESIGN = (
+    (5, "shot"), (8, "T"), (11, "T"), (14, "Up"), (17, "Up"), (20, "Up"), (23, "Up"), (26, "Enter"),
+    (29, "Down"), (32, "PageDown"), (35, "shot"), (38, "C"), (41, "PageDown"), (44, "Down"),
+    (47, "Down"), (50, "Right"), (53, "Down"), (56, "Right"), (59, "shot"), (62, "Down"), (65, "Down"),
+    (68, "Down"), (71, "Enter"), (74, "shot"), (77, "Enter"), (80, "shot"), (86, "Quit"),
+)
+RESTORE = (
+    (5, "Up"), (8, "Up"), (11, "Up"), (14, "Up"), (17, "Enter"), (20, "shot"),
+    (23, "Gamepad_FaceButton_Left"), (26, "Gamepad_DPad_Down"), (29, "Gamepad_DPad_Down"),
+    (32, "Gamepad_DPad_Down"), (35, "shot"), (38, "Gamepad_DPad_Right"), (41, "shot"),
+    (44, "Gamepad_FaceButton_Right"), (47, "Gamepad_FaceButton_Right"), (50, "Down"), (53, "Down"),
+    (56, "Down"), (59, "Enter"), (62, "Left"), (65, "Enter"), (68, "Enter"), (71, "shot"), (77, "Quit"),
+)
 
 
 def commands(sequence):
@@ -75,8 +100,7 @@ def check(ok, reason):
         raise SystemExit(reason)
 
 
-def read_frames(profile, count, size):
-    files = sorted(profile.rglob("*.png"))
+def read_frames(files, count, size):
     check(len(files) == count, f"Expected {count} PNG captures, found {len(files)}")
     frames = []
     for path in files:
@@ -115,16 +139,21 @@ def verify_steering(output, rows):
           *(f"{s:+.2f}/{r:+.5f}/{a:+.5f}/{d:+.3f}" for s, r, a, d in zip(stick, rack, yaw, y)))
 
 
-def verify(profile, log, sequence, size):
+def read_log(log):
     output = log.read_text(encoding="utf-8-sig", errors="replace")
     check(not re.search(r": (?:Fatal|Error):|Fatal error:|Ensure condition failed|Assertion failed|"
                         r"Failed to compile Material|Command not recognized:.*TrackTest", output, re.I),
           "Unreal reported an error. Inspect the isolated log.")
+    return output
+
+
+def verify(profile, log, sequence, size):
+    output = read_log(log)
     rows = re.findall(r"InputProbe key=shot blocked=(\d) speed=([-\d.]+) x=([-\d.]+) y=([-\d.]+) "
                       r"lit=(\d) theme=(-?\d+) pad=(\d) forward=([-\d.]+)", output)
     count = sum(event[1] == "shot" for event in sequence)
     check(len(rows) == count, f"Expected {count} gated shot records, found {len(rows)}")
-    frames = read_frames(profile, count, size)
+    frames = read_frames(sorted(profile.rglob("*.png")), count, size)
     copies = list(profile.rglob("*.tracklab"))
     gamepad = sequence in (PAD_EDIT, PAD_DRIVE, STEERING)
     for i, (blocked, speed, x, y, lit, theme, pad, forward) in enumerate(rows):
@@ -185,10 +214,84 @@ def verify(profile, log, sequence, size):
         print(f"Radius 66 m, one saved copy, test speed {rows[2][1]} m/s, parked state restored, 6 lit captures")
 
 
+def launch(editor, profile, log, sequence, size, persist=False):
+    # Keep concurrent developer probes away from an editor's local MCP listener.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    command = [editor, PROJECT, RANGE, "-game", "-TrackLabUITest", "-TrackLabMenu",
+               "-TrackLabRange" if sequence == STEERING else "-TrackLabLayout=Indy",
+               "-TrackLabCar=GT", "-unattended", "-RenderOffScreen",
+               "-ForceRes", "-windowed", f"-ResX={size[0]}", f"-ResY={size[1]}",
+               "-NoScreenMessages", "-NoSound", "-NoSplash", "-NoP4", "-Multiprocess",
+               "-NoLiveCoding", "-NoAnalytics", f"-ModelContextProtocolPort={port}", f"-UserDir={profile}", f"-Abslog={log}",
+               "-usefixedtimestep", "-fps=60", "-ExecCmds=" + commands(sequence)]
+    if persist:
+        # UE suppresses INI writes under -Multiprocess unless explicitly enabled.
+        command.append("-MultiprocessSaveConfig")
+    check(len(subprocess.list2cmdline(command)) < 14000, "Desktop test command exceeds the length budget")
+    run(command, log=log)
+
+
+def check_profiles(editor, size):
+    profile = Path(tempfile.mkdtemp(prefix="TrackLab-Drivers-"))
+    print("Isolated profile and named captures", profile, flush=True)
+    frames = {}
+    first, fresh, second, pad = (1, 0, 1, 60), (0, 0, 0, 65), (2, 0, 0, 65), (2, 1, 0, 65)
+    for sequence, names, expected in (
+        (DRIVERS, ("confirm", "dirty", "switched"), [first, first, fresh]),
+        (DESIGN, ("restart", "speedway", "custom", "review", "applied"), [fresh, second, second, second, second]),
+        (RESTORE, ("restored", "pad", "draft", "original"), [second, pad, pad, first]),
+    ):
+        before = set(profile.rglob("*.png"))
+        log = profile / (names[0] + ".log")
+        launch(editor, profile, log, sequence, size, persist=True)
+        files = sorted(set(profile.rglob("*.png"))-before)
+        for path, name, image in zip(files, names, read_frames(files, len(names), size)):
+            frames[name] = image
+            path.rename(profile / f"{len(frames):02d}-{name}.png")
+        rows = re.findall(r"InputProbe key=shot blocked=1 speed=0\.000 .*?lit=1 theme=(\d+) pad=(\d) "
+                          r".*?muted=(\d) volume=(\d+)", read_log(log))
+        check([tuple(map(int, row)) for row in rows] == expected,
+              f"Unexpected drive state, theme, input device or sound settings in {log.name}")
+        active = list(profile.rglob("UserData/Active.txt"))
+        driver = "1" if sequence == RESTORE else "2"
+        check(len(active) == 1 and active[0].read_text(encoding="utf-8-sig").strip() == driver,
+              "Incorrect active driver after exit")
+        root = active[0].parent
+        tracks = list(profile.rglob("*.tracklab"))
+        check(len(tracks) == 1 and tracks[0].parent == root / "Driver-1/Tracks" and
+              json.loads(tracks[0].read_text(encoding="utf-8-sig"))["circuit"]["points"][0]["radius"] == 66,
+              "The workshop edit did not stay with Driver 1")
+        if sequence != DRIVERS:
+            config = configparser.ConfigParser(interpolation=None)
+            config.read(root / "Driver-2/Preferences.ini", encoding="utf-8-sig")
+            check(config.getint("TrackLab.Livery.GT", "DesignId", fallback=None) == 9 and
+                  config.getint("TrackLab.Livery.GT", "Number", fallback=None) == 9 and
+                  config.getint("TrackLab.Livery.GT.Palette.9", "Scheme", fallback=None) == 6 and
+                  config.getint("TrackLab.Livery.GT.Palette.9", "Body", fallback=None) == 0x131627,
+                  "Saved Speedway design, number, pattern or paint changed")
+
+    # Broad regions on the normalized 160 x 100 frame avoid font and pixel matching.
+    # A cold grey fallback should never differ as much as a deliberate paint change.
+    def compare(a, b, region):
+        return difference(frames[a].crop(region), frames[b].crop(region))
+
+    menu, body = (4, 7, 56, 94), (64, 30, 154, 70)
+    restored = compare("custom", "pad", body)
+    edited = compare("pad", "draft", body)
+    print(f"Mean body RGB difference on restart {restored:.2f}, pad colour change {edited:.2f}")
+    check(compare("confirm", "dirty", menu) > .15, "No warning after trying to leave an unsaved track")
+    check(edited > 5. and restored < edited*.5, "Initial livery differs from reload or pad edit did not repaint")
+    print("Driver settings, workshop guard, paint restart and pad cancellation passed, 12 lit captures")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", choices=("960x600", "1440x900"), default="960x600")
-    parser.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
+    mode.add_argument("--profiles", action="store_true", help="check driver isolation and livery reload across restarts")
     args = parser.parse_args()
     size = tuple(map(int, args.size.split("x")))
     check(os.getenv("UE_ROOT"), "Set UE_ROOT to the installation containing Engine.")
@@ -197,6 +300,9 @@ def main():
     check(binary, "Use a Windows or macOS Unreal build.")
     editor = Path(os.environ["UE_ROOT"]) / "Engine/Binaries" / binary
     check(editor.is_file(), "Cannot find the Unreal editor. Check UE_ROOT.")
+    if args.profiles:
+        check_profiles(editor, size)
+        return
     sessions = []
     if args.input in ("all", "keyboard"):
         sessions.extend((("Themes", THEMES), ("Edit", EDIT)))
@@ -208,15 +314,7 @@ def main():
         profile = Path(tempfile.mkdtemp(prefix=f"TrackLab-Desktop-{label}-"))
         print("Isolated profile", profile, flush=True)
         log = profile / "Desktop.log"
-        command = [editor, PROJECT, RANGE, "-game", "-TrackLabUITest", "-TrackLabMenu",
-                   "-TrackLabRange" if sequence == STEERING else "-TrackLabLayout=Indy",
-                   "-TrackLabCar=GT", "-unattended", "-RenderOffScreen",
-                   "-ForceRes", "-windowed", f"-ResX={size[0]}", f"-ResY={size[1]}",
-                   "-NoScreenMessages", "-NoSound", "-NoSplash", "-NoP4", "-Multiprocess",
-                   "-NoLiveCoding", "-NoAnalytics", f"-UserDir={profile}", f"-Abslog={log}",
-                   "-usefixedtimestep", "-fps=60", "-ExecCmds=" + commands(sequence)]
-        check(len(subprocess.list2cmdline(command)) < 14000, "Desktop test command exceeds the length budget")
-        run(command, log=log)
+        launch(editor, profile, log, sequence, size)
         verify(profile, log, sequence, size)
     print(f"Desktop checks passed at {args.size}")
 

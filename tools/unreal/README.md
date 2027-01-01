@@ -46,14 +46,14 @@ Each body position (FL, FR, RL, RR) has three states. For example, the left rear
 
 The Windows Blender 5.3.1 reference export for [#343](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/343) counted all stored poses, including detached pieces and the GT barrier. These counts describe the source GLBs before cooking. Only the active pieces are visible during a drive. Tessellation can vary slightly across builds.
 
-| Export group | Assemblies | Meshes | Triangles |
-| --- | ---: | ---: | ---: |
-| Vehicles with four independent corners | 23 | 938 | 10,838,263 |
-| Brands vegetation and rocks | 1 | 24 | 99,667 |
-| Pits | 1 | 4 | 23,752 |
-| Wildlife | 1 | 11 | 56,736 |
-| Crew | 1 | 17 | 51,320 |
-| Total | 27 | 994 | 11,069,738 |
+| Export group | Assemblies | Meshes | Material slots | Triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Vehicles with four independent corners | 23 | 938 | 6,587 | 10,801,866 |
+| Brands vegetation and rocks | 1 | 24 | 26 | 99,667 |
+| Pits | 1 | 4 | 37 | 23,752 |
+| Wildlife | 1 | 11 | 52 | 56,736 |
+| Crew | 1 | 17 | 59 | 51,320 |
+| Total | 27 | 994 | 6,761 | 11,033,341 |
 
 The [vehicle inventory](../../docs/Unreal-Vehicle-Review.md#vehicle-export-inventory) records rig pivots and geometry per garage ID. The 23 exports have 276 body sections. The two projection grids per section use 15 mm spacing. Import validates the header, sequence, dimensions and length of each generated `paint.skin` before replacing a working asset. Run `python -B tools/unreal/import_racer.py --verify-skins` before staging to find missing, malformed or misplaced profiles.
 
@@ -86,7 +86,7 @@ The `GT-Corner` stills in `.tools/` show the Blender source rig before the quart
 - [Wildlife](../blender/race_wildlife.py) creates eleven meshes. The perched jackdaw swaps its folded wings and feet for two articulated wings on takeoff. The beaver has separate limbs, head and tail. Keep both at unit scale. The [jackdaw](https://www.wildlifetrusts.org/wildlife-explorer/birds/crows-and-shrikes/jackdaw) measures 33.9 cm from bill to tail with a 70 cm wingspan. The [Eurasian beaver](https://www.wildlifetrusts.org/wildlife-explorer/mammals/beaver) measures 76.9 cm from nose to rump with a 32.7 cm tail from pivot to tip. These include outer feathers and fur. Inspect ground contact, wing clearance and movement from driver and trackside cameras.
 - [Crew](../blender/race_crew.py) produces fifteen articulated body parts and two independent tools. Keep the gun pivot on the wheel socket and the cloth pivot on its contact face. Use the generated joint positions in centimetres when checking the neutral stance.
 - [import_racer.py](import_racer.py) writes `Unreal/Content/Inspection/Racers/<ID>/StaticMeshes` and a headerless `pivots.csv` with part name and XYZ in centimetres. It validates the complete set of meshes, material slots and bounds before publishing the pivots. A failed import keeps the previous generated directory available for recovery.
-- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip, Tread, Skid and Transfer in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
+- [effect_materials.py](effect_materials.py) builds Rain, Spark, Mist, Chip, Tread, Skid, Transfer, Livery and RacePlate in `/Game/Inspection/Effects`. [driving_range.py](driving_range.py) builds the scene and surface materials. Both run in isolated editor commandlets with `-RenderOffScreen -AllowCommandletRendering` to compile the shader graphs. Regenerate through the preview command whenever those sources change.
 
 ## Credits and distribution
 

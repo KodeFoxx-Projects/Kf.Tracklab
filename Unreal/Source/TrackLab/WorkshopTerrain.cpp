@@ -143,7 +143,7 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
         const auto& From = Knots[I];
         const auto& To = Knots[J];
         const double Line = A.Span-A.HalfArc-B.HalfArc;
-        auto Append = [&](FVector2D XYPoint, double Yaw, double D, double RoadWidth, double Bank, double Kerb)
+        auto Append = [&](FVector2D XYPoint, double Yaw, double D, double RoadWidth, double Bank, ETrackKerb Kerb)
         {
             const double T = D/A.Span, Mix = T*T*(3.-2.*T);
             const double Rise = FMath::Lerp(From.Elevation,To.Elevation,Mix) +
@@ -155,11 +155,12 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
             P.YawRad = Yaw;
             P.HalfWidth = .5*RoadWidth;
             P.BankRad = FMath::DegreesToRadians(Bank);
-            P.bLeftKerb = Kerb<0.;
-            P.bRightKerb = Kerb>0.;
+            P.bLeftKerb = Kerb==ETrackKerb::Left || Kerb==ETrackKerb::Both;
+            P.bRightKerb = Kerb==ETrackKerb::Right || Kerb==ETrackKerb::Both;
             P.DistanceM = Station+D;
             Out.Add(P);
         };
+        auto Side = [](double Turn){ return Turn<0. ? ETrackKerb::Left : ETrackKerb::Right; };
         auto Arc = [&](const FBend& K, bool bExit)
         {
             if (!K.HalfArc) return;
@@ -176,9 +177,9 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
                 const double Fraction = .5*(T+(bExit ? 1. : 0.));
                 const double Yaw = std::atan2(K.In.Y,K.In.X)+K.Turn*Fraction;
                 const double Along = K.HalfArc*(bExit ? 1.-T : T);
-                double Kerb = 0.;
-                if (std::abs(K.Turn)>=UE_DOUBLE_PI/24. && Fraction>=.10)
-                    Kerb = Fraction<.85 ? K.Turn : std::abs(K.Turn)>.5 ? -K.Turn : 0.;
+                auto Kerb = bExit ? From.Kerb : To.Kerb;
+                if (Kerb==ETrackKerb::Auto && Design.bAutoKerbs && std::abs(K.Turn)>=UE_DOUBLE_PI/24. && Fraction>=.10)
+                    Kerb = Fraction<.85 ? Side(K.Turn) : std::abs(K.Turn)>.5 ? Side(-K.Turn) : ETrackKerb::None;
                 Append(Centre+FVector2D(std::sin(Yaw),-std::cos(Yaw))*R,Yaw,
                        (bExit ? 0. : A.HalfArc+Line)+K.HalfArc*T,
                        FMath::Lerp(EdgeWidth,K.Width,FMath::SmoothStep(0.,WidthRamp,Along)),
@@ -192,12 +193,18 @@ double AWorkshopTerrain::MakePath(const TrackLab::FTrackDesign& Design, TArray<T
         {
             const double D = Line*S/Count;
             const double Mix = FMath::SmoothStep(0.,1.,double(S)/Count);
-            const double Kerb = std::abs(A.Turn)>.5 && D+.5*Line/Count<18. ? -A.Turn : 0.;
+            // Core/Geometry.cs AddLine. Manual ends win over the automatic exit strip.
+            const double Mid = D+.5*Line/Count;
+            auto Kerb = ETrackKerb::None;
+            if (From.Kerb!=ETrackKerb::Auto && Mid<(A.HalfArc ? 5. : 16.)) Kerb=From.Kerb;
+            else if (To.Kerb!=ETrackKerb::Auto && Line-Mid<(B.HalfArc ? 5. : 16.)) Kerb=To.Kerb;
+            else if (From.Kerb==ETrackKerb::Auto && Design.bAutoKerbs && std::abs(A.Turn)>.5 && Mid<18.)
+                Kerb=Side(-A.Turn);
             Append(A.P+A.Out*(A.Trim+D),Yaw,A.HalfArc+D,FMath::Lerp(A.ExitWidth,B.EntryWidth,Mix),
                    FMath::Lerp(A.ExitBank,B.EntryBank,Mix),Kerb);
         }
         Arc(B,false);
-        if (!Design.bClosed && J==N-1) Append(B.P,Yaw,A.Span,B.Width,B.Bank,0.);
+        if (!Design.bClosed && J==N-1) Append(B.P,Yaw,A.Span,B.Width,B.Bank,ETrackKerb::None);
         Station += A.Span;
     }
     if (Design.bClosed)
@@ -810,6 +817,40 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabManualKerbs, "TrackLab.Workshop.ManualKerbs",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabManualKerbs::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    // Southern apron from Core/Heathrow.cs. Both sides cover a 45 degree
+    // bend at 65 m radius, extending 5 m onto each approach.
+    FTrackDesign D;
+    D.Width = 17.;
+    D.bClosed = D.bAutoKerbs = false;
+    D.Points = {{-1130.,430.,92.},{-125.,430.,65.},{-16.,321.,65.}};
+    D.Points[1].Kerb = ETrackKerb::Both;
+    TArray<FRacePoint> Path;
+    const double Length = AWorkshopTerrain::MakePath(D,Path);
+    double Both = 0.;
+    for (int32 I=1; I<Path.Num(); ++I)
+        if (Path[I-1].bLeftKerb && Path[I-1].bRightKerb) Both += Path[I].DistanceM-Path[I-1].DistanceM;
+    TestTrue(TEXT("Manual strips span the full arc and both approaches"),std::abs(Both-65.*UE_DOUBLE_PI/4.-10.)<1.75);
+    D.Points[1].Kerb = ETrackKerb::Auto;
+    TestTrue(TEXT("Kerbs do not change road length"),Length==AWorkshopTerrain::MakePath(D,Path));
+    TestFalse(TEXT("Auto off leaves both sides clear"),Path.ContainsByPredicate(
+        [](const FRacePoint& P){ return P.bLeftKerb || P.bRightKerb; }));
+    // Meadow Club from Core/Examples.cs crosses the start line mid-corner.
+    D.bClosed = D.bAutoKerbs = true;
+    D.Width = 15.;
+    D.Points = {{-249.,126.,56.},{249.,126.,48.},{249.,-95.,64.},{78.,-133.,65.},{-58.,-42.,54.},{-249.,-92.,71.}};
+    D.Points[0].Kerb = ETrackKerb::Right;
+    AWorkshopTerrain::MakePath(D,Path);
+    TestTrue(TEXT("A manual side continues around the closed loop seam"),
+             Path.Num()>2 && Path[0].bRightKerb && !Path[0].bLeftKerb && Path[Path.Num()-2].bRightKerb);
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabHairpinVerge, "TrackLab.Workshop.HairpinVerge",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 

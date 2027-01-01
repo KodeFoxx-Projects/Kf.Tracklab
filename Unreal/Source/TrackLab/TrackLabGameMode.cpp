@@ -1,4 +1,5 @@
 #include "TrackLabGameMode.h"
+#include "LocalProfile.h"
 #include "PreviewCheck.h"
 #include "TrackLabDrive.h"
 #include "TrackLabAudio.h"
@@ -47,18 +48,36 @@ void ATrackLabGameMode::StartPlay()
     }
 }
 
+void ATrackLabHUD::ReloadProfile(ATrackLabDrive& Run)
+{
+    Workshop.Close();
+    Workshop = {};
+    PaintGroup = 0;
+    GraphicsResults.Reset();
+    GraphicsMessage.Reset();
+    LoadDisplay();
+    Run.ReloadDriver();
+}
+
+void ATrackLabHUD::LoadDisplay()
+{
+    ThemeIndex = 0;
+    bShowFPS = true;
+    GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("Theme"),ThemeIndex,TrackLab::ProfileSettings());
+    ThemeIndex = FMath::Clamp(ThemeIndex,0,3);
+    GConfig->GetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, TrackLab::ProfileSettings());
+    if (FParse::Param(FCommandLine::Get(), TEXT("TrackLabHideFPS")))
+    {
+        bShowFPS = false;
+    }
+}
+
 void ATrackLabHUD::BeginPlay()
 {
     Super::BeginPlay();
     bDiagnosticsVisible = FParse::Param(FCommandLine::Get(), TEXT("TrackLabDiagnostics"));
     Workshop.bOpen = FParse::Param(FCommandLine::Get(), TEXT("TrackLabWorkshop"));
-    GConfig->GetInt(TEXT("TrackLab.Display"),TEXT("Theme"),ThemeIndex,GGameUserSettingsIni);
-    ThemeIndex = FMath::Clamp(ThemeIndex,0,3);
-    GConfig->GetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, GGameUserSettingsIni);
-    if (FParse::Param(FCommandLine::Get(), TEXT("TrackLabHideFPS")))
-    {
-        bShowFPS = false;
-    }
+    LoadDisplay();
     SetOptionsVisible(FParse::Param(FCommandLine::Get(), TEXT("TrackLabOptions")));
     bTyreStudio = UWorld::RemovePIEPrefix(GetWorld()->GetMapName()) == TEXT("TyreInspection");
     if (bTyreStudio)
@@ -91,11 +110,14 @@ void ATrackLabHUD::BeginPlay()
             }
         }
 #endif
-        bAutoBenchmark = FParse::Param(FCommandLine::Get(), TEXT("TrackLabAuto"));
+        Workshop.bOpen = false;
+        SetOptionsVisible(false);
+        bUncapped = FParse::Param(FCommandLine::Get(), TEXT("TrackLabUncapped"));
+        bAutoBenchmark = !bUncapped && FParse::Param(FCommandLine::Get(), TEXT("TrackLabAuto"));
         FString Quality;
         if (!FParse::Value(FCommandLine::Get(), TEXT("TrackLabQuality="), Quality))
         {
-            Quality = bAutoBenchmark ? TEXT("epic") : TEXT("high");
+            Quality = (bAutoBenchmark || bUncapped) ? TEXT("epic") : TEXT("high");
         }
         if (Quality == TEXT("epic")) BenchmarkQuality = 3;
         else if (Quality == TEXT("high")) BenchmarkQuality = 2;
@@ -126,7 +148,7 @@ void ATrackLabHUD::StartBenchmark()
 {
     if (!ConfigureBenchmark(true)) return;
     // Shipping has no normal log. Keep stationary and guided samples distinct.
-    const FString Directory = FPaths::ProjectSavedDir()/TEXT("Benchmarks");
+    const FString Directory = TrackLab::ProfileDir()/TEXT("Benchmarks");
     BenchmarkFile.Reset();
     BenchmarkRows.LeftInline(BenchmarkRows.Find(TEXT("\n"))+1);
     if (IFileManager::Get().MakeDirectory(*Directory,true))
@@ -241,7 +263,7 @@ bool ATrackLabHUD::ConfigureBenchmark(bool bApply)
         {TEXT("sg.LandscapeQuality"), Level},
         {TEXT("r.AntiAliasingMethod"), 4},
         {TEXT("r.ScreenPercentage"), Level == 1 ? 85 : 100},
-        {TEXT("t.MaxFPS"), 60}
+        {TEXT("t.MaxFPS"), bUncapped ? 0 : 60}
     };
     if (bApply && bGraphicsTest && OriginalSettings.IsEmpty())
     {
@@ -313,11 +335,24 @@ void ATrackLabHUD::SampleBenchmark()
         {
             Mode->Drive->RestartBenchmark();
         }
+        const auto* View = GetWorld()->GetGameViewport();
+        const auto* Scene = GetWorld()->Scene;
+        TestSize = View && View->Viewport ? View->Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+        TestSceneFrame = Scene ? Scene->GetFrameNumber() : 0;
+        bStableView = Scene && TestSize.X > 0 && TestSize.Y > 0 && FApp::HasFocus();
         SampleStart = LastSample = Now;
         UE_LOG(LogTemp, Display, TEXT("TrackLabSampling"));
         return;
     }
 
+    if (!bGraphicsTest)
+    {
+        const auto* View = GetWorld()->GetGameViewport();
+        const auto* Scene = GetWorld()->Scene;
+        bStableView &= FApp::HasFocus() && View && View->Viewport && !View->bDisableWorldRendering &&
+            View->Viewport->GetSizeXY()==TestSize && Scene && Scene->GetFrameNumber()!=TestSceneFrame;
+        if (Scene) TestSceneFrame = Scene->GetFrameNumber();
+    }
     const double FrameMs = (Now - LastSample) * 1000.0;
     LastSample = Now;
     FrameTimesMs.Add(FrameMs);
@@ -338,7 +373,9 @@ void ATrackLabHUD::SampleBenchmark()
         return;
     }
 
-    FrameTimesMs.Sort();
+    // Keep actual frame order for the per-attempt evidence file.
+    TArray<double> Sorted = FrameTimesMs;
+    Sorted.Sort();
     GameMs.Sort();
     RenderMs.Sort();
     GPUTimesMs.Sort();
@@ -350,17 +387,23 @@ void ATrackLabHUD::SampleBenchmark()
         return Sorted.IsEmpty() ? 0.0 : Sorted[(Sorted.Num() * Percent + 99) / 100 - 1];
     };
     const double FPS = FrameTimesMs.Num() / Elapsed;
-    const double P95 = Percentile(FrameTimesMs, 95);
+    const double P95 = Percentile(Sorted, 95);
     const double GPUP95 = Percentile(GPUTimesMs, 95);
     const bool bMeasured = GPUTimesMs.Num()*10 >= FrameTimesMs.Num()*9;
-    const bool bPassed = bMeasured && FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
+    const bool bQuickFit = bMeasured && FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
+    const auto* VSync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+    // Timing eligibility only. The report cannot certify frame generation or presentation.
+    const bool bPassed = bUncapped
+        ? bStableView && !FApp::UseFixedTimeStep() && !FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"))
+          && VSync && VSync->GetInt()==0 && bMeasured && FPS >= 60. && P95 <= 16.67
+        : bQuickFit;
     const TCHAR* Quality = BenchmarkQuality == 3 ? TEXT("epic") : BenchmarkQuality == 2 ? TEXT("high") : TEXT("balanced");
     UE_LOG(LogTemp, Display, TEXT("TrackLabBenchmark samples=%d seconds=%.3f fps=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f gpu_p95_ms=%.3f over20=%d quality=%s passed=%d"),
-        FrameTimesMs.Num(), Elapsed, FPS, Percentile(FrameTimesMs, 50), P95, Percentile(FrameTimesMs, 99),
+        FrameTimesMs.Num(), Elapsed, FPS, Percentile(Sorted, 50), P95, Percentile(Sorted, 99),
         GPUP95, FramesOver20, Quality, bPassed ? 1 : 0);
 
     UE_LOG(LogTemp,Display,TEXT("TrackLabPacing gpu_samples=%d idle_p95_ms=%.3f overshoot_p95_ms=%.3f max_ms=%.3f"),
-        GPUTimesMs.Num(),Percentile(IdleTimesMs,95),Percentile(OvershootMs,95),FrameTimesMs.Last());
+        GPUTimesMs.Num(),Percentile(IdleTimesMs,95),Percentile(OvershootMs,95),Sorted.Last());
     if (!BenchmarkFile.IsEmpty())
     {
         const auto* View = GetWorld()->GetGameViewport();
@@ -368,9 +411,10 @@ void ATrackLabHUD::SampleBenchmark()
         BenchmarkRows += FString::Printf(
             TEXT("%s,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%d\n"),
             Quality,Size.X,Size.Y,BenchmarkQuality==1 ? 85 : 100,FrameTimesMs.Num(),Elapsed,FPS,
-            Percentile(FrameTimesMs,50),P95,Percentile(FrameTimesMs,99),FrameTimesMs.Last(),FramesOver20,
+            Percentile(Sorted,50),P95,Percentile(Sorted,99),Sorted.Last(),FramesOver20,
             GPUTimesMs.Num(),GPUP95,Percentile(GameMs,95),Percentile(RenderMs,95),Percentile(IdleTimesMs,95),
             Percentile(OvershootMs,95),bPassed ? 1 : 0);
+        WriteFrameReport(Quality,Sorted,FPS,P95);
         if (!FFileHelper::SaveStringToFile(BenchmarkRows,*BenchmarkFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
             UE_LOG(LogTemp,Warning,TEXT("TrackLab timing report unavailable"));
     }
@@ -392,8 +436,8 @@ void ATrackLabHUD::SampleBenchmark()
     if (bGraphicsTest)
     {
         FinishGraphicsTest(!bMeasured ? TEXT("GPU timing unavailable. No recommendation.") :
-            bPassed ? TEXT("Met the 60 FPS target in this view.") :
-                      TEXT("This view missed the 60 FPS target."));
+            bPassed ? TEXT("Quick check passed. Verify on track.") :
+                      TEXT("Quick check missed the pacing budget."));
         bCanApply = bPassed;
         return;
     }
@@ -455,15 +499,15 @@ void ATrackLabHUD::SetOptionsVisible(bool bOpen)
     {
         bPreviousCursor = PlayerOwner->bShowMouseCursor;
     }
-    PlayerOwner->bShowMouseCursor = bOpen || bPreviousCursor;
+    PlayerOwner->bShowMouseCursor = bOpen || bMenu || bPreviousCursor;
     bOptionsVisible = bOpen;
 }
 
 void ATrackLabHUD::ToggleFPS()
 {
     bShowFPS = !bShowFPS;
-    GConfig->SetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, GGameUserSettingsIni);
-    GConfig->Flush(false, GGameUserSettingsIni);
+    GConfig->SetBool(TEXT("TrackLab.Display"), TEXT("ShowFPS"), bShowFPS, TrackLab::ProfileSettings());
+    GConfig->Flush(false, TrackLab::ProfileSettings());
 }
 
 void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
@@ -510,7 +554,7 @@ void ATrackLabHUD::DrawPerformanceOptions()
         CounterFrames = 0;
         CounterStart = Now;
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F7))
+    if (!BenchmarkHandle.IsValid() && PlayerOwner->WasInputKeyJustPressed(EKeys::F7))
     {
         SetOptionsVisible(!bOptionsVisible);
     }
@@ -607,10 +651,11 @@ void ATrackLabHUD::DrawHUD()
 
     ATrackLabGameMode* Mode = GetWorld()->GetAuthGameMode<ATrackLabGameMode>();
     ATrackLabDrive* Run = Mode ? Mode->Drive.Get() : nullptr;
-    ReadNavigation();
+    const bool bScripted = BenchmarkHandle.IsValid() && !bGraphicsTest;
+    if (!bScripted) ReadNavigation();
     if (bMenu || Workshop.bOpen || bOptionsVisible || bGraphicsTest || (Run && Run->bPadLost) ||
         (!FApp::HasFocus() && !FApp::IsUnattended())) bPageOnRelease=false;
-    if (Run && bFirstFrame)
+    if (!bScripted && Run && bFirstFrame)
     {
         bFirstFrame = false;
         const bool bDefault = FPlatformProperties::RequiresCookedData() && !Run->bDemo && !Run->bTelemetry;
@@ -618,13 +663,13 @@ void ATrackLabHUD::DrawHUD()
             Mode->OptionsString.Contains(TEXT("?Menu")))) OpenSelection(*Run,true);
     }
     static const bool bPreviewCheck = FParse::Param(FCommandLine::Get(),TEXT("TrackLabPreviewCheck"));
-    if (bPreviewCheck) TrackLab::TickPreviewCheck(*PlayerOwner,Run,bMenu,Workshop.bOpen && !Workshop.bTesting);
+    if (!bScripted && bPreviewCheck) TrackLab::TickPreviewCheck(*PlayerOwner,Run,bMenu,Workshop.bOpen && !Workshop.bTesting);
     if (bGraphicsTest)
     {
         DrawGraphicsTest();
         return;
     }
-    if (Run && Run->bPadLost && !Workshop.bOpen)
+    if (!bScripted && Run && Run->bPadLost && !Workshop.bOpen)
     {
         Run->bPadLost = false;
         if (!bMenu && !Run->bTelemetry)
@@ -635,10 +680,11 @@ void ATrackLabHUD::DrawHUD()
             return;
         }
     }
-    if (Run && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
+    if (!bScripted && Run && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
     {
-        if (bMenu && MenuRow>=TrackLab::FirstPaint)
+        if (bMenu && MenuRow>TrackLab::CancelPaint) MenuRow=0;
+        if (bMenu && MenuRow>=TrackLab::FirstPaint && MenuRow<=TrackLab::CancelPaint)
         {
             Run->FinishPaint(false);
             MenuRow=TrackLab::PaintMenu;
@@ -652,7 +698,7 @@ void ATrackLabHUD::DrawHUD()
         Run->bControlsBlocked = Workshop.bOpen ? !Workshop.bTesting : bMenu;
         return;
     }
-    if (Run && !bMenu && !bOptionsVisible && !Run->bTelemetry &&
+    if (!bScripted && Run && !bMenu && !bOptionsVisible && !Run->bTelemetry &&
         (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape) || PlayerOwner->WasInputKeyJustPressed(EKeys::F1) ||
          PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left) ||
          PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right)))
@@ -726,15 +772,15 @@ void ATrackLabHUD::DrawHUD()
             else if (Run->bCircuit)
             {
                 if (bUsingPad) DriveKeys = TEXT("RT / LT  Gas / brake    B  Reverse    A  Handbrake    RB  Cam");
-                SessionKeys = bUsingPad ? TEXT("X  Restart guided    Y  Reset    LB  Car    D-pad right  Pit") :
-                    TEXT("T  Restart guided   R  Reset   Tab  Car   L  Layout   P  Pit");
+                SessionKeys = bUsingPad ? TEXT("X  Give AI control    Y  Reset    LB  Car    D-pad right  Pit") :
+                    TEXT("T  Give AI control   R  Reset   Tab  Car   L  Layout   P  Pit");
             }
             Type(DriveKeys,Canvas->SizeX-402*S,Y+27*S,16*S,T.Text,369*S);
             Type(SessionKeys,Canvas->SizeX-402*S,Y+58*S,16*S,T.Muted,369*S);
         }
     }
-    ReadDiagnosticInput(Run!=nullptr);
-    if (bTyreStudio)
+    if (!bScripted) ReadDiagnosticInput(Run!=nullptr);
+    if (!bScripted && bTyreStudio)
     {
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::One)) ApplyInspectionStep(TEXT("Grass"));
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Two)) ApplyInspectionStep(TEXT("Dirt"));

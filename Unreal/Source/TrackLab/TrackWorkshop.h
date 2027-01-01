@@ -15,12 +15,14 @@ class FTrackWorkshop
 {
 public:
     bool bOpen = false, bTesting = false;
+    bool HasUnsavedChanges() const { return Document.Dirty(); }
     void Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDrive& Run, float Width, float Height);
     void Close();
 
 private:
-    enum class EDialog { None, Files, Open, New, Revert };
+    enum class EDialog { None, Files, Open, Loading, New, Revert };
     FTrackDocument Document;
+    FTrackLoad Load;
     TWeakObjectPtr<APlayerController> Active;
     EDialog Dialog = EDialog::None;
     TArray<FString> Files;
@@ -39,7 +41,9 @@ private:
     void TestDrive(bool bStart);
 
     void Apply(int32 Action, int32 Direction, bool bFine);
+    bool TrackDirectory(FString& Directory);
     void Confirm();
+    void ResetView();
     void Report(bool bSuccess, const FString& Success = FString());
 };
 }

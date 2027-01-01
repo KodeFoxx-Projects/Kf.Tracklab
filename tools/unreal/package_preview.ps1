@@ -25,6 +25,7 @@ if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
 
 $content = Join-Path $root 'Unreal\Content\Inspection'
 foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
+                   'Effects\Livery.uasset', 'Effects\RacePlate.uasset',
                    'Racers\GT\pivots.csv', 'Racers\FunCup\pivots.csv', 'Racers\Brands\StaticMeshes\Tree.uasset')) {
     if (-not (Test-Path -LiteralPath (Join-Path $content $key) -PathType Leaf)) {
         throw "Missing $key. Prepare the preview content with drive.py --prepare --all-cars first."

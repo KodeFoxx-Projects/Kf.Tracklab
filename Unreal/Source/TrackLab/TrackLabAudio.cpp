@@ -1,4 +1,5 @@
 #include "TrackLabAudio.h"
+#include "LocalProfile.h"
 
 #include "TrackLabDrive.h"
 #include "TrackLabPitCrew.h"
@@ -34,8 +35,8 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     for (int32 I = 0; I < 4; ++I)
     {
         const auto& W = Car.Wheels[I];
-        // All four wetness values track the visible rain, even when parked.
-        // The dry Workshop overrides these independently of the main circuit.
+        // Follow the current fade-in and the dry Workshop override. Falling
+        // rain can stop before the tyres dry, so Tick gates the patter separately.
         C.Rain += .25 * Unit(W.Wetness);
         const int32 S = I % 2;
         const bool bPaved = W.Surface == ERaceSurface::Asphalt || W.Surface == ERaceSurface::Kerb;
@@ -441,13 +442,20 @@ ATrackLabAudio::ATrackLabAudio()
     Speaker->bAllowSpatialization = false;
 }
 
+void ATrackLabAudio::LoadPreferences()
+{
+    bMuted = false;
+    Volume = 65;
+    GConfig->GetBool(TEXT("TrackLab.Audio"), TEXT("Muted"), bMuted, TrackLab::ProfileSettings());
+    GConfig->GetInt(TEXT("TrackLab.Audio"), TEXT("Volume"), Volume, TrackLab::ProfileSettings());
+    Volume = FMath::Clamp(Volume, 0, 100);
+}
+
 void ATrackLabAudio::Follow(ATrackLabDrive* Source)
 {
     Vehicle = Source;
     AddTickPrerequisiteActor(Source);
-    GConfig->GetBool(TEXT("TrackLab.Audio"), TEXT("Muted"), bMuted, GGameUserSettingsIni);
-    GConfig->GetInt(TEXT("TrackLab.Audio"), TEXT("Volume"), Volume, GGameUserSettingsIni);
-    Volume = FMath::Clamp(Volume, 0, 100);
+    LoadPreferences();
     if (!GetWorld()->AllowAudioPlayback()) return;
     Wave = NewObject<UTrackLabMotorWave>(this);
     Wave->NumChannels = 2;
@@ -479,8 +487,11 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     const bool bSix = Id == TEXT("Vela") || Id == TEXT("Ironvale") || Id == TEXT("M2") ||
                       Id == TEXT("Kessel") || Id == TEXT("Boreal") || Id == TEXT("Montier") || Id == TEXT("Aster");
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
-    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CameraMode == 3, Volume * .01);
-    if (Id == TEXT("Vela")) Mix.Rain *= .45; // Open cockpit, no roof panel.
+    // All four cameras are exterior, including the hood view.
+    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, false, Volume * .01);
+    // Vela and Montier have no roof. Aster shares their chassis but has a canopy.
+    if (!Source->bRaining) Mix.Rain = 0.; // Wet tyre spray continues independently.
+    else if (Id == TEXT("Vela") || Id == TEXT("Montier")) Mix.Rain *= .45;
     if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
     {
         for (int32 S=0; S<2; ++S)
@@ -544,9 +555,9 @@ void ATrackLabAudio::ToggleMute()
 
 void ATrackLabAudio::SaveLevels() const
 {
-    GConfig->SetBool(TEXT("TrackLab.Audio"), TEXT("Muted"), bMuted, GGameUserSettingsIni);
-    GConfig->SetInt(TEXT("TrackLab.Audio"), TEXT("Volume"), Volume, GGameUserSettingsIni);
-    GConfig->Flush(false, GGameUserSettingsIni);
+    GConfig->SetBool(TEXT("TrackLab.Audio"), TEXT("Muted"), bMuted, TrackLab::ProfileSettings());
+    GConfig->SetInt(TEXT("TrackLab.Audio"), TEXT("Volume"), Volume, TrackLab::ProfileSettings());
+    GConfig->Flush(false, TrackLab::ProfileSettings());
 }
 
 void ATrackLabAudio::EndPlay(const EEndPlayReason::Type Reason)

@@ -11,6 +11,89 @@ assets = u.EditorAssetLibrary
 props = u.MaterialProperty
 
 
+# Match gt_livery.py's numbered catalogue in body-local centimetres. All
+# twelve quarter poses share an origin, including the damaged alternatives.
+LIVERY = """
+float x = Local.y * Scale.y;
+float y = Local.z * Scale.z;
+float z = -Local.x * Scale.x;
+float a = abs(x);
+float w = a+(.76-y)*smoothstep(.25,.78,a)*.68;
+float aa = clamp(max(length(ddx(Local*Scale)),length(ddy(Local*Scale))),.003,.045);
+float2 masks = 0.;
+int id = (int)Scheme;
+#define TL_BAND(v,r) (1.-smoothstep((r)-aa,(r)+aa,abs(v)))
+[branch] if(id==0) {
+    float r = y-.37-.14*z, side = smoothstep(.49,.65,a);
+    masks = float2(max(TL_BAND(a-.17,.105),side*TL_BAND(r,.082)),max(TL_BAND(a-.315,.018),side*TL_BAND(r+.13,.023)));
+} else if(id==1) {
+    float v = frac((z-.43*w+.27)/.68)*.68-.34;
+    masks = float2(TL_BAND(v,.097),TL_BAND(v+.157,.029));
+} else if(id==2) {
+    float r = z+.45*x-.36*y+.24;
+    masks = float2(smoothstep(.02,.04,r),max(TL_BAND(r+.071,.059),TL_BAND(r+.195,.017)));
+} else if(id==3) {
+    float t = z+.2*w;
+    float d = length(frac(float2(6.*(x-.49*y)+.5*floor(14.*t),14.*t))-.5);
+    float dotMask = 1.-smoothstep(0.,.075,d-.32*(1.-smoothstep(.07,.61,abs(t-.28))));
+    masks = float2(smoothstep(-.71,.79,t),max(dotMask,TL_BAND(t+.69,.022)));
+} else if(id==4) {
+    float r = z+.26*w;
+    float tile = frac(.5*(floor((x-.72*y)*4.5)+floor(z*10.)))*2.;
+    masks = float2(tile*smoothstep(-.29,-.275,r),max(TL_BAND(r+.32,.049),TL_BAND(r+.443,.018)));
+} else if(id==5) {
+    float s = z+.13, t = w-(.22+.2*s+.36*frac(s*1.72));
+    masks = float2(smoothstep(-.01,.01,t),max(TL_BAND(t,.072),TL_BAND(t+.184,.022)));
+} else if(id==6) {
+    float r = x+.22+.12*z;
+    masks = float2(TL_BAND(r,.21),max(TL_BAND(abs(r)-.27,.022),TL_BAND(z-.47,.04)));
+} else if(id==7) {
+    float r = w-.32-.45*sin(1.95*z+.35);
+    masks = float2(1.-smoothstep(-.02,.02,r),max(TL_BAND(r,.045),TL_BAND(r-.13,.015)));
+} else if(id==8) {
+    float b = frac((z-.24*w)/.29)*.29-.145, t = smoothstep(.04,.84,w);
+    masks = float2(TL_BAND(b,.021+.068*t)*t,max(TL_BAND(w-.17,.04),TL_BAND(z+.7,.035)));
+} else if(id==9) {
+    float lane = lerp(a-.36,y-.41,smoothstep(.48,.91,a));
+    float r = lane-.13*z-.065*z*z, head = length(float2((z+.28)*1.8,r));
+    float fan = max(z+.28-2.65*abs(r),z-.52+.7*lane);
+    float streak = max(TL_BAND(r,.04),TL_BAND(abs(r)-.13-.11*z,.018));
+    masks = float2(max(smoothstep(-.018,.018,fan),1.-smoothstep(.17,.19,head)),
+                   max(smoothstep(-.31,-.1,z)*streak,TL_BAND(head-.112,.028)))*smoothstep(.061,.08,head);
+} else if(id==10) {
+    float r = z+.27*cos(3.2*x)-.42*w;
+    masks = float2(smoothstep(-.05,-.03,r),max(TL_BAND(r+.34,.15),TL_BAND(r-.08,.018)));
+} else if(id==11) {
+    float r = w+.69*z-.25;
+    masks = float2(smoothstep(.04,.06,r),max(TL_BAND(r,.04),TL_BAND(w-.94,.051)));
+} else if(id==12) {
+    float r = w-.34+.26*sin(2.6*z);
+    masks = float2(TL_BAND(r,.27),max(TL_BAND(abs(r)-.34,.018),TL_BAND(r,.021)));
+} else if(id==13) {
+    float r = y-.54+.18*z;
+    masks = float2(smoothstep(-.02,.02,r),max(TL_BAND(r-.08,.031),TL_BAND(a-.13,.038)));
+} else if(id==14) {
+    float r = z-.82*x+.38*y;
+    masks = float2(TL_BAND(r-.28,.49),max(TL_BAND(r+.31,.051),TL_BAND(r-.88,.03)));
+} else if(id==15) {
+    float r = z-.37*w+.42;
+    float gate = smoothstep(.14,.19,w)*(1.-smoothstep(.72,.81,r));
+    masks = float2(gate*TL_BAND(frac(r*3.)-.5,.21),max(TL_BAND(r-.83,.075),TL_BAND(w-.1,.029)));
+} else if(id==16) {
+    float r = length(float2(z+.23,.93*w-.74))-.46;
+    masks = float2(1.-smoothstep(-.01,.01,r),max(TL_BAND(r,.037),TL_BAND(r-.086,.018)));
+} else if(id==17) {
+    float r = w-.18-.27*(1.+z);
+    masks = float2(smoothstep(.01,.04,r),max(TL_BAND(r-.18,.06),TL_BAND(z+.75,.046)));
+} else if(id==18) {
+    float2 tile = abs(frac(float2((z+.28*w)*3.,(x-.46*y)*2.))-.5);
+    masks = float2(smoothstep(.43,.48,tile.x+tile.y)*smoothstep(-.58,.72,z),max(TL_BAND(z+.56,.09),TL_BAND(w-.68,.025)));
+}
+#undef TL_BAND
+return lerp(lerp(Coat,Stripe,masks.x),Accent,masks.y);
+"""
+
+
 def build(name, intensity, mode):
     key = TARGET+'/'+name
     material = assets.load_asset(key) if assets.does_asset_exist(key) else (
@@ -23,7 +106,8 @@ def build(name, intensity, mode):
     material.set_editor_property('two_sided',not tread)
     material.set_editor_property('blend_mode',mode)
     material.set_editor_property('shading_model',u.MaterialShadingModel.MSM_DEFAULT_LIT
-                                 if tread or skid or name=='Transfer' else u.MaterialShadingModel.MSM_UNLIT)
+                                 if tread or skid or name in ('Transfer','Livery','RacePlate')
+                                 else u.MaterialShadingModel.MSM_UNLIT)
 
     def node(kind,x,y,**parameters):
         result = edit.create_material_expression(material,kind,x,y)
@@ -39,8 +123,34 @@ def build(name, intensity, mode):
         if not edit.connect_material_property(expr,'',prop):
             raise RuntimeError(f'{name} cannot connect {prop}')
 
-    vertex = node(u.MaterialExpressionVertexColor,-910,-330)
-    if name=='Transfer':
+    vertex = None if name in ('Livery','RacePlate') else node(u.MaterialExpressionVertexColor,-910,-330)
+    if name=='Livery':
+        pins = []
+        for field in ('Local','Scale','Coat','Stripe','Accent','Scheme'):
+            pin = u.CustomInput()
+            pin.set_editor_property('input_name',field)
+            pins.append(pin)
+        paint = node(u.MaterialExpressionCustom,-380,-220,inputs=pins,
+                     output_type=u.CustomMaterialOutputType.CMOT_FLOAT3,code=LIVERY)
+        link(node(u.MaterialExpressionLocalPosition,-840,-480),paint,'Local')
+        for i,field in enumerate(('Scale','Coat','Stripe','Accent')):
+            value = .01 if i==0 else .3
+            link(node(u.MaterialExpressionVectorParameter,-840,-290+185*i,
+                      parameter_name=field,default_value=u.LinearColor(value,value,value,1.)),paint,field)
+        link(node(u.MaterialExpressionScalarParameter,-840,450,
+                  parameter_name='Scheme',default_value=0.),paint,'Scheme')
+        output(paint,props.MP_BASE_COLOR)
+        output(node(u.MaterialExpressionConstant,-320,60,r=.46),props.MP_METALLIC)
+        output(node(u.MaterialExpressionConstant,-320,170,r=.205),props.MP_ROUGHNESS)
+    elif name=='RacePlate':
+        material.set_editor_property('material_domain',u.MaterialDomain.MD_DEFERRED_DECAL)
+        ink = node(u.MaterialExpressionTextureSampleParameter2D,-620,-250,
+                   parameter_name='RaceInk',texture=assets.load_asset('/Engine/EngineResources/DefaultTexture'))
+        output(ink,props.MP_BASE_COLOR)
+        if not edit.connect_material_property(ink,'A',props.MP_OPACITY):
+            raise RuntimeError('Cannot connect race plate alpha')
+        output(node(u.MaterialExpressionConstant,-300,70,r=.39),props.MP_ROUGHNESS)
+    elif name=='Transfer':
         material.set_editor_property('translucency_lighting_mode', u.TranslucencyLightingMode.TLM_SURFACE)
         pins = []
         for field in ('PaintUV','Wear'):
@@ -126,7 +236,7 @@ return saturate(residue * shoulder * lerp(.67,1.,channels) * scrub);
         tint = node(u.MaterialExpressionMultiply,-290,-330,const_b=intensity)
         link(vertex,tint,'A')
         output(tint,props.MP_EMISSIVE_COLOR)
-    if not skid and name!='Transfer' and mode!=u.BlendMode.BLEND_OPAQUE:
+    if not skid and name not in ('Transfer','RacePlate') and mode!=u.BlendMode.BLEND_OPAQUE:
         # Procedural soft particles. Radius and opacity are controlled separately
         # so a hot short spark can share the same quad topology as a rain streak.
         uv = node(u.MaterialExpressionTextureCoordinate,-1630,70)
@@ -181,3 +291,5 @@ build('Chip',.66,u.BlendMode.BLEND_OPAQUE)
 build('Tread',1.,u.BlendMode.BLEND_OPAQUE)
 build('Skid',1.,u.BlendMode.BLEND_TRANSLUCENT)
 build('Transfer',1.,u.BlendMode.BLEND_TRANSLUCENT)
+build('Livery',1.,u.BlendMode.BLEND_OPAQUE)
+build('RacePlate',1.,u.BlendMode.BLEND_TRANSLUCENT)

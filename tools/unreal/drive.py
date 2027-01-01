@@ -55,7 +55,7 @@ def prepare(editor, cars, flags, profile):
     materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
     if "Failed to compile Material" in output + materials:
         raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
-    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer"):
+    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer", "Livery", "RacePlate"):
         if f"TrackLabEffects material /Game/Inspection/Effects/{effect}.{effect}" not in materials:
             raise SystemExit(f"Missing generated effect {effect}. See Effects.log.")
     if "TrackLabRange ready" not in output:
@@ -110,11 +110,13 @@ def main():
     parser.add_argument("--rain", action="store_true", help="start with wet tyres, spray and a wet surface")
     parser.add_argument("--layout", choices=("Indy","GP"), help="load the shared Brands Hatch venue")
     parser.add_argument("--laps", type=int, default=1, help="timed laps per automated circuit run")
-    parser.add_argument("--speed", type=float, help="trial launch speed in m/s (17 by default, 8 for --rub)")
+    parser.add_argument("--speed", type=float, help="trial launch speed in m/s (17 by default, 8 for --rub, 43 for --lock-before-impact)")
     parser.add_argument("--crest", action="store_true", help="GP crest at 46 m/s, or --speed 36 for a grounded GT control")
     parser.add_argument("--rub", action="store_true", help="guided tyre-stack side scrape, calibrated for a dry GT")
     parser.add_argument("--strike", choices=("left", "right", "centre", "rear-left", "rear-right"),
                         help="barrier contact in vehicle coordinates, reversing for rear strikes")
+    parser.add_argument("--lock-before-impact", action="store_true",
+                        help="apply the handbrake for the first 20 m of a rear offset strike")
     parser.add_argument("--repair", action="store_true", help="restore wheel alignment and drive after impact, preserving body damage")
     parser.add_argument("--quality", choices=("epic","high","balanced"))
     mode = parser.add_mutually_exclusive_group()
@@ -125,7 +127,7 @@ def main():
     mode.add_argument("--benchmark", action="store_true", help="time the driving scene without screenshot stalls")
     args = parser.parse_args()
     if args.speed is None:
-        args.speed = 46. if args.crest else 8. if args.rub else 17.
+        args.speed = 46. if args.crest else 8. if args.rub else 43. if args.lock_before_impact else 17.
     if args.crest and (args.rub or args.layout or args.repair or args.strike or args.benchmark):
         parser.error("--crest selects its own GP launch and cannot be combined with range or benchmark modes.")
     if args.rub and (args.layout or args.strike not in (None, "left", "right")):
@@ -137,6 +139,8 @@ def main():
     if not 1 <= args.laps <= 100:
         parser.error("Choose between one and 100 laps.")
     automatic = args.capture or args.movie or args.trace or args.benchmark
+    if args.lock_before_impact and args.strike not in ("rear-left", "rear-right"):
+        parser.error("--lock-before-impact requires --strike rear-left or rear-right.")
     if args.strike and (args.layout or not (args.trial or args.rub or automatic)):
         parser.error("--strike requires a driving range trial")
     if args.repair and not (args.trial or automatic):
@@ -182,6 +186,8 @@ def main():
         flags.append("-TrackLabRain")
     if args.strike:
         flags.append(f"-TrackLabStrike={args.strike}")
+    if args.lock_before_impact:
+        flags.append("-TrackLabLockBeforeImpact")
     if args.trial or args.rub or args.crest or automatic:
         trial = "crest" if args.crest else "lap" if args.layout else "rub" if args.rub else "offset"
         flags.extend([f"-TrackLabTrial={trial}", f"-TrackLabSpeed={args.speed}"])

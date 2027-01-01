@@ -17,6 +17,7 @@ class FRaceTyreVisuals
 public:
     static double SupportRadiusCm(const UStaticMesh& Mesh, int32 Corner, double CamberRad);
     void Update(int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel);
+    static void AttachReleased(int32 Corner, UStaticMeshComponent* Skin, const FRaceWheel& Wheel);
     void Reset();
 
 private:
@@ -25,6 +26,7 @@ private:
         TWeakObjectPtr<UProceduralMeshComponent> Mesh;
         uint64 State = 0;
     };
+    static void BuildMarks(FOverlay& Overlay, int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel);
     FOverlay Tyres[4];
 };
 }

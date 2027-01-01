@@ -4,11 +4,30 @@ Open [TrackLab.uproject](../Unreal/TrackLab.uproject) with UE 5.9. Run the comma
 
 The [Editor target](../Unreal/Source/TrackLabEditor.Target.cs) builds the module used by Unreal Editor and the [uncooked game](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-unreal-engine) below. The [Game target](../Unreal/Source/TrackLab.Target.cs) builds native player code. A [standalone package](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine) also needs cooked content. The [startup map](../Unreal/Config/DefaultEngine.ini) for the game is DrivingRange. The editor itself opens Entry. Prepare the content below before launching a clean checkout.
 
+## Switch drivers
+
+From Quick drive, choose the driver beside the title or press Up from Start driving. Pick one of eight local slots and confirm **Switch**. Each driver owns all their cars' designs, input calibration, rumble, theme, FPS display, audio, track copies and benchmark records. A driver stays active when you change cars, layouts or modes. The last confirmed driver returns at startup. Save or revert an unfinished track before switching. There are no passwords or access controls. Anyone with access to this installation can inspect the files.
+
+In a writable extracted Windows build, look beside the top-level `TrackLab.exe`. Move the whole `UserData` folder to keep your drivers when replacing a preview. Close the game first and back up the destination rather than overwriting another driver's files.
+
+| File under UserData | Purpose |
+|---|---|
+| `Active.txt` | Last confirmed slot, 1–8. Invalid values return to Driver 1. |
+| `Driver-1/Preferences.ini` | Paint choices per car, audio, controls and display preferences. Other drivers have their own folders. |
+| `Driver-1/Tracks/*.tracklab` | Inspectable JSON documents. Save copy creates a new file. |
+| `Driver-1/Benchmarks/` | UTC timing reports, separate from private tracks. |
+
+The driver menu shows the active folder. If Windows cannot write beside the launcher, the packaged player normally uses `%LOCALAPPDATA%\TrackLab\Saved\UserData`. These locations have independent profiles. No automatic transfer occurs. Explicit `-UserDir`, unattended tests, editor runs and Mac use the Saved location. Engine logs, caches, system graphics settings, automated preview checks and screenshots remain engine-managed. Accepted quick graphics presets last for the current process. The game leaves earlier Workshop folders and 0.7 saves alone.
+
+## Design and test a circuit
+
+Choose **Design track** or press F4 / View. Select a point in Plan. Use Tab or the D-pad to focus **Kerb side**. Arrows, A and the minus/plus controls cycle Auto, None, Left, Right and Both in driving direction. **Auto kerbs** only changes corners set to Auto. Use **Exact position** for coordinates. Check the result in 3D and take a test drive with F5 / Menu. Use F5 / Menu, F4 / View or Esc to return. Ctrl+S or Cmd+S saves a new copy. Open lists the active driver's saved filenames. Only the chosen document is parsed. Designs at least 32 KiB load in the background. Press Esc or B to cancel without replacing the open draft. The current import limit is 1 MiB per design.
+
 ## Choose car paint
 
-Open **Paint** beside **Design track** in Quick drive or while paused. Use the arrows, stick, D-pad or Tab to preview a finish on the current car. Enter or A on a swatch moves focus to **Apply**. Confirm there to save. With a mouse, click a swatch and then **Apply**. Esc, B, **Cancel** or entering the Workshop restores the saved finish.
+Open **Paint** beside **Design track**. Browse 24 collections of nine designs from [the original catalogue](../Storage/RaceDesigns.cs) with PgUp/PgDn or LB/RB. Preview a swatch, then use C or X to customize it. Choose a race number, one sponsor, a pattern and body, trim and accent colours. The number and sponsor lists support ten-step jumps with the collection buttons. Comet is exclusive to the GT.
 
-Each car keeps its own choice in this local profile. **Original** restores the authored materials. Suncrest, Vermilion, Fern, Papaya, Gilt and Nightwave use the body and secondary colours from the [TrackLab design catalogue](../Storage/RaceDesigns.cs). The existing graphics and number panels stay in place. The paint follows damaged and separated parts, with glass, tyre lettering and exposed primer left intact. The rival keeps its original finish. If the required paint parameters are unavailable, the menu shows **Paint off** and leaves the car unchanged.
+**Review paint** returns to the preview. Confirm **Apply** to save. Leave customization and choose **Cancel** to restore the previous design. **Original** restores the authored finish. Number and sponsor are independent controls. Select None to remove added markings. Fixed exhibition graphics on some meshes are still part of the original model. Helmets and additional sponsor slots remain open.
 
 ## Tune a controller
 
@@ -36,13 +55,15 @@ The last impact frame stays visible until another impact or a reset. Its age use
 
 ## Check a Windows preview
 
-Use the [Windows preview controls and benchmark](Unreal-Preview-Windows.md). A benchmark writes one UTC-named CSV in `Saved/Benchmarks` with one row per quality attempt. Run timings separately from captures and leave fixed timestep off. A 60 FPS average alone does not establish a 16.67 ms p95.
+Use the [Windows preview controls and benchmark](Unreal-Preview-Windows.md). Look in the selected driver's `Benchmarks` folder. Each UTC CSV retains one row per quality attempt. Its companion `<stem>.<preset>.frames.json` contains consecutive frame intervals, start dimensions, scenario, machine and display context, GPU sample count and runs over 16.67 ms. The slowest 1% rate is 1000 divided by the mean duration in milliseconds of the slowest rounded-up 1% of frames. The quick recommendation uses the existing capped tolerance. It can pass below the stricter production threshold.
+
+For a separate foreground engineering sample, add `-TrackLabUncapped -TrackLabQuality=epic` to `-TrackLabBenchmark`. This disables adaptive retries and requests no frame cap. Verify actual output, VSync off, frame generation off and the active scene independently. A passing timing row cannot establish presentation or input latency. Fixed-step and offscreen captures do not qualify. [Review the full scenarios](Unreal-Feature-Matrix.md).
 
 For an automated smoke test, add `-TrackLabPreviewCheck -unattended -RenderOffScreen -NoSound` and `-UserDir=` followed by a fresh absolute profile path to the packaged launcher. The check uses the player controller to start driving, accelerate, brake and enter the workshop. Check for four PNGs and a successful `result.txt` under `Saved/PreviewCheck`. It only runs on cooked content with the explicit flags and isolated save directory. A physical controller and visible desktop still need a separate run.
 
 ## Drive a car
 
-For a two-car trial add `-TrackLabRival` to a Brands Hatch run in the player. For example, launch `TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars start eight metres apart. The guided player follows the other car. Reset to take control. The rival shares the route, terrain, weather and physics clock. A pause stops both. This trial uses matching vehicles, a single player engine mix and no race classification.
+For a two-car trial add `-TrackLabRival` to a Brands Hatch run in the player. For example, launch `TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars start eight metres apart. The guided player follows the other car. Press T or X to take control, and press again to hand back to the AI. The rival keeps driving during both changes. The rival shares the route, terrain, weather and physics clock. A pause stops both. This trial uses matching vehicles, a single player engine mix and no race classification.
 
 Build TrackLabEditor first using the instructions below. Set `BLENDER_BIN` to Blender 5.3 and `UE_ROOT` to the engine directory. The [launcher](../tools/unreal/drive.py) uses a separate local profile each time. Close any sessions holding the generated assets before preparing them. The first command checks and fetches only the [CC0 material and scenery files](../tools/unreal/asset-intake.json) for the venue. It generates car parts in background Blender, validates meshes in Unreal and starts at Brands Hatch. Later runs use the local imports. Omit `--all-cars` and use `--prepare` to build just the GT, the selected car and the scene.
 
@@ -55,7 +76,7 @@ python -B tools/unreal/drive.py --car GT --trace --repair
 python -B tools/unreal/drive.py --car Ridgeback --benchmark
 ```
 
-WASD or arrows drive and steer. S brakes before reversing. Space is the handbrake. On a controller use the left stick, triggers, B for reverse and A for handbrake. C or right shoulder switches between chase, front, TV and hood. Tab or left shoulder cycles available imports. R or Y resets. T or X starts a guided lap or a barrier strike. L or D-pad down switches layout on the [shared circuit](Unreal-Brands.md). B toggles the tyre barrier on the range. H hides the instruments. F6 shows wheel loads, alignment, temperature, wear and pickup. F7 controls the independent FPS counter.
+WASD or arrows drive and steer. S brakes before reversing. Space is the handbrake. On a controller use the left stick, triggers, B for reverse and A for handbrake. C or right shoulder switches between chase, front, TV and hood. Tab or left shoulder cycles available imports. R or Y restarts in manual mode. On a circuit, T or X switches between manual and guided driving in place. Choose Watch a lap in the menu to restart guided. On the range, T or X starts a barrier strike. L or D-pad down switches layout on the [shared circuit](Unreal-Brands.md). B toggles the tyre barrier on the range. H hides the instruments. F6 shows wheel loads, alignment, temperature, wear and pickup. F7 controls the independent FPS counter.
 
 The [driving notes](Unreal-Driving.md) explain the tyre model and collision limits. The range trial uses an offset tyre stack and physical debris. The circuit includes timing, kerbs, run-off and indexed track barriers. The benchmark restarts the same input sequence for each quality tier. Fixed-step captures and headless traces cannot measure real-time game performance. `--movie` writes a silent frame sequence for inspection.
 

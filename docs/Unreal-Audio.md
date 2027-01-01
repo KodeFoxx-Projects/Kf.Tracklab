@@ -1,12 +1,25 @@
 # Unreal driving audio
 
-[TrackLabAudio.cpp](../Unreal/Source/TrackLab/TrackLabAudio.cpp) generates stereo PCM16 at 48 kHz. The game thread snapshots the drivetrain, wheel loads, slip, surface and impacts. The audio thread owns the oscillators, filters and envelopes. No external sound pack or music is required.
+[TrackLabAudio.cpp](../Unreal/Source/TrackLab/TrackLabAudio.cpp) generates stereo PCM16 at 48 kHz. The game thread snapshots the drivetrain, wheel loads, slip, surface and impacts. The audio thread owns the oscillators, filters and envelopes. The Unreal preview needs no external sound pack, speech files or music.
+
+## Driver settings and controls
+
+- In **Quick drive** or **Paused**, open **Settings**. Use **Volume** to adjust the level in five-point steps and **Sound** to toggle mute. Use left and right on the keyboard or controller, or click the corresponding half of the row. During driving, **M** toggles mute and `[` and `]` adjust the level.
+- Each [local driver](Unreal-Desktop.md#switch-drivers) starts at 65% with sound on. Mute and volume are saved separately in the driver's `Preferences.ini`. Raising the level leaves mute engaged. If the level is zero, unmuting alone still gives silence. Changing cars or liveries keeps the same preferences.
+- The session menu and Workshop editor fade driving audio out. Resume driving or start a Workshop test to hear the current mix. In a circuit session, **T** or the controller's **X** button exchanges control with the guide in place. The engine follows the same player car. The optional rival has no independent engine mix.
+- The [Godot sound guide](Sound-and-interface.md) describes a mix desk, music and team radio. The Unreal preview has one driving mix. **F6** opens diagnostics. There is no driver voice selector, spoken radio, menu soundtrack or recorded audio replay. **Watch a lap** drives the simulation live.
+
+### Check a driver switch
+
+With the [desktop development build](Unreal-Desktop.md) and prepared GT and Indy assets, run `python -B tools/unreal/check_desktop.py --profiles --size 960x600`. Repeat at `1440x900`. The [test](../tools/unreal/check_desktop.py) uses a fresh user directory for each size and keeps that directory through two restarts.
+
+Driver 1 is muted at 60%. An unsaved Workshop edit blocks switching, so those values must remain active. After saving, Driver 2 starts unmuted at 65%. The test changes the GT paint, restarts, tries and cancels a gamepad colour edit, then switches back to Driver 1. Check for mute at 60% again. The test runs with `-NoSound` and measures saved settings and control state. For a listening check, repeat the switches with sound enabled and drive after each switch.
 
 ## What to listen for
 
-- Engine pitch follows the four-stroke firing rate for four, six or eight cylinders. Load changes the exhaust harmonics. Shifts briefly cut the engine level. The close camera softens high frequencies.
+- Engine pitch follows a four-stroke firing rate. The four-cylinder mix covers Fun Cup and Clio. The six-cylinder mix covers Vela, Ironvale, M2, Kessel, Boreal, Montier and Aster. The other 14 cars use the eight-cylinder mix. Load changes the exhaust harmonics. Shifts briefly cut the engine level. The chase, front, TV and hood views all use exterior sound.
 - Each tyre contributes to its side. Grass rustles, gravel adds intermittent stone hits and dirt blends both at reduced level. Kerb height affects a synthetic rumble at two pulses per metre up to 65 m/s. A braked, nearly stationary rim at high slip produces a rubber rasp in place of slide squeal. Unloaded and detached wheels contribute neither.
-- Rain patter follows the same wetness used for visible rain, even at rest. It recedes with speed as tyre spray rises. The open Vela cockpit receives less patter. The Workshop keeps the wheels dry.
+- Rain patter fades out when rain stops. Wet tyres keep throwing spray until the road dries. The open Vela and Montier cockpits receive less patter than the enclosed Aster canopy. The Workshop stays dry.
 - Energy loss sets the thump, peak load sharpens its attack and the struck corner sets the stereo balance. The range tyre stack is damped. Circuit steel rails ring, the pit wall hits harder and another vehicle has a shorter, softer edge. These are sound profiles for the known obstacle IDs.
 - The [contact solver](../Unreal/Source/TrackLab/RaceDynamics.cpp) reports peak sliding friction power on each side per frame, even below the damage threshold. The scrape fades when sliding stops. Tyre skid and lock remain independent.
 - Loose parts use Chaos hit notifications. Normal impulse, part mass, side and distance shape each bounce. Low support impulses are ignored. A bounce never repeats the original tear or shatter.
@@ -34,7 +47,7 @@ Before the change, gravel and grass, lock and slide, glancing and normal strikes
 
 ## Braking and returning to pavement
 
-A locked wheel at the frame's peak slip work triggers the brake rasp even if the rim recovers by the final physics step. It replaces that tyre's slide voice. Once the wheel rolls again, each pass of the worn patch excites a low thump. Its level follows load, rolling speed and the square root of lock damage. The mixer estimates the next contact from rim speed and radius, then corrects the phase from wheel rotation relative to the flat spot.
+A locked wheel at the frame's peak slip work triggers the brake rasp even if the rim recovers by the final physics step. It replaces that tyre's slide squeal. Once the wheel rolls again, each pass of the worn patch excites a low thump. Its level follows load, rolling speed and the square root of lock damage. The mixer estimates the next contact from rim speed and radius, then corrects the phase from wheel rotation relative to the flat spot.
 
 On asphalt and kerbs, retained grass rustles while retained soil produces dry grit or a softer wet slap. The [pickup model](../Unreal/Source/TrackLab/TyrePickup.h) stores soil and gravel together. Wetness determines the blend. The existing surface voices cover direct off-road contact. Stopped, locked, unloaded and detached wheels add no rolling patch or retained debris sound.
 
@@ -66,7 +79,7 @@ A front panel hanging on a single pin produces a short crease driven by hinge wo
 
 For the comparison below, inject each separation individually at 85 kJ. In a separate pass inject each rebound at the same 1.4 kg, 6 N·s and 2 m so only the material changes. Measure the first 100 ms against the dry baseline. All four left-side releases and rebounds left the right channel unchanged.
 
-| Voice | Separation RMS | Rebound RMS |
+| Part | Separation RMS | Rebound RMS |
 |---|---:|---:|
 | Front panel | −22.73 dBFS | −32.58 dBFS |
 | Lens | −22.33 dBFS | −30.74 dBFS |
@@ -103,4 +116,4 @@ Across 30, 60 and 120 Hz animation samples, the last active gun frame varied by 
 
 ## Remaining checks
 
-The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Listen for tool timing against the visible wrench and cloth in a real stop. Vehicle-specific recordings and radio cues remain separate work. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.
+The circuit and Workshop currently supply asphalt, grass and kerbs. Dirt and gravel were injected in the offline check. Verify live Chaos callbacks and compare the timing of front and rear debris against the first bounce. Listen for tool timing against the visible wrench and cloth in a real stop. Verify packaged Windows and macOS playback on speakers and headphones, including rapid mute, pause, focus loss and recovery. The offline checks measure the generator before Unreal mixing and device buffering.

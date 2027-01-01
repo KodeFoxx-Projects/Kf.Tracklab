@@ -1,4 +1,17 @@
 #include "CoreMinimal.h"
 #include "Modules/ModuleManager.h"
+#include "TrackLabLoadingScreen.h"
 
-IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, TrackLab, "TrackLab");
+class FTrackLabModule final : public FDefaultGameModuleImpl
+{
+public:
+    virtual void StartupModule() override
+    {
+        FDefaultGameModuleImpl::StartupModule();
+#if PLATFORM_WINDOWS && !UE_SERVER
+        TrackLab::ShowStartupScreen();
+#endif
+    }
+};
+
+IMPLEMENT_PRIMARY_GAME_MODULE(FTrackLabModule, TrackLab, "TrackLab");

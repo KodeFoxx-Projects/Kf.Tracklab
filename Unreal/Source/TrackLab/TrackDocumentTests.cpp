@@ -36,15 +36,20 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     TestTrue(TEXT("Invalid angle and width leave the document intact"),
              !Doc.SetPoint(0,P) && !Doc.SetWidth(.5) && !Doc.Dirty());
 
-    const FString Dir = FPaths::AutomationTransientDir();
-    IFileManager::Get().MakeDirectory(*Dir,true);
     const FString Key = FGuid::NewGuid().ToString();
-    const FString Input = Dir / (Key + TEXT("-source.tracklab"));
-    const FString Output = Dir / (Key + TEXT("-copy.tracklab"));
+    const FString Profile = FPaths::ConvertRelativePathToFull(FPaths::AutomationTransientDir() / Key);
+    const FString Dir = Profile / TEXT("Tracks");
+    if (!TestTrue(TEXT("Create isolated track folder"),IFileManager::Get().MakeDirectory(*Dir,true))) return false;
+    const FString Input = Dir / TEXT("source.tracklab");
+    const FString Output = Dir / TEXT("copy.tracklab");
+    const FString Other = Dir / TEXT("unrelated.json");
     ON_SCOPE_EXIT
     {
         IFileManager::Get().Delete(*Input);
         IFileManager::Get().Delete(*Output);
+        IFileManager::Get().Delete(*Other);
+        IFileManager::Get().DeleteDirectory(*Dir,false,false);
+        IFileManager::Get().DeleteDirectory(*Profile,false,false);
     };
     const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
     const auto Write = [&](const FString& Text)
@@ -55,19 +60,33 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Insert before pit keeps original point identity"),
         Doc.InsertPoint(1,{0.,-120.,0.}) && Doc.Get().PitSegment == 3 && Doc.Get().Points.Num() == 5)) return false;
     P = Doc.Get().Points[2];
+    TestTrue(TEXT("Manual kerbs follow their point through an insertion"),
+             Doc.Get().bAutoKerbs && P.Kerb==ETrackKerb::Both && Doc.Get().Points[3].Kerb==ETrackKerb::None);
+    P.Kerb = ETrackKerb::Left;
     P.Elevation = 6.;
     P.Banking = 3.;
     P.Width = 14.;
     TestTrue(TEXT("Change corner profile"),Doc.SetPoint(2,P) && Doc.Dirty());
+    TestTrue(TEXT("Auto placement toggles independently of the manual side"),
+             Doc.SetAutoKerbs(false) && Doc.Undo() && Doc.Get().bAutoKerbs &&
+             Doc.Redo() && !Doc.Get().bAutoKerbs && Doc.Get().Points[2].Kerb==ETrackKerb::Left);
     TestTrue(TEXT("Refuse to replace source"),!Doc.ExportNew(Input) && Doc.Dirty());
     FString Text;
     TestTrue(TEXT("Source bytes preserved"),FFileHelper::LoadFileToString(Text,*Input) && Text.Equals(Fixture,ESearchCase::CaseSensitive));
     if (!TestTrue(TEXT("Write a separate design"), Doc.ExportNew(Output) && !Doc.Dirty())) return false;
+    TArray<FString> Files;
+    TestTrue(TEXT("Only circuit names in this profile, in descending order"),
+             FFileHelper::SaveStringToFile(TEXT("{}"),*Other) && Doc.ListFiles(Dir,Files) &&
+             Files.Num()==2 && Files[0]==TEXT("source.tracklab") && Files[1]==TEXT("copy.tracklab"));
+    TestTrue(TEXT("Unavailable profile never falls back to relative paths or stale entries"),
+             !Doc.ListFiles(FString(),Files) && Files.IsEmpty());
     TestTrue(TEXT("Retain material and scenery"),FFileHelper::LoadFileToString(Text,*Output) &&
              Text.Contains(TEXT("steelRail")) && Text.Contains(TEXT("treeVariant")) &&
              Text.Contains(TEXT("rolling")) && Text.Contains(TEXT("rivers")));
     FTrackDocument Reopened;
     TestTrue(TEXT("Reopen path and banked corner"),Reopened.Import(Output) && Reopened.Get().Points.Num() == 5 &&
+             !Reopened.Get().bAutoKerbs && Reopened.Get().Points[2].Kerb==ETrackKerb::Left &&
+             Reopened.Get().Points[3].Kerb==ETrackKerb::None &&
              Reopened.Get().Points[2].Width == 14. && Reopened.Get().Points[2].Banking == 3. &&
              Reopened.Get().Points[2].Elevation == 6. && Reopened.Get().Name == TEXT("Circuit Å"));
     const FTrackDesign Saved = Doc.Get();
@@ -77,6 +96,29 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         const FString Bad = Fixture.Replace(TEXT("\"version\":1"), Replacement);
         TestTrue(TEXT("Invalid import leaves live state alone"),Write(Bad) && !Doc.Import(Input) && Doc.Get() == Saved);
     }
+    TestTrue(TEXT("Oversized copy leaves draft and undo history intact"),
+             Doc.Rename(TEXT("Unsaved edit")) && Write(FString::ChrN(1024*1024+1,TEXT(' '))) &&
+             !Doc.Import(Input) && Doc.Dirty() && Doc.Get().Name==TEXT("Unsaved edit") &&
+             Doc.Undo() && Doc.Get()==Saved);
+    FTrackLoad Load;
+    TestFalse(TEXT("Small circuits open inline"),Load.StartLarge(Output,1));
+    if (!TestTrue(TEXT("Generate a large copy"),Write(Fixture+FString::ChrN(32768,TEXT(' '))))) return false;
+    FString Error;
+    using ELoad = FTrackLoad::EResult;
+    const auto ReadCopy = [&]()
+    {
+        if (!Load.StartLarge(Input,1)) return false;
+        const double Deadline = FPlatformTime::Seconds()+5.;
+        while (!Load.IsReady() && FPlatformTime::Seconds()<Deadline) FPlatformProcess::SleepNoStats(.001f);
+        return Load.IsReady();
+    };
+    TestTrue(TEXT("Accept only the completed validated copy"),ReadCopy() && Doc.Get()==Saved &&
+             Load.Poll(1,Doc,Error)==ELoad::Opened && !Doc.Dirty() &&
+             Doc.Get().Name==TEXT("Circuit Å") && Doc.Get().Points.Num()==4);
+    TestTrue(TEXT("A driver change drops the pending load and preserves the draft"),
+             Doc.Rename(TEXT("Next draft")) && ReadCopy() &&
+             Load.Poll(2,Doc,Error)==ELoad::Cancelled && Load.Poll(1,Doc,Error)==ELoad::Cancelled &&
+             Doc.Get().Name==TEXT("Next draft") && Doc.Undo());
     return !HasAnyErrors();
 }
 #endif

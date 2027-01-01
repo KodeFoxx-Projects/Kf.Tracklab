@@ -83,12 +83,13 @@ struct FMarks
         Vertex(Angle + Arc * .17, Across + Width, -.035);
     }
 
-    void Submit(UProceduralMeshComponent* Mesh)
+    void Submit(UProceduralMeshComponent* Mesh, bool bSnapshot)
     {
         check(!P.IsEmpty() && P.Num() <= 5 * Capacity);
         // Keep one persistent vertex/index buffer, collapsing unused triangles.
         const FVector Collapsed = P[0];
-        while (P.Num() < 5 * Capacity)
+        // A released wheel never grows new marks, so omit the unused buffer.
+        while (!bSnapshot && P.Num() < 5 * Capacity)
         {
             P.Add(Collapsed);
             N.Add(FVector::UpVector);
@@ -97,7 +98,7 @@ struct FMarks
         if (Mesh->GetNumSections() == 0)
         {
             TArray<int32> Indices;
-            Indices.Reserve(12 * Capacity);
+            Indices.Reserve(12 * (P.Num()/5));
             for (int32 I=0; I<P.Num(); I+=5)
                 Indices.Append({I,I+1,I+2, I,I+2,I+3, I,I+3,I+4, I,I+4,I+1});
             Mesh->CreateMeshSection(0,P,Indices,N,{},Colors,{},false);
@@ -145,8 +146,29 @@ double TrackLab::FRaceTyreVisuals::SupportRadiusCm(const UStaticMesh& Mesh, int3
 
 void TrackLab::FRaceTyreVisuals::Update(int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel)
 {
-    if (Corner < 0 || Corner >= 4 || !Hub || !Hub->GetStaticMesh()) return;
-    FOverlay& Overlay = Tyres[Corner];
+    if (Corner < 0 || Corner >= 4) return;
+    auto& Overlay = Tyres[Corner];
+    if (Wheel.bWheelReleased)
+    {
+        if (auto* Mesh = Overlay.Mesh.Get()) Mesh->DestroyComponent();
+        Overlay = {};
+        return;
+    }
+    BuildMarks(Overlay,Corner,Hub,Wheel);
+}
+
+void TrackLab::FRaceTyreVisuals::AttachReleased(int32 Corner, UStaticMeshComponent* Skin, const FRaceWheel& Wheel)
+{
+    if (Corner < 0 || Corner >= 4 || !Wheel.bWheelReleased) return;
+    // Register the snapshot under the loose actor. Repairing the car or
+    // changing its tyres must never update this wheel again.
+    FOverlay Snapshot;
+    BuildMarks(Snapshot,Corner,Skin,Wheel);
+}
+
+void TrackLab::FRaceTyreVisuals::BuildMarks(FOverlay& Overlay, int32 Corner, UStaticMeshComponent* Hub, const FRaceWheel& Wheel)
+{
+    if (!Hub || !Hub->GetStaticMesh()) return;
     auto Steps = [](double Value, int32 Count)
     {
         return FMath::RoundToInt(FMath::Clamp(Value,0.,1.) * Count);
@@ -156,11 +178,10 @@ void TrackLab::FRaceTyreVisuals::Update(int32 Corner, UStaticMeshComponent* Hub,
     const int32 Wear = Steps(Wheel.Wear, 16);
     const int32 Flat = Steps(FMath::Sqrt(FMath::Max(0.,Wheel.LockDamage)), 16);
     const bool bLoose = Wheel.Surface == ERaceSurface::Dirt || Wheel.Surface == ERaceSurface::Gravel;
-    const int32 Dust = bLoose && Wheel.LoadN > 20. ? Steps((1.-Wheel.Wetness) *
+    const int32 Dust = bLoose && !Wheel.bWheelReleased && Wheel.LoadN > 20. ? Steps((1.-Wheel.Wetness) *
         FMath::Clamp((FMath::Abs(Wheel.RimMps)-1.)/18.,0.,1.),4) : 0;
     const int32 Patch = Flat ? FMath::RoundToInt((Wheel.FlatSpotRad + UE_DOUBLE_PI) * 64.) : 0;
-    const uint64 State = Wheel.bWheelReleased ? 0 :
-        uint64(Grass) | (uint64(Dirt)<<5) | (uint64(Wear)<<10) | (uint64(Flat)<<15) |
+    const uint64 State = uint64(Grass) | (uint64(Dirt)<<5) | (uint64(Wear)<<10) | (uint64(Flat)<<15) |
         (uint64(Dust)<<20) | (uint64(Patch)<<23);
     if (Overlay.State == State) return;
     Overlay.State = State;
@@ -214,7 +235,7 @@ void TrackLab::FRaceTyreVisuals::Update(int32 Corner, UStaticMeshComponent* Hub,
                        .054,.012,.12,I%3 ? FColor(24,22,19) : FColor(17,16,15));
         }
     }
-    Marks.Submit(Mesh);
+    Marks.Submit(Mesh,Wheel.bWheelReleased);
 }
 
 void TrackLab::FRaceTyreVisuals::Reset()

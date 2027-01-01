@@ -7,6 +7,7 @@
 #include "RacePad.h"
 #include "TrackLabTread.h"
 #include "TrackLabPaint.h"
+#include "CarPaint.h"
 #include "TrackLabDrive.generated.h"
 
 class ACameraActor;
@@ -36,10 +37,14 @@ public:
     void RestartBenchmark();
     void WorkshopDrive(AWorkshopTerrain* Site);
     void CycleModel(int32 Direction);
-    int32 SavedPaint() const { return AppliedPaint; }
-    int32 CurrentPaint() const { return DraftPaint; }
+    int32 SavedPaint() const { return AppliedPaint.Choice; }
+    int32 CurrentPaint() const { return DraftPaint.Choice; }
     bool CanPaint() const { return bPaintAvailable; }
+    const TrackLab::FLivery& CurrentLivery() const { return DraftPaint; }
+    void PreviewLivery(const TrackLab::FLivery& Design);
     void PreviewPaint(int32 Choice);
+    void ReloadDriver();
+    void LoadControls();
     void FinishPaint(bool bApply);
     void SelectLayout(int32 Direction);
     void StartTrial(bool bGuided);
@@ -69,6 +74,7 @@ public:
     bool bDemo = false;
     bool bGuide = true;
     bool bTelemetry = false;
+    bool bScriptedBenchmark = false;
     TrackLab::FRaceRoute Route;
     TrackLab::FRacePoint Road;
     bool bCircuit = false;
@@ -147,16 +153,23 @@ private:
     bool bControlTrial = false;
     int32 StrikeSide = -1;
     bool bRearTrial = false;
+    bool bLockBeforeImpact = false;
     bool bBarrier = true;
     FString Scenario;
     bool bCrestTrial = false;
 
     UStaticMeshComponent* MakeMesh(UStaticMesh* Asset);
     int32 ModelIndex = 0;
-    int32 AppliedPaint = 0, DraftPaint = 0;
+    TrackLab::FLivery AppliedPaint, DraftPaint;
     bool bPaintAvailable = false;
     void LoadPaint();
-    bool SetPaint(int32 Choice);
+    void RestoreGraphics();
+    void PositionGraphics(const FTransform& Chassis);
+    TWeakObjectPtr<class UDecalComponent> RacePlates[2];
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PatternMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PlateMaterial;
+    void RefreshGraphics(const TrackLab::FLivery& Design);
+    bool SetPaint(const TrackLab::FLivery& Design);
     bool LoadModel(int32 Index);
     void ResetRun();
     void UpdateLap(double PreviousM);

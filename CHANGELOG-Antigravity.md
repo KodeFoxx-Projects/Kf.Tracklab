@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex handover. Added eight local drivers, per-car liveries from 216 designs, a background loader for dense circuits, editable kerb sides and a Windows startup screen. Kept flat spots on released wheels, corrected cabin and rain audio, added bidirectional AI handoff and recorded ordered benchmark intervals. Verified 23 Windows Unreal automation cases, two three-launch profile tests and a 1 MiB workshop round trip. Physical controls, listening, packaged storage and Mac remain open (#325, #333, #335–338, #351, #353, #355).
+
 Codex handover. Changed severe scrape direction and distribution on the GT, Clio, M2 and Apex. Regenerated and imported all 166 mesh entries for these four models. Verified all 938 vehicle mesh names and pivots against their manifests and 23 paint profiles against their exports. The updated roster removes 36,397 triangles and five material slots. Crash appearance remains under review (#325, #341, #343).
 
 Codex handover. Linked the [visual guide](docs/AAA_Racing_Game_Visual_Quality_and_Implementation_Guide.pdf) to [12 baseline workflows and 19 benchmark scenarios](docs/Unreal-Feature-Matrix.md). Production approval requires 9.5/10 in every category. Guided laps and concepts remain separate from player evidence (#324, #325, #337, #353–355).
