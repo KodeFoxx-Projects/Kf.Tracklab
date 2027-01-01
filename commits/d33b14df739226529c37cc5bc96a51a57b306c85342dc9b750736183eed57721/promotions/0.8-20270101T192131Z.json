@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "d33b14df739226529c37cc5bc96a51a57b306c85342dc9b750736183eed57721",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T192131Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows UE 23 tests, driver and livery reopens at two sizes, large design cancellation and 10 handoff samples. No hardware sign-off."
+}
