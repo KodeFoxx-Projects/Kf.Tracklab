@@ -7,6 +7,7 @@
 *.mp3 binary
 *.ogg binary
 *.ogv binary
+*.pdf binary
 *.png binary
 *.ttf binary
 *.wav binary

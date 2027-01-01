@@ -4,7 +4,9 @@
 
 **Unreal Engine 5.9 is the sole shipping player target for Windows x64 and macOS.** It will run the simulation, graphics, sound, replay and in-game designer. Blender supplies original models. Godot is optional for historical comparisons. Its builds cannot qualify an Unreal milestone.
 
-Build 132 isolates the legacy preview profile. The downloadable game remains 0.7 build 131. [Build the native Unreal project and inspect a tyre](Unreal-Desktop.md). The first packaged lap and hardware reviews are pending.
+[Visual quality guide (PDF)](AAA_Racing_Game_Visual_Quality_and_Implementation_Guide.pdf) · [Feature and evidence matrix](Unreal-Feature-Matrix.md)
+
+Build 131 remains the stable 0.7 release. [Windows Preview 1](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.1) is an early Unreal build. The separate 79f4400 candidate completed four unattended packaged laps with the GT and Fun Cup on dry Indy and wet GP. Hands-on reviews and full performance qualification remain open. [Build the native Unreal project and inspect a tyre](Unreal-Desktop.md).
 
 The [wheel and tyre plan](Unreal-Tyre-Wear.md) builds on the [vehicle and crash trials](Unreal-Physics.md). Use [one shared world per venue](Unreal-Venues.md) and layer [weather, water and vegetation](Unreal-Living-World.md) over the selected route. Review [assets](Unreal-Assets.md), [Fab entitlements](Unreal-Fab.md) and [sound and interface candidates](Unreal-Audio-and-UI.md) before adoption. Keep the acquisition budget at €0.
 
