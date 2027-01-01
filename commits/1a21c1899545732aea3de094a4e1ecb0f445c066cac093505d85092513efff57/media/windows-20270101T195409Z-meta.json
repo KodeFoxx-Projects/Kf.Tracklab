@@ -1,0 +1,13 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T195409Z",
+  "caption": "Windows Unreal 5.9 Development DX12 1440 x 900 fixed 60 Hz. Wet two-car Indy lap with transparent HUD.",
+  "files": [
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195409Z-WetTower-Range-FunCup-02.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195409Z-WetTower-Range-FunCup-04.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195409Z-WetTower-Range-FunCup-06.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T195409Z-WetTower-Range-FunCup-08.png"
+  ]
+}
