@@ -1,0 +1,21 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T232932Z",
+  "caption": "Windows x64 Preview 5 Shipping DX12 1440x900 offscreen muted. Boot and guided laps at Brands Hatch with rival, separate wet timing companion images.",
+  "files": [
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-01-Menu.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-02-Drive.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-03-Brake.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-04-Workshop.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-GT-00.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-GT-08.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-FunCup-00.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-FunCup-02.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-FunCup-04.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Shipping5-Range-FunCup-08.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Time5-Range-GT-00.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T232932Z-Time5-Range-GT-01.png"
+  ]
+}
