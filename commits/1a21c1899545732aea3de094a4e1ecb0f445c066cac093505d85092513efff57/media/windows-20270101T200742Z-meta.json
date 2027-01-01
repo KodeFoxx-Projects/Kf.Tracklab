@@ -1,0 +1,18 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T200742Z",
+  "caption": "Windows x64 Shipping Preview 2 candidate, 1440 x 900 DX12 offscreen, fixed time step, muted. Dry Indy and wet GP guided laps plus dry GT left offset strike. Disposable profiles.",
+  "files": [
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Collision-Range-GT-00.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Collision-Range-GT-04.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Collision-Range-GT-07.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-GP-Range-FunCup-04.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-GP-Range-FunCup-08.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-GP-Range-GT-08.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Indy-Range-FunCup-08.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Indy-Range-GT-04.png",
+    "commits/1a21c1899545732aea3de094a4e1ecb0f445c066cac093505d85092513efff57/media/windows-20270101T200742Z-Shipping-Indy-Range-GT-08.png"
+  ]
+}
