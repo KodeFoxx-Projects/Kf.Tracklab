@@ -37,15 +37,15 @@ void ATrackLabHUD::DrawImpactDiagnostics(const ATrackLabDrive& Run)
 {
     using namespace TrackLab;
     const auto& T=Theme(ThemeIndex);
-    // Reserve room for the bottom driving guide even at 960 x 540.
-    const float S=FMath::Min(Canvas->SizeY/560.f,
-        FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/800.f),1.f,2.f));
-    const float X=20*S, Y=(Run.bGuide ? 70.f : 20.f)*S;
+    // Match the overview. Keep the timing tower and the road centre clear.
+    const float S=FMath::Min3(Canvas->SizeX/1160.f,Canvas->SizeY/590.f,2.f);
+    const float X=Canvas->SizeX-494*S, Y=70*FMath::Max(1.f,S);
+    const FLinearColor Detail=FMath::Lerp(T.Muted,T.Text,.78f);
     const auto Text=[&](const FString& Value,float U,float V,float Width,bool bStrong=false,float Align=0.f)
     {
-        Type(Value,X+U*S,Y+V*S,16*S,bStrong ? T.Text : T.Muted,Width*S,Align,bStrong);
+        Type(Value,X+U*S,Y+V*S,16*S,bStrong ? T.Text : Detail,Width*S,Align,bStrong);
     };
-    RoundPanel(X,Y,474*S,374*S,14*S,T.Base);
+    RoundPanel(X,Y,474*S,374*S,14*S,T.Base.CopyWithNewOpacity(.8f));
     Text(TEXT("Impact and suspension"),14,21,199,true);
     Text(bUsingPad ? TEXT("R3  Overview    L3 + R3  Close") : TEXT("I  Overview    F6  Close"),460,21,238,false,1.f);
     const auto& Car=Run.Car;
@@ -56,7 +56,7 @@ void ATrackLabHUD::DrawImpactDiagnostics(const ATrackLabDrive& Run)
     for (int32 J=0; J<8; ++J)
     {
         const float V=74.f+24.f*J;
-        if (J%2==0) RoundPanel(X+8*S,Y+(V-12)*S,458*S,24*S,6*S,T.Surface);
+        if (J%2==0) RoundPanel(X+8*S,Y+(V-12)*S,458*S,24*S,6*S,T.Surface.CopyWithNewOpacity(.23f));
         Text(Labels[J],14,V,108);
     }
     bool bLost=false;
@@ -85,7 +85,7 @@ void ATrackLabHUD::DrawImpactDiagnostics(const ATrackLabDrive& Run)
     }
     Text(bLost ? TEXT("Lost wheel columns show floor load and drag.") :
                  TEXT("Load at tyre contact. Drag at the hub."),14,268,446);
-    RoundPanel(X+8*S,Y+286*S,458*S,80*S,8*S,T.Well);
+    RoundPanel(X+8*S,Y+286*S,458*S,80*S,8*S,T.Well.CopyWithNewOpacity(.3f));
     const auto& Hit=Run.LastImpact;
     if (Hit.Time<0.)
     {

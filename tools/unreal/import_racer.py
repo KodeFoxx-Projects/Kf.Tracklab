@@ -22,7 +22,7 @@ QUARTERS = os.environ.get('TRACKLAB_IMPORT_QUARTERS')=='1'
 STAGE = ROOT / '.tools' / ('racers-quarters' if QUARTERS else 'racers')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
           'Montier','Aster','Volante','Mirage','Nightjar','Breakwater','Firewatch','Copperhead',
-          'Icebreaker','Sandcat','Thunderhead','Sawtooth','WildComet','Brands','Pits','Wildlife','Crew')
+          'Icebreaker','Sandcat','Thunderhead','Sawtooth','WildComet','Brands','Pits','Wildlife','Crew','Flatbed')
 
 
 def paint_skin(path):
@@ -320,7 +320,7 @@ def launch():
     args = parser.parse_args()
     models = args.models
     QUARTERS = args.quarters
-    if QUARTERS and set(models).intersection(('Brands','Pits','Wildlife','Crew')):
+    if QUARTERS and set(models).intersection(('Brands','Pits','Wildlife','Crew','Flatbed')):
         parser.error('Only race vehicles have body quarters')
     STAGE = ROOT/'.tools'/('racers-quarters' if QUARTERS else 'racers')
     if not os.environ.get('UE_ROOT'):

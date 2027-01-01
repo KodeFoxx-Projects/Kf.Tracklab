@@ -2,6 +2,8 @@
 
 [Port tracker](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/324) · [Vehicle review](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325) · [Manual player tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330) · [Published 0.7 baseline](Release-0.7.md)
 
+[Whole gameplay and visual review · #356](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/356) applies to every player-facing change. Run the affected part of the [whole-session review](Unreal-Feature-Matrix.md#whole-session-review) in both directions. Keep the complete session open until the links work together.
+
 **Unreal Engine 5.9 is the sole shipping player target for Windows x64 and macOS.** It will run the simulation, graphics, sound, replay and in-game designer. Blender supplies original models. Godot is optional for historical comparisons. Its builds cannot qualify an Unreal milestone.
 
 [Visual quality guide (PDF)](AAA_Racing_Game_Visual_Quality_and_Implementation_Guide.pdf) · [Feature and evidence matrix](Unreal-Feature-Matrix.md)

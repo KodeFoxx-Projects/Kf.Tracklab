@@ -427,18 +427,21 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             if (bLost) Report(true,TEXT("Controller disconnected. Returned to design."));
             return;
         }
-        Paint.Rect({0,H-59,W,59},T.Base);
-        Paint.Label(TEXT("TEST DRIVE"),20,H-29,21,T.Text,122);
-        Paint.Rect({154,H-48,36,37},T.Primary);
+        Paint.Rect({12,H-59,438,49},T.Base.CopyWithNewOpacity(.74f));
+        Paint.Label(TEXT("TEST DRIVE"),24,H-34,21,T.Text,122);
+        Paint.Rect({154,H-53,36,37},T.Primary);
         Paint.Label(Run.Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run.Car.Gear),
-                    172,H-29,23,T.OnPrimary,30,.5f);
-        Paint.Label(FString::Printf(TEXT("%.0f km/h"),Run.Car.SpeedMps*3.6),203,H-29,22,T.Text,112);
+                    172,H-34,23,T.OnPrimary,30,.5f);
+        Paint.Label(FString::Printf(TEXT("%.0f km/h"),Run.Car.SpeedMps*3.6),203,H-34,22,T.Text,112);
         const FString Level = !Run.Audio || Run.Audio->IsMuted() ? FString(TEXT("Muted")) :
             Run.Audio->VolumePercent()==0 ? FString(TEXT("Silent")) :
             FString::Printf(TEXT("Sound %d%%"),Run.Audio->VolumePercent());
-        Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-29,16,T.Muted,119);
-        Paint.Label(bPad ? TEXT("RT / LT   Drive / brake     B   Reverse     Y   Restart     RB   Camera     Menu   Design") :
-            TEXT("WASD   Drive     S   Reverse     R   Restart     C   Camera     Esc   Return to design"),W-22,H-29,18,T.Text,W-480,1.f);
+        Paint.Label(bPad ? Level : TEXT("M   ")+Level,325,H-34,16,T.Text,112);
+        Paint.Rect({W-450,H-59,438,49},T.Base.CopyWithNewOpacity(.66f));
+        Paint.Label(bPad ? TEXT("RT / LT   Drive / brake     B   Reverse     A   Handbrake") :
+            TEXT("WASD   Drive     S   Reverse     Space   Handbrake"),W-26,H-45,17,T.Text,410,1.f);
+        Paint.Label(bPad ? TEXT("Y   Restart     RB   Camera     Menu   Design") :
+            TEXT("R   Restart     C   Camera     Esc   Return to design"),W-26,H-24,17,T.Text,410,1.f);
         return;
     }
     const FVector Origin = Venue->GetActorLocation();

@@ -1,13 +1,19 @@
 # Unreal driving audio
 
-[TrackLabAudio.cpp](../Unreal/Source/TrackLab/TrackLabAudio.cpp) generates stereo PCM16 at 48 kHz. The game thread snapshots the drivetrain, wheel loads, slip, surface and impacts. The audio thread owns the oscillators, filters and envelopes. The Unreal preview needs no external sound pack, speech files or music.
+[TrackLabAudio.cpp](../Unreal/Source/TrackLab/TrackLabAudio.cpp) generates stereo PCM16 at 48 kHz. The game thread snapshots the drivetrain, wheel loads, slip, surface and impacts. The audio thread owns the oscillators, filters and envelopes. The preview includes three recorded engineer calls. It needs no external audio installation.
 
 ## Driver settings and controls
 
 - In **Quick drive** or **Paused**, open **Settings**. Use **Volume** to adjust the level in five-point steps and **Sound** to toggle mute. Use left and right on the keyboard or controller, or click the corresponding half of the row. During driving, **M** toggles mute and `[` and `]` adjust the level.
 - Each [local driver](Unreal-Desktop.md#switch-drivers) starts at 65% with sound on. Mute and volume are saved separately in the driver's `Preferences.ini`. Raising the level leaves mute engaged. If the level is zero, unmuting alone still gives silence. Changing cars or liveries keeps the same preferences.
 - The session menu and Workshop editor fade driving audio out. Resume driving or start a Workshop test to hear the current mix. In a circuit session, **T** or the controller's **X** button exchanges control with the guide in place. The engine follows the same player car. The optional rival has no independent engine mix.
-- The [Godot sound guide](Sound-and-interface.md) describes a mix desk, music and team radio. The Unreal preview has one driving mix. **F6** opens diagnostics. There is no driver voice selector, spoken radio, menu soundtrack or recorded audio replay. **Watch a lap** drives the simulation live.
+- The [Godot sound guide](Sound-and-interface.md) describes a mix desk, music and team radio. The Unreal preview has one driving mix. **F6** opens diagnostics. There is no driver voice selector, menu soundtrack or recorded audio replay. **Watch a lap** drives the simulation live.
+
+### Recovery radio
+
+When a wheel detaches or the suspension breaks in manual circuit driving, the engineer advises a safe stop. Press **G** or pause and choose **Call flatbed**. Confirming ends the current lap. The engineer confirms dispatch when the car stops and reports when the car is secured. Captions follow the recovery state even with sound muted. Space or A requests a skip, which waits for the car to stop.
+
+The [radio preparation tool](../tools/unreal/prepare_radio.py) selects John’s `park`, `flatbed` and `secured` takes from [TrackLab’s original banks](../Assets/Radio-LICENSE.txt). The mixer interpolates 16 kHz mono speech into both 48 kHz channels and lowers driving sounds during each call. Check speech over engine and spray, mute mid-call, then unmute and listen for a stale restart.
 
 ### Check a driver switch
 
@@ -27,7 +33,7 @@ Driver 1 is muted at 60%. An unsaved Workshop edit blocks switching, so those va
 
 ## Repeatable offline comparison
 
-On Windows x64, compile the [MotorAudio declarations](../Unreal/Source/TrackLab/TrackLabAudio.h) and definitions against [RaceDynamics.h](../Unreal/Source/TrackLab/RaceDynamics.h) in a temporary MSVC C++20 harness. The measurements below used MSVC 14.44 with optimization enabled. Run `FControls::Read` on a default car with equal quarter-weight loads, 34 m/s, 5,700 rpm, eight cylinders, exterior camera and gain 1. Start each comparison with a fresh `FGenerator` and its default seed. Render 48,000 warm-up frames, then 48,000 measurement frames. Supply any strike only at the start of measurement.
+On Windows x64, compile the [MotorAudio declarations](../Unreal/Source/TrackLab/TrackLabAudio.h) and definitions against [RaceDynamics.h](../Unreal/Source/TrackLab/RaceDynamics.h) in a temporary MSVC C++20 harness. Include [RecoveryVoice.h](../Unreal/Source/TrackLab/RecoveryVoice.h) for the radio types. Leave the optional speech buffer empty for vehicle-only comparisons. The measurements below used MSVC 14.44 with optimization enabled. Run `FControls::Read` on a default car with equal quarter-weight loads, 34 m/s, 5,700 rpm, eight cylinders, exterior camera and gain 1. Start each comparison with a fresh `FGenerator` and its default seed. Render 48,000 warm-up frames, then 48,000 measurement frames. Supply any strike only at the start of measurement.
 
 Subtract the matching dry asphalt render sample by sample before calculating RMS relative to 32,768. Change only the front left wheel. For impacts, measure the first 4,800 frames. A dash means exact digital silence in the difference.
 

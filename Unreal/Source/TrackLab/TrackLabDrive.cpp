@@ -5,6 +5,7 @@
 #include "TrackLabCircuit.h"
 #include "WorkshopTerrain.h"
 #include "TrackLabWildlife.h"
+#include "TrackLabRecoveryRig.h"
 #include "RubTrial.h"
 #include "RangeSurface.h"
 #include "TrackLabPitCrew.h"
@@ -27,6 +28,9 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyLight.h"
+#include "Engine/TextureCube.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -252,10 +256,27 @@ void ATrackLabDrive::BeginPlay()
                 Sun->SetAtmosphereSunLight(true);
                 CircuitSun = Sun;
                 DryIntensity = Sun->Intensity;
+                DrySpecular = Sun->SpecularScale;
                 DrySoftAngle = Sun->LightSourceSoftAngle;
             }
         }
-        GetWorld()->SpawnActor<ASkyAtmosphere>();
+        if (auto* Sky = GetWorld()->SpawnActor<ASkyAtmosphere>())
+        {
+            Atmosphere = Sky->GetComponent();
+            DryScattering = Atmosphere->MieScatteringScale;
+            DryAnisotropy = Atmosphere->MieAnisotropy;
+        }
+        // The dry light probe contains a photographed sun. Blend it out as
+        // cloud builds, including when a session begins in full rain.
+        for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+        {
+            auto* Light = It->FindComponentByClass<USkyLightComponent>();
+            if (!Light || !Light->Cubemap || Light->SourceType != SLS_SpecifiedCubemap) continue;
+            CircuitSky = Light;
+            RainSky = LoadObject<UTextureCube>(nullptr, TEXT("/Game/Inspection/Range/farmland_overcast_2k.farmland_overcast_2k"));
+            if (RainSky) Light->SetCubemapBlend(Light->Cubemap, RainSky, 0.f);
+            break;
+        }
         auto* Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
         Fog->GetComponent()->SetFogDensity(.008f);
         Fog->GetComponent()->SetStartDistance(4500.f);
@@ -264,12 +285,6 @@ void ATrackLabDrive::BeginPlay()
         {
             if (auto* Mesh = Venue->FindComponentByClass<UProceduralMeshComponent>())
                 Surface = Mesh->CreateDynamicMaterialInstance(4);
-        }
-        // The starting countdown renders before the first physics step.
-        if (Wetness > 0.f)
-        {
-            UpdateCircuitSun();
-            if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
         }
         PlaceScenery();
         Wildlife = GetWorld()->SpawnActor<ATrackLabWildlife>();
@@ -289,6 +304,8 @@ void ATrackLabDrive::BeginPlay()
             }
         }
     }
+    // The starting countdown renders before the first physics step.
+    if (Wetness > 0.f) RefreshWeather();
     Effects = GetWorld()->SpawnActor<ATrackLabEffects>();
     CreateFootprints();
     Audio = GetWorld()->SpawnActor<ATrackLabAudio>();
@@ -444,6 +461,8 @@ void ATrackLabDrive::SelectLayout(int32 Direction)
 
 void ATrackLabDrive::StartTrial(bool bGuided)
 {
+    // A new run starts in the chosen weather. Resume keeps the existing film.
+    if (bSelecting) Wetness = bRaining ? 1.f : 0.f;
     bDemo = bGuided;
     if (bGuided && !bCircuit) bBarrier = true;
     CameraMode = bGuided && !bCircuit ? 2 : 0;
@@ -454,6 +473,8 @@ void ATrackLabDrive::ShowSelection(bool bVisible)
 {
     if (bVisible) StopRumble();
     bSelecting = bVisible;
+    if (Effects) Effects->SetActorHiddenInGame(bVisible);
+    RefreshWeather();
     if (Rival) Rival->SetActorHiddenInGame(bVisible);
     if (bReady) PositionCamera();
 }
@@ -524,6 +545,11 @@ void ATrackLabDrive::ClearDebris()
 void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
 {
     StopRumble();
+    if (IsValid(RecoveryRig))
+    {
+        RecoveryRig->Stop();
+        RecoveryRig->Destroy();
+    }
     if (IsValid(Rival)) Rival->Destroy();
     ClearDebris();
     if (IsValid(Camera)) Camera->Destroy();
@@ -596,6 +622,7 @@ void ATrackLabDrive::ResetRival()
 
 void ATrackLabDrive::ResetRun()
 {
+    ClearRecovery();
     StopRumble();
     Paint.Reset();
     Brain = {};
@@ -621,12 +648,15 @@ void ATrackLabDrive::ResetRun()
         if (bCrest) Car.SetSpeed(LaunchSpeed);
         Route.ApplySurface(Car);
         NextSector = CompletedLaps = 0;
+        // The two grid centres are 12 m and 4 m before the first timed lap.
+        if (bIsRival || bRivalEnabled) LapProgress.Anchor(Route,Road,-1);
         MaxOffset = LastLap = BestLap = 0.;
         LapStart = -1.;
         Status = Route.bGP ? TEXT("Brands Hatch GP") : TEXT("Brands Hatch Indy");
 #if !UE_BUILD_SHIPPING
         if (Scenario == TEXT("service"))
         {
+            LapProgress = {};
             Road = Route.Sample(5.,11.);
             Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
             Route.ApplySurface(Car);
@@ -761,7 +791,7 @@ void ATrackLabDrive::PadConnectionChanged(bool bConnected)
     // the pad was used to drive. Keyboard users can always take over.
     if (!bConnected && bPadDriving)
     {
-        bPadLost = !bControlsBlocked && (!bDemo || Workshop);
+        bPadLost = Recovery.Stage==ERecoveryStage::Confirm || (!bControlsBlocked && (!bDemo || Workshop));
         bPadDriving = false;
         if (Driver) Driver->FlushPressedKeys();
     }
@@ -770,6 +800,7 @@ void ATrackLabDrive::PadConnectionChanged(bool bConnected)
 
 FRaceInput ATrackLabDrive::Controls()
 {
+    if (Recovery.Committed()) return FRaceRecovery::Brake();
     if (bDemo && !Workshop)
     {
         if (bCrestTrial && Route.bGP && Elapsed<1.1) return Route.Guide(Car,LaunchSpeed);
@@ -799,6 +830,11 @@ FRaceInput ATrackLabDrive::Controls()
     const bool bForward = Held(EKeys::W,EKeys::Up);
     const bool bKeyRight = Held(EKeys::D,EKeys::Right), bKeyLeft = Held(EKeys::A,EKeys::Left);
     const bool bSpace = Driver->IsInputKeyDown(EKeys::SpaceBar);
+    if (bAwaitRecoveryRelease)
+    {
+        if (bForward || bKeyBack || bSpace || bActive) return FRaceRecovery::Brake();
+        bAwaitRecoveryRelease = false;
+    }
     const int Keyboard = int(bKeyRight)-int(bKeyLeft);
     // Keep the disconnect guard independent. Mixed input stops vibration
     // until the player drives on the pad again.
@@ -1237,8 +1273,10 @@ void ATrackLabDrive::UpdateLap(double PreviousM)
     {
         NextSector = 0;
         LapStart = -1.;
+        LapProgress = {};
         return;
     }
+    LapProgress.Advance(Delta);
     if (Delta <= 0.) return;
     const bool bCrossing = PreviousM > .9*Length && Road.DistanceM < .1*Length;
     if (bCrossing)
@@ -1254,6 +1292,7 @@ void ATrackLabDrive::UpdateLap(double PreviousM)
         }
         NextSector = 1;
         LapStart = Elapsed;
+        if (bIsRival || bRivalEnabled) LapProgress.Anchor(Route,Road,CompletedLaps);
         MaxOffset = 0.;
     }
     else if (NextSector > 0 && NextSector < 4)
@@ -1344,6 +1383,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     {
         if (!Workshop) return;
         Workshop = nullptr;
+        RefreshWeather();
         Car = MoveTemp(Parked);
         Road = ParkedRoad;
         CameraMode = ParkedView;
@@ -1359,6 +1399,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         ParkedView = CameraMode;
     }
     Workshop = Site;
+    RefreshWeather();
     CameraMode = 0;
     Road = Workshop->Sample(0.);
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
@@ -1386,6 +1427,128 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
     PositionVehicle();
     PositionCamera();
+}
+
+bool ATrackLabDrive::CanRequestRecovery() const
+{
+    // Permit a missing wheel in the service lane: ordinary service cannot refit it.
+    return bReady && bCircuit && !bIsRival && !bDemo && !bTelemetry && !bScriptedBenchmark &&
+        !Workshop && !bPadLost && ServiceTime<0. && !Recovery.Committed() && !CanService();
+}
+
+bool ATrackLabDrive::RequestRecovery()
+{
+    if (!Recovery.Ask(CanRequestRecovery())) return false;
+    StopRumble();
+    return true;
+}
+
+bool ATrackLabDrive::DecideRecovery(bool bAccept)
+{
+    if (Recovery.Stage!=ERecoveryStage::Confirm) return false;
+    ArmControls();
+    if (!Recovery.Decide(bAccept,CanRequestRecovery())) return false;
+    // End only the current lap. A finish-line crossing under braking never counts.
+    LapProgress = {};
+    NextSector = 0;
+    LapStart = -1.;
+    StartDelay = 0.;
+    RecoveryCue = ERecoveryCue::Silent;
+    RecoveryCueSeconds = 0.;
+    if (Audio) Audio->Announce(ERecoveryCue::Cancel);
+    Status = TEXT("Flatbed requested");
+    return true;
+}
+
+FTransform ATrackLabDrive::RecoveryPickupPose() const
+{
+    return FTransform(FRotator(RoadPitch,Degrees(Car.YawRad),RoadRoll),FVector(Car.X,Car.Y,Road.Z)*100.);
+}
+
+FTransform ATrackLabDrive::RecoveryPitPose() const
+{
+    const auto P = Route.Sample(5.,11.);
+    return FTransform(FRotator(Degrees(FMath::Atan(P.Grade)),Degrees(P.YawRad),Degrees(P.BankRad)),
+                      FVector(P.X,P.Y,P.Z)*100.);
+}
+
+void ATrackLabDrive::SetRecoveryPose(const FTransform& Pose)
+{
+    if (!Recovery.Parked()) return;
+    // PositionVehicle has already solved the stationary wheel heights, damaged
+    // hinges and livery on the identity root. Transport that assembly as a unit.
+    const FTransform Target(Pose.GetRotation(),Pose.GetLocation());
+    SetActorTransform(RecoveryPickupPose().Inverse()*Target);
+    for (auto& Shadow : AmbientShadows) Shadow->SetVisibility(false);
+}
+
+void ATrackLabDrive::ClearRecovery()
+{
+    if (IsValid(RecoveryRig)) RecoveryRig->Stop();
+    if (Recovery.Parked())
+    {
+        SetActorHiddenInGame(false);
+        SetActorTransform(FTransform::Identity);
+    }
+    if (Audio && (Recovery.Committed() || RecoveryCueSeconds>0.)) Audio->Announce(ERecoveryCue::Cancel);
+    Recovery = {};
+    RecoveryCue = ERecoveryCue::Silent;
+    RecoveryCueSeconds = 0.;
+    bAwaitRecoveryRelease = false;
+}
+
+void ATrackLabDrive::ReturnToPit()
+{
+    ClearRecovery();
+    ClearDebris();
+    Paint.Reset();
+    if (Effects) Effects->ResetEffects();
+    if (Skids) Skids->ResetMarks();
+    // Keep elapsed time, completed laps, the rival and the water film. Reuse
+    // measured panel dimensions after resetting all four mechanical corners.
+    const auto Mounts = Car.FrontPanels;
+    Road = Route.Sample(5.,11.);
+    Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
+    Car.FrontPanels = Mounts;
+    for (auto& Panel : Car.FrontPanels) Panel.Reset();
+    Route.ApplySurface(Car,&TrackWater);
+    SweptM = MaxOffset = 0.;
+    FirstHit = -1.;
+    LastImpact = {};
+    Brain = {};
+    bAwaitRecoveryRelease = true;
+    ArmControls();
+    Status = TEXT("Repaired in pits");
+    PositionVehicle();
+    PositionCamera();
+}
+
+void ATrackLabDrive::StepRecovery(double Dt)
+{
+    RecoveryCueSeconds = FMath::Max(0.,RecoveryCueSeconds-Dt);
+    if (RecoveryCueSeconds<=0.) RecoveryCue = ERecoveryCue::Silent;
+    const auto Cue = Recovery.Step(Car,Dt,CanRequestRecovery());
+    if (Recovery.Stage==ERecoveryStage::Garage)
+    {
+        ReturnToPit();
+        return;
+    }
+    if (Recovery.Parked())
+    {
+        if (!IsValid(RecoveryRig)) RecoveryRig = GetWorld()->SpawnActor<ATrackLabRecoveryRig>();
+        if (!RecoveryRig || !RecoveryRig->Update(*this))
+        {
+            // Missing scenery should not strand a player after confirmation.
+            UE_LOG(LogTemp,Warning,TEXT("Flatbed unavailable, returning to pit"));
+            Recovery.Skip();
+        }
+    }
+    if (Cue==ERecoveryCue::Silent) return;
+    // Mirror the original dialogue lengths even with muted or unavailable audio.
+    RecoveryCue = Cue;
+    RecoveryCueSeconds = Cue==ERecoveryCue::Park ? 2.125 : Cue==ERecoveryCue::Flatbed ? 2.195 : 2.345;
+    if (Cue==ERecoveryCue::Flatbed && Effects) Effects->ResetEffects();
+    if (Audio) Audio->Announce(Cue);
 }
 
 bool ATrackLabDrive::CanService() const
@@ -1448,7 +1611,21 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         DrivePrototype(DeltaSeconds);
         return;
     }
-    if (!bScriptedBenchmark && ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
+    if (Recovery.Stage==ERecoveryStage::Confirm) return;
+    const bool bTow = Recovery.Committed();
+    if (bTow)
+    {
+        if (Driver->WasInputKeyJustPressed(EKeys::SpaceBar) ||
+            Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) Recovery.Skip();
+        if (Recovery.Parked())
+        {
+            StepRecovery(FMath::Min(double(DeltaSeconds),.1));
+            return;
+        }
+    }
+    else if (!bSelecting && (FApp::HasFocus() || FApp::IsUnattended()) &&
+             Driver->WasInputKeyJustPressed(EKeys::G) && RequestRecovery()) return;
+    if (!bTow && !bScriptedBenchmark && ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
     if (ServiceTime>=0.)
     {
@@ -1457,14 +1634,14 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
         Service(DeltaSeconds);
         return;
     }
-    if (!bScriptedBenchmark && (Driver->WasInputKeyJustPressed(EKeys::C) ||
+    if (!bTow && !bScriptedBenchmark && (Driver->WasInputKeyJustPressed(EKeys::C) ||
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)))
     {
         CameraMode = (CameraMode+1)%4;
         PositionCamera();
     }
-    if (!bScriptedBenchmark && Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
-    if (!bScriptedBenchmark && !bTelemetry)
+    if (!bTow && !bScriptedBenchmark && Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
+    if (!bTow && !bScriptedBenchmark && !bTelemetry)
     {
         if (Driver->WasInputKeyJustPressed(EKeys::V) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
             bRaining = !bRaining;
@@ -1510,12 +1687,13 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
     AdvanceSession(Dt,false);
-    UpdateRumble(Dt);
+    if (!bTow) UpdateRumble(Dt);
     if (Wildlife) Wildlife->Advance(Car,Dt);
     FinishStep(Dt);
     PositionCamera();
     if (Effects) Effects->Step(Car,Camera->GetActorTransform(),Road.Z,Dt,Wetness,
         Rival ? &Rival->Car : nullptr,Rival ? Rival->Road.Z : 0.);
+    if (bCircuit && !bScriptedBenchmark && !bTelemetry) StepRecovery(Dt);
     Evidence();
     if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||
         (bCircuit && CompletedLaps >= RequestedLaps && Elapsed - LapStart > .2)))
@@ -1531,14 +1709,46 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
 }
 
-void ATrackLabDrive::UpdateCircuitSun()
+void ATrackLabDrive::ToggleMenuWeather()
 {
+    bRaining = !bRaining;
+    RefreshWeather();
+}
+
+float ATrackLabDrive::DisplayWetness() const
+{
+    // Workshop tyres run dry. The garage previews the target without
+    // advancing the rain transition, water displacement or vehicle physics.
+    if (Workshop) return 0.f;
+    if (bSelecting) return bRaining ? 1.f : 0.f;
+    return Wetness;
+}
+
+void ATrackLabDrive::RefreshWeather()
+{
+    const float Film = DisplayWetness();
+    if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Film);
+    if (!bCircuit) return;
+    UpdateCircuitSun(Film);
+    UpdateRainFinish(Film);
+    if (Rival) Rival->UpdateRainFinish(Film);
+}
+
+void ATrackLabDrive::UpdateCircuitSun(float Film)
+{
+    const float Cloud = FMath::SmoothStep(0.f,1.f,Film);
+    if (auto* Sky = CircuitSky.Get(); Sky && RainSky)
+        Sky->SetCubemapBlend(Sky->Cubemap, RainSky, Cloud);
+    if (auto* Air = Atmosphere.Get())
+    {
+        Air->SetMieScatteringScale(FMath::Lerp(DryScattering, .055f, Cloud));
+        Air->SetMieAnisotropy(FMath::Lerp(DryAnisotropy, .52f, Cloud));
+    }
     if (auto* Sun = CircuitSun.Get())
     {
-        // A clouded sun contributes less direct light. Broaden its glints without
-        // enlarging the sun disc or dimming the skylight and reflected scenery.
-        const float Cloud = FMath::SmoothStep(0.f,1.f,Wetness);
         Sun->SetIntensity(DryIntensity * (1.f - .74f*Cloud));
+        // Let the overcast sky dominate reflections when the sun is obscured.
+        Sun->SetSpecularScale(DrySpecular * (1.f - .82f*Cloud));
         Sun->SetLightSourceSoftAngle(FMath::Lerp(DrySoftAngle,FMath::Max(DrySoftAngle,5.f),Cloud));
     }
 }
@@ -1549,15 +1759,14 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
         Venue ? Venue->Contacts() : FRaceContacts{};
     const float PreviousWetness = Wetness;
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
+    if (Wetness != PreviousWetness) RefreshWeather();
     if (bCircuit)
     {
-        if (Wetness != PreviousWetness) UpdateCircuitSun();
         TrackWater.Advance(Route.LengthM(),Wetness,bRaining,Dt);
         Route.ApplySurface(Car,&TrackWater,bInService ? 0. : Car.DistanceM-SweptM);
         SweptM = Car.DistanceM;
     }
     else for (auto& W : Car.Wheels) W.Wetness = Wetness;
-    if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
     {
@@ -1604,7 +1813,7 @@ void ATrackLabDrive::FinishStep(double Dt)
         const double PreviousM = Road.DistanceM;
         Road = Route.Project(Car.X,Car.Y);
         if (Venue && FMath::Abs(Road.OffsetM)>Road.HalfWidth+2.25) Road.Z = Venue->SurfaceZMetres(Car.X,Car.Y);
-        UpdateLap(PreviousM);
+        if (!Recovery.Committed()) UpdateLap(PreviousM);
     }
     PositionVehicle();
     if (!Car.Impacts.empty())

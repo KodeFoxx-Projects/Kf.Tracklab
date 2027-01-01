@@ -116,6 +116,14 @@
       "sha256": "2b4e4c2f17754f57dd93c01baaadc999fc2dc72bb59f21da9ee019bea329f27d"
     },
     {
+      "path": "asset-intake/environment/farmland_overcast/farmland_overcast_2k.hdr",
+      "creator": "Grzegorz Wronkowski",
+      "source": "https://polyhaven.com/a/farmland_overcast",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/farmland_overcast_2k.hdr",
+      "bytes": 6529738,
+      "sha256": "26401f43d605bb4c96bdd76a624251a0ebdbef55735488852511ad1c6a88c41a"
+    },
+    {
       "path": "asset-intake/vehicle/spectral_gt_rs_game_ready.glb",
       "status": "rejected",
       "creator": "JaronKBragg7337",

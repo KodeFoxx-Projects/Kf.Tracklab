@@ -2,6 +2,29 @@
 
 Use the [41-page visual guide](AAA_Racing_Game_Visual_Quality_and_Implementation_Guide.pdf) as the visual target. Pages 1–11 are concept references. Pages 12–41 cover implementation and review, alongside the supplied Unreal Engine Master Prompt §§1–16. A reference image earns no implementation credit. The [release plan](Release-0.8.md), player feedback and verified runtime behavior determine what ships.
 
+## Whole session review
+
+[Review #356](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/356) applies across the port. Start with a new disposable driver. Compare the same route through the 0.7 game, including cancellation, switching input and returning. Record where a player can continue, where state changes, and where the path ends. A standalone scene, screenshot or automated lap proves only that step.
+
+| Play through in order | State to verify on the way back |
+|---|---|
+| Select a driver, open the library, pick a venue layout or copy it to the editor. | Return to the same selection. Keep the original unchanged. Check another driver sees only their own work. |
+| Shape curves, grade, banking, kerbs, terrain, water and pits. Undo, save, reopen, test drive, revise and test again. | Restore the camera, selected point, undo history and pending edits after a drive. Compare road, grip and landmarks between design, test and race. Check event configurations share the venue. |
+| Pick car, livery, compound, fuel, weather and mode. Take over the guided lap, then hand back control. | Keep setup and input preferences. Check starts, sector splits, lap validity, flags, standings, rival behaviour, ghost and tyre state against the same events. |
+| Run several laps, leave the road, scrub tyres, damage the car, pit or call recovery. | Compare telemetry, steering feel, engineer cues and visible wear. Service only requested parts. Verify lap invalidation, pit exit and neutral controls. |
+| Finish or abandon, inspect results, review markers, replay, compare laps and retry or return to design. | Distinguish an abandoned run from a result. Confirm replays and history reference the correct driver, car and track revision after restart. |
+
+### Check the picture as well as the controls
+
+The prior [race camera list](../Editor/Timing.cs) has Chase, Top-down, Circuit, TV and Onboard. [Pit service](../Editor/Driving.cs) uses TV pan, Wheel, Onboard and Overhead. [Broadcast](../Editor/Broadcast.cs) has Clean, 80s TV, 90s TV and 2000s TV with three tape-strength settings. Compare each separately. Match framing, pan, lens, listener, visibility through cuts and the return camera. Grade only the 3D scene so timing, captions and controls stay sharp. Check low motion, speed blur, exposure and colour against the same approach, action and exit. The current Unreal trackside view alone cannot satisfy that list.
+
+| Review in every affected view | Evidence to bring back |
+|---|---|
+| Bodywork and surfaces | Inspect panel reflections, tyre contact, seams, scratches and wet rims. Vary roughness and normal detail with material scale. Check mips, occlusion and restrained procedural noise under motion. Keep smooth paint where the finish calls for it. |
+| Lighting and weather | Compare dry and overcast HDRIs, soft shadows, volumetric light, skin and leaf scattering. Check transitions and highlight detail in SDR. Test HDR output separately on a supported display. |
+| Water and particles | Inspect wind ripples, depth tint, reflections, spray, dust, smoke, sparks and debris at different speeds. Check camera visibility and temporal trails. Compare [planar reflections](https://dev.epicgames.com/documentation/en-us/unreal-engine/planar-reflections-in-unreal-engine) on supported flat water against their extra scene render cost. |
+| Presentation and performance | Use the [desktop review](Desktop-UX.md) and check gamepad, mouse and keyboard. Record camera, phase, settings, driver build, full and reduced detail, one defect per failing category and a repeatable comparison. Measure live frame times separately, with the same view and no capture requests. |
+
 ## Production review
 
 **Every asset, presentation category and game-quality review must reach 9.5/10 or higher.** A provisional review, an untested view or a lower score keeps the item open. No averaging across vehicles or categories. Record silhouette and bodywork, wheels and contact, materials, glass and interior, lighting, world, motion and UI separately. Include driving response, sound, animation, editor usability, reliability and performance in the overall decision. A score cannot waive a failing functional test.

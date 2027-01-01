@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "RecoveryVoice.h"
 #include "TrackLabAudio.generated.h"
 
 class ATrackLabDrive;
@@ -35,6 +36,7 @@ enum class EDebris { Panel, Lens, Composite, Wheel };
 
 struct FStrikes
 {
+    ERecoveryCue Cue = ERecoveryCue::Silent;
     double Hit[2]{}, Tear[2]{}, Graze[2]{};
     double Attack[2]{}, Metal[2]{}, Knock[2]{}, Clink[2]{};
     double Flap[2]{}, Sheet[2]{}, Shards[2]{};
@@ -91,7 +93,8 @@ struct FGenerator
     double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0.;
     double KerbPhase = 0.;
     int32 Gear = 0;
-    void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames);
+    FRecoveryVoice Radio;
+    void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech = nullptr);
 };
 }
 }
@@ -104,11 +107,14 @@ class UTrackLabMotorWave : public USoundWaveProcedural
 public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
     void Update(const TrackLab::MotorAudio::FControls& Input);
+    void LoadRadio();
+    void Announce(TrackLab::ERecoveryCue Cue);
     void Strike(const TrackLab::FRaceImpact& Impact);
     void Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact);
     void Bounce(TrackLab::MotorAudio::EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 
 private:
+    TArray<uint8> Speech;
     FCriticalSection Guard;
     TrackLab::MotorAudio::FControls Target;
     TrackLab::MotorAudio::FStrikes Pending;
@@ -123,6 +129,7 @@ class ATrackLabAudio : public AActor
 public:
     ATrackLabAudio();
     void Follow(ATrackLabDrive* Source);
+    void Announce(TrackLab::ERecoveryCue Cue);
     void Contact(const TrackLab::FRaceImpact& Hit);
     void WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit);
     virtual void Tick(float DeltaSeconds) override;

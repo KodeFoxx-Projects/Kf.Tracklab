@@ -512,7 +512,13 @@ void ATrackLabHUD::ToggleFPS()
 
 void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
 {
-    if (bGraphicsTest)
+    if (bRecoveryPrompt)
+    {
+        if (BoxName==TEXT("TowYes") || BoxName==TEXT("TowNo"))
+            if (auto* Mode=GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
+                ResolveRecovery(*Mode->Drive,BoxName==TEXT("TowYes"));
+    }
+    else if (bGraphicsTest)
     {
         if (BoxName==TEXT("GraphicsKeep")) ChooseGraphicsResult(false);
         else if (BoxName==TEXT("GraphicsApply") && bCanApply) ChooseGraphicsResult(true);
@@ -571,7 +577,7 @@ void ATrackLabHUD::DrawPerformanceOptions()
             SetOptionsVisible(false);
         }
     }
-    const float S = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, 3.f);
+    const float S = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, bMenu || bOptionsVisible ? 3.f : 2.f);
     const float Right = Canvas->SizeX - 20.f * S;
     const auto& T = TrackLab::Theme(ThemeIndex);
     if (bShowFPS)
@@ -579,7 +585,7 @@ void ATrackLabHUD::DrawPerformanceOptions()
         RoundPanel(Right-104*S,20*S,104*S,40*S,10*S,T.Base.CopyWithNewOpacity(bMenu || bOptionsVisible ? 1.f : .74f));
         const FString Rate = DisplayFPS ? FString::FromInt(DisplayFPS) : FString(TEXT("--"));
         Type(Rate,Right-48*S,40*S,23*S,T.Text,49*S,1,true);
-        Type(TEXT("FPS"),Right-41*S,40*S,15*S,T.Muted,35*S);
+        Type(TEXT("FPS"),Right-41*S,40*S,15*S,bMenu || bOptionsVisible ? T.Muted : T.Text,35*S);
     }
     if (bOptionsVisible)
     {
@@ -671,6 +677,7 @@ void ATrackLabHUD::DrawHUD()
     }
     if (!bScripted && Run && Run->bPadLost && !Workshop.bOpen)
     {
+        if (Run->Recovery.Stage==TrackLab::ERecoveryStage::Confirm) ResolveRecovery(*Run,false);
         Run->bPadLost = false;
         if (!bMenu && !Run->bTelemetry)
         {
@@ -680,7 +687,13 @@ void ATrackLabHUD::DrawHUD()
             return;
         }
     }
-    if (!bScripted && Run && !bNaming && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
+    if (Run && Run->Recovery.Stage==TrackLab::ERecoveryStage::Confirm)
+    {
+        DrawRecoveryPrompt(*Run);
+        return;
+    }
+    if (!bScripted && Run && !Run->Recovery.Committed() && !bNaming && !Workshop.bOpen &&
+        !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
     {
         if (bMenu && MenuRow>TrackLab::CancelPaint) MenuRow=0;
@@ -718,15 +731,21 @@ void ATrackLabHUD::DrawHUD()
     {
         if (Run->bControlsBlocked && !bOptionsVisible) Run->ArmControls();
         Run->bControlsBlocked = bOptionsVisible;
+        if (Run->Recovery.Committed())
+        {
+            DrawRecoveryStatus(*Run);
+            return;
+        }
+        if (Run->Recovery.bAdvised && Run->CanRequestRecovery()) DrawRecoveryStatus(*Run);
         if (Run->bGuide || !Run->bReady)
         {
             const auto& T = TrackLab::Theme(ThemeIndex);
             const float S = FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f, Canvas->SizeY/800.f),1.f,2.f);
             // As in the original timing tower, separate continuous readings
             // from non-critical shortcuts. Keep text and warning colours solid.
-            const FLinearColor Glass=T.Base.CopyWithNewOpacity(.78f);
+            const FLinearColor Glass=T.Base.CopyWithNewOpacity(.74f);
             const FLinearColor Hint=T.Base.CopyWithNewOpacity(.66f);
-            const FLinearColor Detail=FMath::Lerp(T.Muted,T.Text,.72f);
+            const FLinearColor Detail=FMath::Lerp(T.Muted,T.Text,.82f);
             const float Y = Canvas->SizeY-94*S;
             RoundPanel(20*S,20*S,610*S,40*S,10*S,Hint);
             RoundPanel(27*S,27*S,55*S,26*S,6*S,T.Primary);
@@ -750,21 +769,33 @@ void ATrackLabHUD::DrawHUD()
             if (Run->bCircuit)
             {
                 // A compact edge column leaves the centre open in chase view.
-                RoundPanel(20*S,68*S,228*S,34*S,8*S,Glass);
-                Type(Run->Status,33*S,85*S,17*S,T.Text,202*S,0,true);
-                DrawRect(T.Primary,26*S,102*S,216*S,2*S);
-                RoundPanel(20*S,107*S,228*S,47*S,8*S,Glass);
+                RoundPanel(20*S,68*S,206*S,30*S,8*S,Glass);
+                Type(Run->Status,32*S,83*S,17*S,T.Text,182*S,0,true);
+                DrawRect(T.Primary,26*S,98*S,194*S,2*S);
+                RoundPanel(20*S,103*S,206*S,39*S,8*S,Glass);
                 Type(FString::Printf(TEXT("LAP  %02d"),Run->CompletedLaps+1),
-                    33*S,130*S,15*S,Detail,66*S,0,true);
+                    32*S,122*S,15*S,Detail,58*S,0,true);
                 Type(Clock(Run->LapStart<0. ? -1. : Run->Elapsed-Run->LapStart),
-                    236*S,130*S,28*S,T.Text,138*S,1,true);
-                RoundPanel(20*S,157*S,228*S,49*S,8*S,Hint);
-                Type(TEXT("LAST"),33*S,170*S,14*S,Detail,50*S,0,true);
-                Type(Clock(Run->LastLap>0. ? Run->LastLap : -1.),236*S,170*S,16*S,T.Text,138*S,1,true);
-                Type(TEXT("BEST"),33*S,192*S,14*S,Detail,50*S,0,true);
-                Type(Clock(Run->BestLap>0. ? Run->BestLap : -1.),236*S,192*S,16*S,T.Text,138*S,1,true);
+                    214*S,122*S,28*S,T.Text,120*S,1,true);
+                const auto* Other=Run->RivalDriver();
+                const bool bPair=IsValid(Other) && Other->bReady && Other->Route.bGP==Run->Route.bGP;
+                RoundPanel(20*S,145*S,206*S,(bPair ? 62 : 42)*S,8*S,Hint);
+                Type(TEXT("LAST"),32*S,156*S,14*S,Detail,50*S,0,true);
+                Type(Clock(Run->LastLap>0. ? Run->LastLap : -1.),214*S,156*S,16*S,T.Text,120*S,1,true);
+                Type(TEXT("BEST"),32*S,176*S,14*S,Detail,50*S,0,true);
+                Type(Clock(Run->BestLap>0. ? Run->BestLap : -1.),214*S,176*S,16*S,T.Text,120*S,1,true);
+                if (bPair)
+                {
+                    const auto Lead=Run->LapProgress.LeadM(Other->LapProgress);
+                    const bool bRanked=Lead && *Lead!=0.;
+                    const TCHAR* Rank=!bRanked ? TEXT("RIVAL") : *Lead>0. ? TEXT("P1 / 2") : TEXT("P2 / 2");
+                    const FString Gap=bRanked ? FString::Printf(TEXT("%.1f m %s"),FMath::Abs(*Lead),
+                        *Lead>0. ? TEXT("ahead") : TEXT("behind")) : FString(Lead ? TEXT("Level") : TEXT("Untimed"));
+                    Type(Rank,32*S,196*S,14*S,Detail,58*S,0,true);
+                    Type(Gap,214*S,196*S,16*S,T.Text,120*S,1,true);
+                }
             }
-            const float Readout=Run->bCircuit ? 243.f : 436.f;
+            const float Readout=Run->bCircuit ? 243.f : 400.f;
             RoundPanel(20*S,Y,Readout*S,74*S,12*S,Glass);
             Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),68*S,Y+27*S,41*S,T.Text,82*S,.5f,true);
             Type(TEXT("KM/H"),68*S,Y+56*S,14*S,Detail,75*S,.5f,true);
@@ -779,10 +810,10 @@ void ATrackLabHUD::DrawHUD()
             }
             else
             {
-                Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,273*S,0,true);
+                Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,238*S,0,true);
                 Type(FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),
                     FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad),Run->PartsReleased),
-                    168*S,Y+51*S,17*S,Detail,273*S);
+                    168*S,Y+51*S,17*S,Detail,238*S);
             }
             const bool bWatching = Run->bCircuit && Run->bDemo;
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
@@ -804,8 +835,12 @@ void ATrackLabHUD::DrawHUD()
             else if (Run->bCircuit)
             {
                 if (bUsingPad) DriveKeys = TEXT("RT / LT  Gas / brake    B  Reverse    A  Handbrake    RB  Cam");
-                SessionKeys = bUsingPad ? TEXT("X  Give AI control    Y  Reset    LB  Car    D-pad right  Pit") :
-                    TEXT("T  Give AI control   R  Reset   Tab  Car   L  Layout   P  Pit");
+                if (Run->CanRequestRecovery())
+                    SessionKeys = bUsingPad ? TEXT("X  Guide   Y  Reset   LB  Car   D-pad right  Pit   Menu  Flatbed") :
+                        TEXT("T  Guide   R  Reset   Tab  Car   L  Layout   P  Pit   G  Flatbed");
+                else
+                    SessionKeys = bUsingPad ? TEXT("X  Give AI control    Y  Reset    LB  Car    D-pad right  Pit") :
+                        TEXT("T  Give AI control   R  Reset   Tab  Car   L  Layout   P  Pit");
             }
             const float Help=Run->bCircuit && Run->bTelemetry ? 141.f : 395.f;
             const float Left=Canvas->SizeX-(20+Help)*S;
@@ -839,34 +874,22 @@ void ATrackLabHUD::DrawHUD()
     PreviousFrame = GFrameCounter;
     PreviousTime = Now;
 
-    const float Scale = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 800.f), 1.f, 3.f);
-    const float Margin = 20.f * Scale;
-    const float Width = FMath::Min(500.f * Scale, Canvas->SizeX - 2.f * Margin);
-    const float RowHeight = 28.f * Scale;
-    const float Padding = 16.f * Scale;
-    const float ValueX = Margin + 126.f * Scale;
-    const FLinearColor Accent(0.14f, 0.95f, 0.76f);
-    const FLinearColor Label(0.55f, 0.72f, 0.83f);
-    UFont* Font = UEngine::GetMediumFont();
-    if (!Font || Width <= 160.f * Scale)
-    {
-        return;
-    }
-
-    DrawRect(FLinearColor(0.006f, 0.012f, 0.023f, 0.94f), Margin, Margin, Width, RowHeight * (Run ? 15.f : bTyreStudio ? 12.f : 9.f) + Padding);
-    DrawRect(Accent, Margin, Margin, Width, 3.f * Scale);
-    float Y = Margin + Padding * 0.5f;
+    // Diagnostics are opt-in during a run. Keep both data pages below
+    // FPS and beside the timing tower, never over the lap or input text.
+    const auto& T=TrackLab::Theme(ThemeIndex);
+    const float Scale=FMath::Min3(Canvas->SizeX/1160.f,Canvas->SizeY/590.f,2.f);
+    const float Width=500*Scale, RowHeight=24*Scale;
+    const float X=Run ? Canvas->SizeX-520*Scale : 20*Scale;
+    const float Top=Run ? 70*FMath::Max(1.f,Scale) : 20*Scale;
+    const FLinearColor Detail=FMath::Lerp(T.Muted,T.Text,.78f);
+    RoundPanel(X,Top,Width,RowHeight*(Run ? 15 : bTyreStudio ? 12 : 9)+16*Scale,
+               12*Scale,T.Base.CopyWithNewOpacity(.8f));
+    float Y=Top+20*Scale;
     auto Line = [&](const TCHAR* Name, const FString& Value, bool bHeading = false)
     {
-        const float LabelX = Margin + Padding;
-        const float Available = Margin + Width - Padding - ValueX;
-        float TextWidth = 0.f, TextHeight = 0.f;
-        GetTextSize(Value, TextWidth, TextHeight, Font, 1.f);
-        const float ValueScale = FMath::Min(Scale, Available / FMath::Max(1.f, TextWidth));
-        DrawText(Name, bHeading ? Accent : Label, LabelX, Y + (RowHeight - TextHeight * Scale) * 0.5f, Font, Scale);
-        DrawText(Value, bHeading ? Accent : FLinearColor::White, ValueX,
-            Y + (RowHeight - TextHeight * ValueScale) * 0.5f, Font, ValueScale);
-        Y += RowHeight;
+        Type(Name,X+14*Scale,Y,17*Scale,bHeading ? T.Text : Detail,104*Scale,0,bHeading);
+        Type(Value,X+126*Scale,Y,17*Scale,T.Text,360*Scale,0,bHeading);
+        Y+=RowHeight;
     };
 
     Line(TEXT("TRACKLAB"), !Run ? TEXT("Diagnostics    F6 / L3 + R3") :

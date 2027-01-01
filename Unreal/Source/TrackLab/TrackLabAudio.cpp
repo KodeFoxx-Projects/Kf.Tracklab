@@ -12,6 +12,8 @@
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/ScopeLock.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include <algorithm>
 #include <cmath>
 
@@ -267,7 +269,7 @@ double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, do
     return Sample;
 }
 
-void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames)
+void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech)
 {
     if (T.Gain <= 0. && Gain < .00001)
     {
@@ -275,6 +277,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         std::fill_n(Out, Frames * 2, int16(0));
         return;
     }
+    Radio.Start(T.Gain>0. && Speech ? Events.Cue : ERecoveryCue::Cancel);
     if (Rpm == 0.) Rpm = T.Rpm;
     if (Gear != 0 && Gear != T.Gear) Shift = 1.;
     Gear = T.Gear;
@@ -306,6 +309,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         // A four-stroke cycle takes two crank revolutions. Keep phase continuous across shifts.
         Phase += Cycle * Rpm / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
+        const double Engineer = Radio.Step(Speech);
         const double Fire = Phase * T.Cylinders + .13 * std::sin(Phase);
         const double Exhaust = std::sin(Fire) + (.27 + .21 * Load) * std::sin(2. * Fire)
                              + .17 * std::sin(3. * Fire) + .21 * std::sin(2. * Phase);
@@ -377,11 +381,30 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Tread
                              + Patter + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
             C.Cabin += .16 * (Mix - C.Cabin);
-            const double Sample = Gain * (Mix + Cabin * (.81 * C.Cabin - Mix));
+            const double Vehicle = Mix + Cabin * (.81 * C.Cabin - Mix);
+            const double Sample = Gain * (Vehicle * (1.-.72*Radio.Duck) + 1.15*Engineer);
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));
         }
     }
 }
+}
+
+void UTrackLabMotorWave::LoadRadio()
+{
+    // Called once, before Play. No file reads or allocations from the render callback.
+    const FString File = FPaths::ProjectContentDir() / TEXT("Inspection/Radio/Recovery.pcm");
+    if (!FFileHelper::LoadFileToArray(Speech,*File) ||
+        Speech.Num() != TrackLab::MotorAudio::FRecoveryVoice::Bytes)
+    {
+        Speech.Reset();
+        UE_LOG(LogTemp, Warning, TEXT("Recovery radio unavailable. Prepare the engineer clips."));
+    }
+}
+
+void UTrackLabMotorWave::Announce(TrackLab::ERecoveryCue Cue)
+{
+    FScopeLock Lock(&Guard);
+    if (Target.Gain>0. || Cue==TrackLab::ERecoveryCue::Cancel) Pending.Cue = Cue;
 }
 
 void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input)
@@ -428,7 +451,7 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     }
     OutAudio.SetNumUninitialized(NumSamples * int32(sizeof(int16)));
     int16* Samples = reinterpret_cast<int16*>(OutAudio.GetData());
-    Generator.Render(Snapshot, Events, Samples, NumSamples / 2);
+    Generator.Render(Snapshot, Events, Samples, NumSamples / 2, Speech.Num() ? Speech.GetData() : nullptr);
     if (NumSamples % 2) Samples[NumSamples - 1] = 0;
     return NumSamples;
 }
@@ -458,6 +481,7 @@ void ATrackLabAudio::Follow(ATrackLabDrive* Source)
     LoadPreferences();
     if (!GetWorld()->AllowAudioPlayback()) return;
     Wave = NewObject<UTrackLabMotorWave>(this);
+    Wave->LoadRadio();
     Wave->NumChannels = 2;
     Wave->SetSampleRate(TrackLab::MotorAudio::Rate);
     Wave->Duration = INDEFINITELY_LOOPING_DURATION;
@@ -501,6 +525,17 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
         }
     }
     Wave->Update(Mix);
+}
+
+void ATrackLabAudio::Announce(TrackLab::ERecoveryCue Cue)
+{
+    using TrackLab::ERecoveryCue;
+    if (!Wave || Cue == ERecoveryCue::Silent) return;
+    const auto* Source = Vehicle.Get();
+    if (Cue == ERecoveryCue::Cancel ||
+        (Source && Source->bReady && !Source->bPadLost && !Source->bControlsBlocked &&
+         !bMuted && Volume>0 && FApp::HasFocus()))
+        Wave->Announce(Cue);
 }
 
 void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)

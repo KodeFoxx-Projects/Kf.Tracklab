@@ -2,6 +2,8 @@
 
 ## TrackLab 0.8 · Development
 
+- Added the full session and visual review (#356) to the development rules. Compare the original cameras, pit views, broadcast styles and return paths on every player-facing change.
+- Published Windows Preview 2 from 1a21c18 after four guided laps, one collision and isolated driver checks. Later source adds a compact rival gap, translucent telemetry and Workshop controls, overcast reflections on stock and custom paint, revised jackdaw wings and a callable recovery truck with three engineer calls. Windows editor passed 25 automation checks. Visual approval, foreground timing, listening and Mac testing remain open (#332, #333, #335, #337, #338, #340, #348, #352, #353).
 - Restore a translucent lap tower, add best-lap and RPM readouts, shrink the camera hint and soften direct sunlight in rain. Win64 editor passed 24/24 automation checks, a 960 x 600 dry lap and a 1440 x 900 wet lap. Glare improved on the grid but still needs work in the bend (#332, #338).
 - Name local drivers with a keyboard, on-screen keys or gamepad. Keep split road profiles and paving, remove an absolute Slate source label in the loading screen and document release and review rules. Windows passed 13 rename and 17 profile captures including cancellation and restart. The desktop suite catches F2 accidentally switching to unlit mode. Fresh Shipping archive verification follows (#324, #337, #338, #340, #355).
 - Brands Hatch cars now clear water for following tyres on Indy and GP. Wheel spray, smoke and dust respond locally. Across 32 paired solver cases dry travel was unchanged. Win64 editor passed 24/24 automation checks and a wet Fun Cup Indy lap with a rival. The road shader still uses overall wetness (#329, #332, #342).

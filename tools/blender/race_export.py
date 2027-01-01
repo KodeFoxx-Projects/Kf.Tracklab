@@ -29,7 +29,7 @@ STAGE = HERE.parents[1] / '.tools' / 'racers'
 MONSTERS = ('Nightjar','Breakwater','Firewatch','Copperhead','Icebreaker','Sandcat',
             'Thunderhead','Sawtooth','WildComet')
 MODELS = ('GT','Ironvale','FunCup','Vela','Ridgeback','Clio','M2','Apex','Kessel','Boreal',
-          'Montier','Aster','Volante','Mirage',*MONSTERS,'Brands','Pits','Wildlife','Crew')
+          'Montier','Aster','Volante','Mirage',*MONSTERS,'Brands','Pits','Wildlife','Crew','Flatbed')
 OFFROAD = ('Ridgeback',*MONSTERS)
 TRUCKS = ('Ironvale','Kessel','Boreal')
 BASE = ('Body','LampL','LampR','CornerL','CornerR','Lip','WheelFL','WheelFR','WheelRL','WheelRR')
@@ -821,7 +821,7 @@ def main():
     model = args.model
     quadrants = None
     if args.quarters:
-        if model in ('Brands','Pits','Wildlife','Crew'):
+        if model in ('Brands','Pits','Wildlife','Crew','Flatbed'):
             parser.error('Only race vehicles have body quarters')
         quadrants = script('race_quarters')
         STAGE = STAGE.with_name('racers-quarters')
@@ -829,7 +829,7 @@ def main():
     if model=='Brands':
         return stage_scenery()
     asset = Asset(model)
-    if model in ('Pits','Wildlife','Crew'):
+    if model in ('Pits','Wildlife','Crew','Flatbed'):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         scene['race_ue_text'] = True

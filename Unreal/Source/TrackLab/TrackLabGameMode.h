@@ -64,6 +64,10 @@ private:
     bool bUsingPad = false, bStickHeld = false, bTriggerHeld = false;
     bool bPointer = false, bHadPointer = false;
     FVector2D LastPointer = FVector2D::ZeroVector;
+    bool bRecoveryPrompt = false, bCallFocused = false;
+    void DrawRecoveryPrompt(ATrackLabDrive& Run);
+    void ResolveRecovery(ATrackLabDrive& Run, bool bAccept);
+    void DrawRecoveryStatus(const ATrackLabDrive& Run);
     void DrawSelection(ATrackLabDrive& Run);
     void SelectAction(ATrackLabDrive& Run, int32 Direction);
     void OpenSelection(ATrackLabDrive& Run, bool bOpen);

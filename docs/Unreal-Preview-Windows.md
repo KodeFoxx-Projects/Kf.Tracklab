@@ -23,6 +23,8 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Switch Indy / GP and restart | D-pad down | L |
 | Toggle rain | D-pad up | V |
 | Pit service when stopped in the lane | D-pad right | P |
+| Request recovery while driving a circuit manually | Menu → Call flatbed | G |
+| Skip recovery once the car stops | A | Space |
 | Pause | Menu | Esc |
 | Circuit workshop | View | F4 |
 | Start or end a workshop test | Menu | F5 |
@@ -38,6 +40,12 @@ Close the game before backing up the whole `UserData` folder beside `TrackLab.ex
 In **Local drivers**, highlight a slot and press **F2** or gamepad **X**. With the mouse, pick a slot and click **Rename**. Type a name or use the on-screen keys. Press **F2** or the gamepad **Menu** button to save, or use **Esc** or **B** to cancel. A blank name restores the numbered label. Each slot stores its name in a separate UTF-8 `Name.txt` file. Renaming a driver leaves the numbered folder and all of its contents in place.
 
 Open **Paint** beside **Design track**. Use PgUp/PgDn or LB/RB to browse 24 collections of nine designs. Preview a design and press C or X to customize it. **Original** keeps the factory finish and allows number and sponsor changes. Select a design to edit the pattern and three colours. On the number or sponsor row, PgUp/PgDn or LB/RB jumps by ten. Esc or B returns from customization to the grid. Choose **Review paint**, then **Apply** to save for this car and driver. **Cancel** on the grid discards the preview.
+
+## Call a flatbed
+
+While driving Indy or GP yourself, press **G** or pause and choose **Call flatbed**. You can ask for help even if the car is undamaged. If a wheel comes off or the suspension breaks, the engineer advises you to pull over. You decide whether to call.
+
+**Cancel** is selected first. Click **Call flatbed**, or press Left and confirm with Enter or A. The crew stops your car and ends the current lap. Completed lap times stay on record. To skip the pickup, press Space or A. The car must stop before it can return to the pits. Release the controls before driving away.
 
 ## Sound and controller
 
@@ -75,7 +83,7 @@ From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayo
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 
-For a second car, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The preview has no separate rival engine mix or spoken team radio.
+For a second car, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 

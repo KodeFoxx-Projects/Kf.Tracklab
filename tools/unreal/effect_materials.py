@@ -105,9 +105,12 @@ def build(name, intensity, mode):
     skid = name=='Skid'
     material.set_editor_property('two_sided',not tread)
     material.set_editor_property('blend_mode',mode)
-    material.set_editor_property('shading_model',u.MaterialShadingModel.MSM_DEFAULT_LIT
-                                 if tread or skid or name in ('Transfer','Livery','RacePlate')
-                                 else u.MaterialShadingModel.MSM_UNLIT)
+    shading = u.MaterialShadingModel.MSM_UNLIT
+    if name=='Livery':
+        shading = u.MaterialShadingModel.MSM_CLEAR_COAT
+    elif tread or skid or name in ('Transfer','RacePlate'):
+        shading = u.MaterialShadingModel.MSM_DEFAULT_LIT
+    material.set_editor_property('shading_model',shading)
 
     def node(kind,x,y,**parameters):
         result = edit.create_material_expression(material,kind,x,y)
@@ -140,8 +143,15 @@ def build(name, intensity, mode):
         link(node(u.MaterialExpressionScalarParameter,-840,450,
                   parameter_name='Scheme',default_value=0.),paint,'Scheme')
         output(paint,props.MP_BASE_COLOR)
-        output(node(u.MaterialExpressionConstant,-320,60,r=.46),props.MP_METALLIC)
-        output(node(u.MaterialExpressionConstant,-320,170,r=.205),props.MP_ROUGHNESS)
+        # Mirror the Interchange clear-coat channels on the authored racing paint.
+        for i,(parameter,default,output_pin) in enumerate((
+            ('MetallicFactor',.55,props.MP_METALLIC),
+            ('RoughnessFactor',.235,props.MP_ROUGHNESS),
+            ('ClearCoatFactor',.89,props.MP_CUSTOM_DATA0),
+            ('ClearCoatRoughnessFactor',.105,props.MP_CUSTOM_DATA1),
+        )):
+            output(node(u.MaterialExpressionScalarParameter,-320,60+120*i,
+                        parameter_name=parameter,default_value=default),output_pin)
     elif name=='RacePlate':
         material.set_editor_property('material_domain',u.MaterialDomain.MD_DEFERRED_DECAL)
         ink = node(u.MaterialExpressionTextureSampleParameter2D,-620,-250,

@@ -349,6 +349,7 @@ void ATrackLabDrive::RefreshGraphics(const TrackLab::FLivery& Design)
     const FVector Span = Envelope.Min.GetAbs().ComponentMax(Envelope.Max.GetAbs()).ComponentMax(FVector::OneVector);
     Wrap->SetVectorParameterValue(TEXT("Scale"),FLinearColor(1./Span.X,1./Span.Y,1./Span.Z,1.));
     Wrap->SetScalarParameterValue(TEXT("Scheme"),float(Design.Scheme));
+    bool bFinishSet = false;
     for (auto* Mesh : Bodies)
         for (int32 I=0; I<Mesh->GetNumMaterials(); ++I)
         {
@@ -356,7 +357,27 @@ void ATrackLabDrive::RefreshGraphics(const TrackLab::FLivery& Design)
             if (!Active || Active->GetOuter()!=this || !Active->Parent) continue;
             const FName Channel = Active->Parent->GetFName();
             if (Channel==TEXT("Body_paint") || Channel==TEXT("TrackLab_Midnight_indigo_pearl"))
+            {
+                if (!bFinishSet)
+                {
+                    // The wrap replaces colour only. Read the dry parent, never a rain-adjusted instance.
+                    const auto* Source = Active->Parent.Get();
+                    auto Copy = [&](FName Key, float Default)
+                    {
+                        float Value;
+                        if (!Source->GetScalarParameterValue(Key,Value)) Value=Default;
+                        Wrap->SetScalarParameterValue(Key,Value);
+                        return Value;
+                    };
+                    Copy(TEXT("MetallicFactor"),.55f);
+                    Copy(TEXT("ClearCoatFactor"),.89f);
+                    const float Base=Copy(TEXT("RoughnessFactor"),.235f);
+                    const float Coat=Copy(TEXT("ClearCoatRoughnessFactor"),.105f);
+                    if (bCircuit) RainFinishes.Add(FRainFinish{Wrap,Base,Coat});
+                    bFinishSet = true;
+                }
                 Mesh->SetMaterial(I,Wrap);
+            }
         }
 }
 

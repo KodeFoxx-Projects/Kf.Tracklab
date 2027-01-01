@@ -13,7 +13,7 @@ from inspect_tyre import quality_commands, report_benchmark
 
 HERE = Path(__file__).resolve().parent
 RANGE = "/Game/Inspection/Range/DrivingRange"
-SCENERY = tuple(name for name in ("Brands", "Pits", "Wildlife", "Crew") if name in MODELS)
+SCENERY = tuple(name for name in ("Brands", "Pits", "Wildlife", "Crew", "Flatbed") if name in MODELS)
 CARS = tuple(name for name in MODELS if name not in SCENERY)
 
 
@@ -163,6 +163,8 @@ def main():
     print("Isolated profile", profile, flush=True)
     flags = [f"-UserDir={profile}", "-NoAnalytics", "-NoLiveCoding", "-nop4", "-nosplash"]
     if args.prepare or args.all_cars:
+        from prepare_radio import prepare as prepare_radio
+        prepare_radio(PROJECT.parent.parent)
         models = CARS if args.all_cars else tuple(dict.fromkeys(("GT",args.car)))
         prepare(commandlet, models + (SCENERY if args.layout or args.all_cars else ()), flags, profile)
     content = PROJECT.parent / "Content/Inspection"

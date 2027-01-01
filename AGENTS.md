@@ -6,6 +6,8 @@ Read [`tools/release.json`](tools/release.json) (or run `python3 -B tools/releas
 
 Develop the Unreal player for Windows x64 first and macOS alongside it. Use Blender for detailed models. Godot stays optional for historical comparisons. Use the visual fidelity of Forza Horizon as seen in 2025 as the quality reference for every original TrackLab asset, including people, scenery and equipment. An 8/10 review is provisional. Target at least 9.5/10 in real gameplay. Follow the active release plan for matched views, in-motion comparisons and platform measurements. Keep Unreal MCP optional and local to the editor. Share terrain and scenery across each venue’s layouts. Keep asset acquisitions at €0 and document sources and rights.
 
+For every player-facing change, apply the [gameplay and visual review](docs/Unreal-Feature-Matrix.md#whole-session-review). Compare the same action and return path in the previous stable game. Check the affected camera and HUD at speed, show what the player can still see, and report visual defects and timing separately. Keep the 9.5 minimum per category and aim for 9.8. Link the review in the active release plan. Do not mark an untested view complete.
+
 ## Version lifecycle, QA branches and model handovers
 
 Follow [the release and QA lifecycle guide](docs/Release-and-QA-Lifecycle.md) for all version transitions, cross-PC QA artifacts and model handovers.

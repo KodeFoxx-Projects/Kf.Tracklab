@@ -37,6 +37,8 @@ def load_texture(source, kind):
     tex = assets.load_asset(path)
     if not tex:
         raise RuntimeError(f'Missing texture {source.name}')
+    if kind == 'cube' and not isinstance(tex, u.TextureCube):
+        raise RuntimeError(f'Expected a TextureCube at {path}. Reimport {source.name} as a cubemap.')
     if kind == 'normal':
         tex.set_editor_property('srgb', False)
         tex.set_editor_property('compression_settings', u.TextureCompressionSettings.TC_NORMALMAP)
@@ -334,6 +336,7 @@ def build():
     concrete = finish('Concrete', (.37,.35,.31), .82)
     steel = finish('Steel', (.42,.415,.391), .40, .72)
     hdr = load_texture(ROOT/'.tools/asset-intake/environment/zwartkops_curve_afternoon/zwartkops_curve_afternoon_2k.hdr', 'cube')
+    load_texture(ROOT/'.tools/asset-intake/environment/farmland_overcast/farmland_overcast_2k.hdr', 'cube')
     sky = box((0,0,0), (1800000,)*3, sky_material(hdr), 'Afternoon', shape=assets.load_asset('/Engine/BasicShapes/Sphere'))
     sky.set_cast_shadow(False)
     light = spawn(u.SkyLight, (0,0,700))

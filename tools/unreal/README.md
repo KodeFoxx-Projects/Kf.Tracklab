@@ -32,7 +32,7 @@ python -B tools/unreal/drive.py --prepare --car GT --capture
 python -B tools/unreal/drive.py --all-cars --layout Indy --car FunCup --rain --capture
 ```
 
-The range uses seven verified CC0 files. A circuit adds 23 dependencies for vegetation and rocks. `--prepare` builds the GT and the selected car, adding scenery when a layout is requested. `--all-cars` builds the entire fleet and scenery. Both fetch missing scene dependencies and regenerate the materials and level. Use `--layout GP` for the longer circuit. Omit both preparation flags to reuse generated content. The launcher prints the profile and capture paths. A `--trace` run checks simulation without rendering.
+The range uses eight verified CC0 files. A circuit adds 23 dependencies for vegetation and rocks. `--prepare` builds the GT and the selected car, adding scenery when a layout is requested. `--all-cars` builds the entire fleet and scenery. Both fetch missing scene dependencies and regenerate the materials and level. Use `--layout GP` for the longer circuit. Omit both preparation flags to reuse generated content. The launcher prints the profile and capture paths. A `--trace` run checks simulation without rendering.
 
 Check for `RACE_READY` for each requested assembly, a zero exit code and nine frames for `--capture`. Review the printed profile's `Effects.log`, `Prepare.log` and `Drive.log` locally if a generation or preview step fails. Each mesh import uses a separate profile with its own `Import.log`. A `--trace` run cannot validate materials. Verify tyre contact, reflections, rain and tree coverage in the rendered capture.
 
@@ -91,7 +91,15 @@ The `GT-Corner` stills in `.tools/` show the Blender source rig before the quart
 
 ## Credits and distribution
 
-The circuit lighting uses [Zwartkops Curve Afternoon](https://polyhaven.com/a/zwartkops_curve_afternoon) by Dimitrios Savva and Jarod Guest. [Tree Small 02](https://polyhaven.com/a/tree_small_02) is by Rico Cilliers, [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) by Rob Tuytel and Rico Cilliers, and [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen. All five surface and scenery groups plus the HDRI have individual CC0 records in the inventory. See [British circuits](../../docs/British-Circuits.md) for the separate OpenStreetMap and Environment Agency survey credits. The layout exporter preserves those notices in [BrandsHatch.inl](../../Unreal/Source/TrackLab/BrandsHatch.inl).
+The circuit lighting uses [Zwartkops Curve Afternoon](https://polyhaven.com/a/zwartkops_curve_afternoon) by Dimitrios Savva and Jarod Guest for clear weather and [Farmland Overcast](https://polyhaven.com/a/farmland_overcast) by Grzegorz Wronkowski for rain. [Tree Small 02](https://polyhaven.com/a/tree_small_02) is by Rico Cilliers, [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) by Rob Tuytel and Rico Cilliers, and [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) by Kless Gyzen. All five surface and scenery groups plus both HDRIs have individual CC0 records in the inventory. See [British circuits](../../docs/British-Circuits.md) for the separate OpenStreetMap and Environment Agency survey credits. The layout exporter preserves those notices in [BrandsHatch.inl](../../Unreal/Source/TrackLab/BrandsHatch.inl).
+
+### Recovery radio
+
+`drive.py --prepare`, `drive.py --all-cars` and the Windows packaging helper generate the radio bank. For a direct editor build or cook, run `python3 -B tools/unreal/prepare_radio.py` from the repository root on macOS, or use `python` on Windows. The script uses the two versioned EngineerPit and EngineerImpact WAV files and their JSON indexes. It verifies the three selected clips and writes 213,280 bytes to `Unreal/Content/Inspection/Radio/Recovery.pcm`. Keep that generated file local.
+
+The Game target stages the bank as UFS. A missing or wrong-size file leaves captions and the driving mix available in the editor. The Windows preview bundler rejects a cook whose UFS manifest lacks the bank.
+
+### Packaging
 
 Keep generated editor assets and logs local. Uncooked packages can contain absolute source paths. Distribute only the verified cooked player with its credits. The Windows [packaging helper](package_preview.ps1) checks the expected input types under `Inspection/Racers`. Use `-WhatIf` to inspect its plan before cooking. For cross-PC reviews share the authoring sources and approved, privacy-checked captures. An offline Blender comparison establishes geometry and alignment only.
 

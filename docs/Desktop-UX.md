@@ -2,6 +2,10 @@
 
 Use this review for every TrackLab release. Start from the player’s task, then verify the route into it and the route back. Run the same task on Windows and macOS. Target desktop controls only.
 
+## Visibility on the road
+
+While driving, keep corner entries, braking markers and other cars visible. Use compact translucent backgrounds at the edges for lap times, standings, speed, FPS, diagnostics and secondary hints. Keep text, flags and gear indicators solid. Leave stronger contrast behind urgent warnings, confirmations and menus. Check an actual dry grid and a wet lap in motion with the timing tower, FPS and each diagnostic page visible together. Repeat in test drive and after changing cameras. Check that the time is still readable across road markings, spray and shadows.
+
 ## Before changing a screen
 
 1. List the current actions, game systems, shortcuts, saved values and information that the screen exposes. Preserve them in the new design. Give each moved control a clear destination.

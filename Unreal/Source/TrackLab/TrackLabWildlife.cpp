@@ -183,15 +183,28 @@ void ATrackLabWildlife::Pose(FAnimal& A, double Age)
             A.Folded->SetVisibility(false);
             for (auto* Wing : A.Wings) Wing->SetVisibility(true);
         }
-        const double Flap = FMath::Cos(T*UE_DOUBLE_TWO_PI*6.4*A.Rate);
         if (A.bAirborne)
         {
-            const double Roll = (52.-17.*FMath::SmoothStep(0.,1.8,T))*Flap+8.;
-            A.Wings[0]->SetRelativeRotation(FRotator(0.,0.,Roll));
-            A.Wings[1]->SetRelativeRotation(FRotator(0.,0.,-Roll));
+            // A quicker first pair of wingbeats gives way to occasional glides.
+            // Keep the wings rigid about the shoulders and sweep them aft on
+            // recovery. No scale animation or per-frame mesh allocation.
+            const double Open = FMath::SmoothStep(0.,.072,T);
+            const double Phase = UE_DOUBLE_TWO_PI*A.Rate*(4.8*T+.67*(1.-FMath::Exp(-2.6*T)));
+            const double Cycle = Phase-.19*FMath::Sin(Phase)-1.21*(1.-Open);
+            const double Flap = FMath::Cos(Cycle);
+            const double Recovery = .5-.5*FMath::Sin(Cycle);
+            const double Glide = FMath::SmoothStep(.86,1.43,T)*
+                FMath::SmoothStep(.43,.88,FMath::Sin(3.76*T*A.Rate+A.Phase));
+            const double Amp = (53.-17.*FMath::SmoothStep(0.,1.5,T))*(1.-.94*Glide);
+            const double Roll = 8.+Open*Amp*Flap;
+            const double Sweep = 44.*(1.-Open)+4.+11.*Recovery*(1.-Glide);
+            const double Twist = (7.*Recovery-4.)*(1.-Glide);
+            const double Steer = 4.*FMath::Sin(T*2.7+A.Phase)*Open;
+            A.Wings[0]->SetRelativeRotation(FRotator(Twist,-Sweep,Roll+Steer));
+            A.Wings[1]->SetRelativeRotation(FRotator(Twist,Sweep,-Roll+Steer));
             At += A.Escape*(A.Rate*10.8*(T-.33*(1.-FMath::Exp(-T/.33))));
-            At.Z += 3.7*T + .041*(1.-Flap);
-            Pitch = -15.+27.*FMath::Exp(-T*2.);
+            At.Z += 3.7*T + .009*Open*(1.-Glide)*(1.-Flap);
+            Pitch = -15.+27.*FMath::Exp(-T*2.)+.89*Flap*(1.-Glide);
         }
         else
         {

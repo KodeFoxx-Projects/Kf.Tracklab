@@ -72,6 +72,7 @@ constexpr int32 LetterCount = UE_ARRAY_COUNT(Letters)-1;
 constexpr int32 CaseKey = FirstLetter+LetterCount, SpaceKey=CaseKey+1, EraseKey=CaseKey+2;
 constexpr int32 SaveName=CaseKey+3, LeaveName=CaseKey+4;
 constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8,ProfileMenu};
+constexpr int32 TowRows[] = {0,6,11,8};
 constexpr int32 Settings[] = {10,6,11,7,13,14,12};
 constexpr int32 ControllerRows[] = {15,16,17,18,19,20,21,22};
 using EDrift = TrackLab::FRacePad::EDrift;
@@ -111,7 +112,7 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
 {
     Run.FinishPaint(false);
     Run.bControlsBlocked = bMenu = bOpen;
-    Run.ShowSelection(bOpen);
+    if (!Run.Recovery.Committed()) Run.ShowSelection(bOpen);
     MenuRow = 0;
     bMenuSettings = false;
     Run.Pad.Drift = EDrift::Idle;
@@ -196,6 +197,12 @@ void ATrackLabHUD::EditDriverName(int32 Key)
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
+    // The top-right menu button serves the driver list at home and recovery on pause.
+    if (bStarted && MenuRow==ProfileMenu)
+    {
+        if (bMenu && !bMenuSettings && !Run.RequestRecovery()) MenuRow=0;
+        return;
+    }
     if (MenuRow>=ProfileMenu)
     {
         if (!bMenu || bStarted || bMenuSettings || bOptionsVisible || bGraphicsTest || Workshop.bOpen || Run.bTelemetry)
@@ -266,7 +273,7 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         Run.SelectLayout(Direction);
         bStarted = false;
         break;
-    case 3: Run.bRaining = !Run.bRaining; break;
+    case 3: Run.ToggleMenuWeather(); break;
     case 4:
         Run.StartTrial(true);
         bStarted = true;
@@ -332,6 +339,8 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     {
         return PlayerOwner->WasInputKeyJustPressed(A) || PlayerOwner->WasInputKeyJustPressed(B);
     };
+    const bool bTow=Run.Recovery.Committed();
+    const bool bCanCall=bStarted && Run.CanRequestRecovery();
     const auto Adjustable = [](int I){return (I>=1 && I<=3) || I==6 || I==7 || I==10 || I==11 || (I>=15 && I<=19);};
     auto& Pad=Run.Pad;
     const bool bMeasuring=Pad.Drift==EDrift::Measuring;
@@ -455,9 +464,9 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     else if (!bOptionsVisible)
     {
         const bool bControllerPage=bMenuSettings && MenuRow>=15;
-        const auto* Rows = bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
-        const int32 Count = bControllerPage ? UE_ARRAY_COUNT(ControllerRows) : bMenuSettings ? UE_ARRAY_COUNT(Settings) :
-            UE_ARRAY_COUNT(Main)-(bStarted || Run.bTelemetry ? 1 : 0);
+        const auto* Rows = bTow ? TowRows : bControllerPage ? ControllerRows : bMenuSettings ? Settings : Main;
+        const int32 Count = bTow ? UE_ARRAY_COUNT(TowRows) : bControllerPage ? UE_ARRAY_COUNT(ControllerRows) :
+            bMenuSettings ? UE_ARRAY_COUNT(Settings) : UE_ARRAY_COUNT(Main)-((bStarted && !bCanCall) || Run.bTelemetry ? 1 : 0);
         int32 Index = 0;
         while (Index<Count-1 && Rows[Index]!=MenuRow) ++Index;
         const bool bTab = PlayerOwner->WasInputKeyJustPressed(EKeys::Tab);
@@ -481,13 +490,13 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             else { bMenuSettings = true; MenuRow = 10; }
         }
         else if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
-        else if ((MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
+        else if (!bTow && (MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
         else if ((MenuRow==5 || MenuRow==TrackLab::PaintMenu) && (bLess || bMore)) MenuRow=bLess ? 5 : TrackLab::PaintMenu;
         else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
         else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right)) Back();
     }
     if (MenuRow!=20) Pad.Drift=EDrift::Idle;
-    if (!bMenu) return;
+    if (!bMenu || Run.Recovery.Stage==TrackLab::ERecoveryStage::Confirm) return;
     const auto& T = TrackLab::Theme(ThemeIndex);
     const float S = FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
     const float X = 32*S, Y = (Canvas->SizeY-650*S)*.5f;
@@ -672,13 +681,14 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         return;
     }
     const bool bController = bMenuSettings && MenuRow>=15;
-    const bool bShowDriver = !bMenuSettings && !bStarted && !Run.bTelemetry;
+    const bool bShowDriver = !bMenuSettings && (!bStarted || bCanCall) && !Run.bTelemetry;
     Label(bController ? TEXT("Controller") : bMenuSettings ? TEXT("Settings") : bStarted ? TEXT("Paused") : TEXT("Quick drive"),
         23,96,39,T.Text,bShowDriver ? 190.f : 324.f,0,true);
     if (bShowDriver)
     {
         Tile(ProfileMenu,225,75,130,42,false);
-        Label(TrackLab::ProfileLabel(TrackLab::ActiveProfile()),241,96,19,T.Text,83,0,true);
+        if (bCanCall) Label(TEXT("Call flatbed"),236,96,18,T.Text,94,0,true);
+        else Label(TrackLab::ProfileLabel(TrackLab::ActiveProfile()),241,96,19,T.Text,83,0,true);
         for (int D : {-1,1}) DrawLine(X+332*S,Y+(96+D*5)*S,X+337*S,Y+96*S,T.Text,2*S);
     }
     const auto& Axis=Pad.Axes[Pad.Axis];
@@ -724,7 +734,16 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         else if (I!=8) Arrow(W-22,1);
         Hit(I,U,V,W,H);
     };
-    if (bController)
+    if (bTow)
+    {
+        Row(0,21,139,334,62,true);
+        Label(TEXT("Flatbed recovery paused"),188,268,22,T.Text,326,.5f,true);
+        Label(TEXT("Resume to finish the return to the pits."),188,301,17,T.Muted,326,.5f);
+        Row(6,21,365,334,47);
+        Row(11,21,422,334,47);
+        Row(8,21,546,334,44);
+    }
+    else if (bController)
     {
         for (int I=15; I<=20; ++I) Row(I,21,130+(I-15)*53,334,45);
         const TCHAR* Hint=TEXT("Release the selected control for 2 seconds.");
@@ -786,6 +805,106 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const TCHAR* LostHelp = bUsingPad ? TEXT("Paused after disconnect      B   Resume") :
                                         TEXT("Paused after disconnect      Esc   Resume");
     Label(bPausedForPad && !bMenuSettings && bStarted ? LostHelp : Help,188,619,16,T.Muted,335,.5f);
+}
+
+void ATrackLabHUD::ResolveRecovery(ATrackLabDrive& Run,bool bAccept)
+{
+    const bool bCalled=Run.DecideRecovery(bAccept);
+    bRecoveryPrompt=bCallFocused=false;
+    // Esc from G restores live driving. A call opened in Pause returns there.
+    if (bMenu && !bCalled) return;
+    if (bMenu) Run.ShowSelection(false);
+    OpenSelection(Run,false);
+}
+
+void ATrackLabHUD::DrawRecoveryPrompt(ATrackLabDrive& Run)
+{
+    if (!bRecoveryPrompt)
+    {
+        bRecoveryPrompt=true;
+        bCallFocused=bPointer=bPageOnRelease=false;
+        Run.bControlsBlocked=true;
+        PlayerOwner->bShowMouseCursor=true;
+        PlayerOwner->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
+            .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+    }
+    else
+    {
+        auto Press=[&](const FKey& K){return PlayerOwner->WasInputKeyJustPressed(K);};
+        if (Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right) || Press(EKeys::Gamepad_Special_Right))
+            return ResolveRecovery(Run,false);
+        if (Press(EKeys::Tab)) bCallFocused=!bCallFocused;
+        else if (Press(EKeys::Left) || Press(EKeys::Gamepad_DPad_Left) || PadStep==3) bCallFocused=true;
+        else if (Press(EKeys::Right) || Press(EKeys::Gamepad_DPad_Right) || PadStep==4) bCallFocused=false;
+        else if (Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))
+            return ResolveRecovery(Run,bCallFocused);
+    }
+    const auto& T=TrackLab::Theme(ThemeIndex);
+    const float S=FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
+    const float X=(Canvas->SizeX-536*S)*.5f,Y=(Canvas->SizeY-240*S)*.5f;
+    DrawRect(FLinearColor(0,0,0,.42f),0,0,Canvas->SizeX,Canvas->SizeY);
+    RoundPanel(X,Y,536*S,240*S,20*S,T.Base);
+    Type(TEXT("Call a flatbed?"),X+28*S,Y+42*S,33*S,T.Text,480*S,0,true);
+    Type(TEXT("This ends your current lap. The crew will stop the car"),
+        X+28*S,Y+83*S,19*S,T.Text,480*S);
+    Type(TEXT("and return it to the pits for repairs."),X+28*S,Y+108*S,19*S,T.Text,480*S);
+    float MX=-1.f,MY=-1.f;
+    PlayerOwner->GetMousePosition(MX,MY);
+    const auto Button=[&](bool bCall)
+    {
+        const float U=X+(bCall ? 28 : 276)*S,V=Y+140*S;
+        const bool bHover=bPointer && MX>=U && MX<U+232*S && MY>=V && MY<V+52*S;
+        const bool bFocus=!bPointer && bCall==bCallFocused;
+        if (bFocus) RoundPanel(U-3*S,V-3*S,238*S,58*S,13*S,T.Highlight);
+        RoundPanel(U,V,232*S,52*S,11*S,bFocus ? T.Primary : bHover ? T.Hover : T.Surface);
+        Type(bCall ? TEXT("Call flatbed") : TEXT("Cancel"),U+116*S,V+26*S,21*S,
+            bFocus ? T.OnPrimary : T.Text,212*S,.5f,true);
+        AddHitBox({U,V},{232*S,52*S},bCall ? TEXT("TowYes") : TEXT("TowNo"),true);
+    };
+    Button(true);
+    Button(false);
+    Type(bUsingPad ? TEXT("Stick or D-pad    Choose       A    Select       B    Cancel") :
+        TEXT("Left / Right    Choose       Enter    Select       Esc    Cancel"),
+        X+268*S,Y+217*S,16*S,T.Muted,480*S,.5f);
+}
+
+void ATrackLabHUD::DrawRecoveryStatus(const ATrackLabDrive& Run)
+{
+    using TrackLab::ERecoveryCue;
+    using TrackLab::ERecoveryStage;
+    const auto& T=TrackLab::Theme(ThemeIndex);
+    const bool bTow=Run.Recovery.Committed();
+    const TCHAR* Line=TEXT("Pull over safely");
+    switch (Run.Recovery.Stage)
+    {
+    case ERecoveryStage::Braking: Line=TEXT("Stopping the car for recovery"); break;
+    case ERecoveryStage::Approach: Line=TEXT("Flatbed approaching"); break;
+    case ERecoveryStage::Lift: Line=TEXT("Loading the car"); break;
+    case ERecoveryStage::Return: Line=TEXT("Returning to the pits"); break;
+    case ERecoveryStage::Unload: Line=TEXT("Unloading in the pits"); break;
+    default: break;
+    }
+    if (Run.RecoveryCueSeconds>0.)
+    {
+        switch (Run.RecoveryCue)
+        {
+        case ERecoveryCue::Park: Line=TEXT("Find a safe place and stop the car."); break;
+        case ERecoveryCue::Flatbed: Line=TEXT("We've called the flatbed. It's on the way."); break;
+        case ERecoveryCue::Secured: Line=TEXT("Car's strapped down. Back to the pits."); break;
+        default: break;
+        }
+    }
+    const TCHAR* Help=bTow ?
+        (bUsingPad ? TEXT("A    Skip after stopping        Menu    Pause") : TEXT("Space    Skip after stopping        Esc    Pause")) :
+        (bUsingPad ? TEXT("Menu    Pause and call a flatbed") : TEXT("G    Call flatbed        Esc    Pause"));
+    const float S=FMath::Clamp(FMath::Min(Canvas->SizeX/1280.f,Canvas->SizeY/800.f),1.f,2.f);
+    // Keep safety advice to the left when the driver opens diagnostics.
+    const bool bAside=!bTow && bDiagnosticsVisible;
+    const float Half=(bAside ? 209 : 274)*S;
+    const float X=bAside ? 20*S+Half : Canvas->SizeX*.5f,Y=Canvas->SizeY-(bTow ? 99 : 184)*S;
+    RoundPanel(X-Half,Y,2*Half,76*S,14*S,T.Base.CopyWithNewOpacity(.82f));
+    Type(Line,X,Y+25*S,22*S,T.Text,2*Half-32*S,.5f,true);
+    Type(Help,X,Y+55*S,17*S,T.Text,2*Half-32*S,.5f);
 }
 
 void ATrackLabHUD::DrawGraphicsTest()

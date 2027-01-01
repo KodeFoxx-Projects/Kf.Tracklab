@@ -1,10 +1,16 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.1)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.2)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## What changed in the 0.8 source since Preview 1
+## Source changes after Preview 2
+
+- **Driving HUD** · Track a rival's position and gap in metres. Open **F6** for telemetry without covering the timing tower. Workshop driving hints sit at the screen edges. [#338](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/338) · [#348](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/348)
+- **Recovery** · Take the wheel on Indy or GP. Press **G** or choose **Call flatbed** in Pause. Confirm to stop, hear the engineer and watch the lift. After the car stops, **Space** or gamepad **A** skips to a repaired car in the pits. [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335) · [Engineer audio](docs/Unreal-Audio.md)
+- **Trackside detail** · The bird model has layered flight feathers. Rain softens highlights on painted body panels. [#352](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/352) · [#332](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/332)
+
+## In Windows Preview 2
 
 - **Local drivers** · Press Up from Start driving. Pick one of eight passwordless slots. Use **F2** or gamepad **X** to name it. A new name leaves your tracks, finishes, settings and benchmark folder in place. [#355](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/355)
 - **Workshop** · Test a change from the driver's seat and return to your design. Set kerbs per corner and keep elevation, banking and paving when splitting a raised straight. [#337](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/337)
@@ -12,7 +18,7 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 - **Driving HUD** · A translucent timing tower shows the current lap, last lap and session best. A smaller speed panel adds engine RPM. [#338](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/338)
 - **Driving in rain** · A car ahead clears a narrow path through water. The following tyres react to it until rain refills the track. [Wet lap and measurements](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/329#issuecomment-8289289629)
 
-The preview download predates these source changes. The port is in development. Windows is the first test platform, and the Mac build and full editor parity are pending.
+[Windows Shipping checks and screenshots](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8289960206) cover dry Indy and wet GP in the GT and Fun Cup. The port is in development. Windows is the first test platform, and the Mac build and full editor parity are pending.
 
 ---
 

@@ -126,6 +126,18 @@ def check_plugins(archive: Path, engine: Path) -> None:
     check_file(manifest)
     entries = [line.partition("\t")[0].replace("\\", "/")
                for line in manifest.read_text(encoding="utf-8-sig").splitlines()]
+    # The wet cubemap is loaded by name and can be absent even when the map cooks.
+    for sky in ("zwartkops_curve_afternoon_2k", "farmland_overcast_2k"):
+        if f"TrackLab/Content/Inspection/Range/{sky}.uasset" not in entries:
+            raise ValueError(f"Missing sky cubemap in the UFS manifest: {sky}")
+    if "TrackLab/Content/Inspection/Radio/Recovery.pcm" not in entries:
+        raise ValueError("Missing recovery radio in the UFS manifest")
+    rig = ("Chassis Bed WheelFL WheelFR WheelML WheelMR WheelRL WheelRR BeaconL BeaconR "
+           "Boom BoomSleeve Extension Cylinder Piston Hoist Hinge Tip Hook Spreader Sling Clamp RatchetStrap")
+    missing = {f"TrackLab/Content/Inspection/Racers/Flatbed/StaticMeshes/{part}.uasset"
+               for part in rig.split()} - set(entries)
+    if missing:
+        raise ValueError("Missing recovery meshes in the UFS manifest: " + ", ".join(sorted(missing)))
     descriptors = {entry for entry in entries if entry.lower().endswith(".uplugin")}
     if not descriptors:
         raise ValueError("No plugin descriptors in the staged manifest")

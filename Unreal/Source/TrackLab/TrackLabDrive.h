@@ -5,6 +5,7 @@
 #include "RaceOpponent.h"
 #include "RaceRumble.h"
 #include "RacePad.h"
+#include "RaceRecovery.h"
 #include "TrackLabTread.h"
 #include "TrackLabPaint.h"
 #include "CarPaint.h"
@@ -17,9 +18,13 @@ class ATrackLabWildlife;
 class ATrackLabPitCrew;
 class UDecalComponent;
 class ATrackLabEffects;
+class ATrackLabRecoveryRig;
 class ATrackLabSkids;
 class ATrackLabAudio;
 class UDirectionalLightComponent;
+class USkyLightComponent;
+class USkyAtmosphereComponent;
+class UTextureCube;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 class APlayerController;
@@ -50,6 +55,7 @@ public:
     void SelectLayout(int32 Direction);
     void StartTrial(bool bGuided);
     void ShowSelection(bool bVisible);
+    void ToggleMenuWeather();
     UPROPERTY() TObjectPtr<ATrackLabAudio> Audio;
 
     TrackLab::FRaceDynamics Car;
@@ -81,6 +87,7 @@ public:
     bool bCircuit = false;
     bool bRivalEnabled = false;
     const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
+    TrackLab::FRaceProgress LapProgress;
     int32 CompletedLaps = 0;
     double LapStart = -1.;
     double LastLap = 0., BestLap = 0.;
@@ -92,6 +99,17 @@ public:
     double ServiceTime = -1.;
     const ATrackLabPitCrew* ActiveCrew() const { return ServiceTime>=0. && !Workshop ? Crew.Get() : nullptr; }
     bool CanService() const;
+
+    TrackLab::FRaceRecovery Recovery;
+    TrackLab::ERecoveryCue RecoveryCue = TrackLab::ERecoveryCue::Silent;
+    double RecoveryCueSeconds = 0.; // seconds left for captions, including when muted
+    bool CanRequestRecovery() const;
+    bool RequestRecovery();
+    bool DecideRecovery(bool bAccept);
+    // World pose of the road or carrier deck under the axle midpoint, in cm.
+    FTransform RecoveryPickupPose() const;
+    FTransform RecoveryPitPose() const;
+    void SetRecoveryPose(const FTransform& Pose);
 
 private:
     struct FVisual
@@ -125,6 +143,11 @@ private:
     FVector WildlifeEye = FVector::ZeroVector;
     bool bWatchWildlife = false;
     bool bGroundCheck = false;
+    UPROPERTY() TObjectPtr<ATrackLabRecoveryRig> RecoveryRig;
+    bool bAwaitRecoveryRelease = false;
+    void StepRecovery(double Dt);
+    void ReturnToPit();
+    void ClearRecovery();
     void StartService();
     void Service(float DeltaSeconds);
     UPROPERTY() TObjectPtr<ATrackLabEffects> Effects;
@@ -140,8 +163,15 @@ private:
     void StopRumble();
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Surface;
     TWeakObjectPtr<UDirectionalLightComponent> CircuitSun;
-    float DryIntensity = 0.f, DrySoftAngle = 0.f;
-    void UpdateCircuitSun();
+    float DryIntensity = 0.f, DrySoftAngle = 0.f, DrySpecular = 1.f;
+    TWeakObjectPtr<USkyLightComponent> CircuitSky;
+    TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
+    UPROPERTY(Transient)
+    TObjectPtr<UTextureCube> RainSky;
+    float DryScattering = 0.f, DryAnisotropy = 0.f;
+    float DisplayWetness() const;
+    void RefreshWeather();
+    void UpdateCircuitSun(float Film);
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;
     TSet<FName> Released;
@@ -168,6 +198,13 @@ private:
     int32 ModelIndex = 0;
     TrackLab::FLivery AppliedPaint, DraftPaint;
     bool bPaintAvailable = false;
+    struct FRainFinish
+    {
+        TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+        float Base, Coat;
+    };
+    TArray<FRainFinish> RainFinishes;
+    void UpdateRainFinish(float Film);
     void LoadPaint();
     void RestoreGraphics();
     void PositionGraphics(const FTransform& Chassis);

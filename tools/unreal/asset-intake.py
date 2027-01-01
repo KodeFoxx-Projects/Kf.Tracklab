@@ -97,7 +97,7 @@ def main():
     if args.range or args.venue:
         names = {f"{material}_{layer}_2k.jpg" for material in ("grass_ground", "asphalt_01")
                  for layer in ("diff", "arm", "nor_dx")}
-        names.add("zwartkops_curve_afternoon_2k.hdr")
+        names.update(("zwartkops_curve_afternoon_2k.hdr", "farmland_overcast_2k.hdr"))
         scenery = ("asset-intake/water/tree_small_02/", "asset-intake/water/rock_moss_set_01/",
                    "asset-intake/environment/grass_medium_01/")
         files = [item for item in files if Path(item["path"]).name in names or

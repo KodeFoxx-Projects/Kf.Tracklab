@@ -9,6 +9,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabRivalContact, "TrackLab.Driving.RivalT
 bool FTrackLabRivalContact::RunTest(const FString&)
 {
     using namespace TrackLab;
+    // Two staggered grid starts and an overtake straddling the timing seam.
+    for (const bool bGP : {false,true})
+    {
+        const FRaceRoute Track{bGP};
+        FRaceProgress Player, Rival;
+        Player.Anchor(Track,Track.Sample(-12.),-1);
+        Rival.Anchor(Track,Track.Sample(-4.),-1);
+        TestTrue(TEXT("Grid order"),Player.LeadM(Rival)==-8.);
+        Rival.Anchor(Track,Track.Sample(1.),0);
+        Player.Advance(11.);
+        TestTrue(TEXT("Leader crossed first"),Player.LeadM(Rival)==-2.);
+        Player.Anchor(Track,Track.Sample(1.),0);
+        TestTrue(TEXT("Level at passing point"),Player.LeadM(Rival)==0.);
+        Player.Advance(3.);
+        TestTrue(TEXT("Order reversed"),Player.LeadM(Rival)==3. && Rival.LeadM(Player)==-3.);
+        Rival.Anchor(Track,Track.Sample(1.),1);
+        TestTrue(TEXT("One lap cannot wrap to a false lead"),Player.LeadM(Rival)==3.-Track.LengthM());
+        Player = {};
+        TestTrue(TEXT("Untimed lap has no classification"),!Player.LeadM(Rival));
+    }
+
     FRaceDynamics A, B;
     // Both body orders must detect the second strike against a static rail.
     const FRaceBarrier Rail{88,0.,0.,.20,7.,0.};

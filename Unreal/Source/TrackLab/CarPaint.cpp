@@ -80,7 +80,9 @@ static void Write(const FString& File, const FString& Car, const FLivery& Design
 void ATrackLabDrive::LoadPaint()
 {
     AppliedPaint = DraftPaint = {};
-    bPaintAvailable = !bIsRival && SetPaint(DraftPaint);
+    RainFinishes.Reset();
+    // The rival shares the weather response, never the driver's saved colours.
+    bPaintAvailable = SetPaint(DraftPaint) && !bIsRival;
     if (!bPaintAvailable) return;
     PreviewLivery(TrackLab::Livery::Read(TrackLab::ProfileSettings(),CarId,Model==TrackLab::ERaceModel::GT));
     AppliedPaint=DraftPaint;
@@ -110,6 +112,22 @@ void ATrackLabDrive::FinishPaint(bool bApply)
     if (!bApply) { PreviewLivery(AppliedPaint); return; }
     TrackLab::Livery::Write(TrackLab::ProfileSettings(),CarId,DraftPaint);
     AppliedPaint=DraftPaint;
+}
+
+void ATrackLabDrive::UpdateRainFinish(float Film)
+{
+    // Broaden the two paint highlights in rain. Never make a matte finish
+    // glossier or feed adjusted values back into the dry finish.
+    for (const auto& Finish : RainFinishes)
+    {
+        if (auto* Instance = Finish.Material.Get())
+        {
+            Instance->SetScalarParameterValue(TEXT("RoughnessFactor"),
+                FMath::Lerp(Finish.Base,FMath::Max(Finish.Base,.355f),Film));
+            Instance->SetScalarParameterValue(TEXT("ClearCoatRoughnessFactor"),
+                FMath::Lerp(Finish.Coat,FMath::Max(Finish.Coat,.245f),Film));
+        }
+    }
 }
 
 bool ATrackLabDrive::SetPaint(const TrackLab::FLivery& Design)
@@ -174,11 +192,30 @@ bool ATrackLabDrive::SetPaint(const TrackLab::FLivery& Design)
             Pair.Value.Material->SetVectorParameterValue(Parameter,Colour);
         }
     }
+    RainFinishes.Reset();
+    if (bCircuit)
+    {
+        // Share one local instance across clean, dented and detached panels.
+        // On restoring Original, discard any colour overrides from the last preview.
+        for (auto& Pair : Instances)
+        {
+            if (!Design.Choice) Pair.Value.Material=nullptr;
+            float Base=0.f, Coat=0.f;
+            if (!Pair.Key->GetScalarParameterValue(FName(TEXT("RoughnessFactor")),Base) ||
+                !Pair.Key->GetScalarParameterValue(FName(TEXT("ClearCoatRoughnessFactor")),Coat)) continue;
+            if (!Design.Choice) Pair.Value.Material=UMaterialInstanceDynamic::Create(Pair.Key,this);
+            if (Pair.Value.Material) RainFinishes.Add(FRainFinish{Pair.Value.Material,Base,Coat});
+        }
+    }
     for (const auto& Slot : Slots)
     {
-        auto* Finish=Design.Choice ? Instances.FindChecked(Slot.Base).Material : Slot.Base;
+        const auto& Channel=Instances.FindChecked(Slot.Base);
+        auto* Finish=Design.Choice || (bCircuit && Channel.Material)
+            ? Channel.Material : Slot.Base;
         if (Slot.Mesh->GetMaterial(Slot.Index)!=Finish) Slot.Mesh->SetMaterial(Slot.Index,Finish);
     }
-    RefreshGraphics(Design);
+    if (!bIsRival) RefreshGraphics(Design);
+    // RefreshGraphics can replace the imported paint with a patterned clear coat.
+    if (bCircuit) UpdateRainFinish(DisplayWetness());
     return true;
 }

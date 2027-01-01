@@ -25,10 +25,13 @@ if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
 
 $content = Join-Path $root 'Unreal\Content\Inspection'
 foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
+                   'Range\zwartkops_curve_afternoon_2k.uasset', 'Range\farmland_overcast_2k.uasset',
                    'Effects\Livery.uasset', 'Effects\RacePlate.uasset',
+                   'Racers\Flatbed\StaticMeshes\Chassis.uasset', 'Racers\Flatbed\StaticMeshes\RatchetStrap.uasset',
                    'Racers\GT\pivots.csv', 'Racers\FunCup\pivots.csv', 'Racers\Brands\StaticMeshes\Tree.uasset')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $content $key) -PathType Leaf)) {
-        throw "Missing $key. Prepare the preview content with drive.py --prepare --all-cars first."
+    $inputPath = Join-Path $content $key
+    if (-not (Test-Path -LiteralPath $inputPath -PathType Leaf) -or (Get-Item -LiteralPath $inputPath).Length -eq 0) {
+        throw "Missing or empty $key. Prepare the preview content with drive.py --prepare --all-cars first."
     }
 }
 # The packaging settings stage this entire directory as UFS. Reject stray source material and logs.
@@ -53,6 +56,8 @@ $uatArgs = @(
     '-nodebuginfo', '-package', '-archive', "-archivedirectory=$archive"
 )
 if (-not $PSCmdlet.ShouldProcess($output, "Build, cook and archive TrackLab Win64 Shipping with $Jobs jobs")) { return }
+& python -B (Join-Path $PSScriptRoot 'prepare_radio.py')
+if ($LASTEXITCODE -ne 0) { throw 'Engineer radio validation failed.' }
 New-Item -ItemType Directory -Path $output | Out-Null
 Write-Host "Local workspace $output"
 & $uat @uatArgs

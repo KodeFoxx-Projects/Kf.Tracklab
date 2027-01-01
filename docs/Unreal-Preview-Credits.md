@@ -6,6 +6,8 @@ TrackLab's own software is distributed under the MIT License. See the accompanyi
 
 The TrackLab team created the startup illustration, racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray, collision and pit service sounds in real time.
 
+TrackLab wrote the three flatbed radio calls and rendered them locally with Piper using [John](https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/john/medium/MODEL_CARD), a [public-domain voice by Bryce Beattie](https://brycebeattie.com/files/tts/). The team trimmed, levelled and resampled the recordings to 16 kHz mono. The player includes the stop advice from the Pit bank and the dispatch and loading confirmations from the Impact bank. No voice model or speech synthesis software ships with the game.
+
 Optional sponsor labels use typeset text on the vehicle. Vehicle, circuit and selectable sponsor names identify the subjects represented. Their respective owners retain rights to their names and marks. This independent simulation has no official affiliation or endorsement.
 
 ## Engine
@@ -36,13 +38,14 @@ Elevation samples come from the Environment Agency's 2022 LIDAR Composite Digita
 
 ## Environment
 
-The following six assets are available from [Poly Haven](https://polyhaven.com/license) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
+The following seven assets are available from [Poly Haven](https://polyhaven.com/license) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | Asset | Artists | Use in the preview |
 | --- | --- | --- |
 | [Asphalt 01](https://polyhaven.com/a/asphalt_01) | Dario Barresi and Charlotte Baglioni | Road material with procedural rubber, seams and wetness |
 | [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni | Verge material with colour variation and mowing bands |
-| [Zwartkops Curve Afternoon](https://polyhaven.com/a/zwartkops_curve_afternoon) | Dimitrios Savva and Jarod Guest | Sky and environment lighting |
+| [Zwartkops Curve Afternoon](https://polyhaven.com/a/zwartkops_curve_afternoon) | Dimitrios Savva and Jarod Guest | Clear sky and environment lighting |
+| [Farmland Overcast](https://polyhaven.com/a/farmland_overcast) | Grzegorz Wronkowski | Overcast lighting and reflections |
 | [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers | Reduced trunk and branches with foliage cards sampled from the leaf atlas |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel and Rico Cilliers | Grass clumps with packed opacity masks |
 | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Moss-covered rock meshes and materials |
