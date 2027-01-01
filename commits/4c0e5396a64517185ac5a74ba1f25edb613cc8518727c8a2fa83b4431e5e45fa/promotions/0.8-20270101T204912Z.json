@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T204912Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Verified 26 Unreal checks, 12 matched camera captures and eight settings captures including simulated controller and restart."
+}
