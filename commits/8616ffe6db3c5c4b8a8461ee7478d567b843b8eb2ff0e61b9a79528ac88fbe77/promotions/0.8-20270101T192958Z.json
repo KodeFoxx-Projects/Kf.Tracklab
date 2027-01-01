@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T192958Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Win64 editor 23/23. Offset trials on FunCup, GT and Apex, number restoration through workshop. Shipping checks remain."
+}

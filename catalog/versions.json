@@ -1,6 +1,6 @@
 {
   "schema": "tracklab-qa-catalog-v1",
-  "updatedAtUtc": "20270101T192131Z",
+  "updatedAtUtc": "20270101T192958Z",
   "versions": {
     "0.7": {
       "version": "0.7",
@@ -23,8 +23,8 @@
       "notesPath": "docs/Release-0.8.md",
       "status": "active",
       "updatedAtUtc": "20261231T092711Z",
-      "latestPromotedSha": "d33b14df739226529c37cc5bc96a51a57b306c85342dc9b750736183eed57721",
-      "promotedAtUtc": "20270101T192131Z"
+      "latestPromotedSha": "8616ffe6db3c5c4b8a8461ee7478d567b843b8eb2ff0e61b9a79528ac88fbe77",
+      "promotedAtUtc": "20270101T192958Z"
     }
   }
 }
