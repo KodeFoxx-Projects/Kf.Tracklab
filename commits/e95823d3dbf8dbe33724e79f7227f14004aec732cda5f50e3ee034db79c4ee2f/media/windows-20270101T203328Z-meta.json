@@ -1,0 +1,18 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T203328Z",
+  "caption": "Windows Shipping e95823d, 1440 x 900 DX12 offscreen. Fixed simulation guided GP dry GT, wet Indy Fun Cup with rival, isolated muted PreviewCheck menu and drive.",
+  "files": [
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-Range-GT-02.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-Range-GT-06.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-Range-GT-08.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-Range-FunCup-06.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-Range-FunCup-08.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-01-Menu.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-02-Drive.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-03-Brake.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T203328Z-Shipping3-04-Workshop.png"
+  ]
+}
