@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T202336Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Preview 2 published from 1a21c18. Later source verified on Windows with 25 editor checks, paired weather, HUD, GT recovery and bird probes. Tall truck return precision and visual signoff open."
+}
