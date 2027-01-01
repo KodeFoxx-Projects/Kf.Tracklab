@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "93806e80cb36166920fc3c019fca87c0cda2f578ebdc0a46d02404e978bf3cf6",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T210944Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows Development 29 checks, 4 grid cases and 2 flag scenarios. Fixed GT pilot and instant review probe. No hardware sign-off."
+}
