@@ -56,6 +56,13 @@ def verify_skins(racers):
             continue
         if pivots.parent.parent != racers or pivots.parent.name not in MODELS[:23]:
             raise ValueError('Unexpected vehicle directory')
+        # Legacy imports can have valid paint grids but an immovable blade
+        # baked into the body. A second cockpit blade would show over it.
+        car = pivots.parent.name
+        if car not in ('Vela', 'Montier', 'Aster', 'Ridgeback'):
+            blade = 'Wiper' if car == 'GT' else 'ParkedWipers'
+            if blade not in parts or not (pivots.parent / 'StaticMeshes' / (blade + '.uasset')).is_file():
+                raise ValueError(f'Re-export and import the independent {blade} assembly for {car}.')
         expected.add(pivots.with_name('paint.skin'))
     actual = set(racers.rglob('*.skin'))
     if expected != actual:

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Async/Future.h"
 #include "WorkshopPaving.h"
+#include "WorkshopWater.h"
 
 class FJsonObject;
 
@@ -29,6 +30,7 @@ struct FTrackDesign
     double Width = 12.;
     bool bClosed = true;
     TArray<FTrackKnot> Points;
+    TArray<WorkshopWater::FBasin> Basins;
     int32 PitSegment = INDEX_NONE;
     TOptional<double> StartDistance; // metres from the first fitted apex, independent of pit placement
     bool bAutoKerbs = true;
@@ -88,7 +90,7 @@ private:
     TSharedPtr<FJsonObject> Source;
     FString LastError;
     bool Fail(const TCHAR* Reason);
-    bool Adopt(const FString& Text);
+    bool Adopt(const FString& Text, FStringView StockId = {});
     bool Change(FTrackDesign Next);
     void Remember(FTrackDesign Previous);
 };

@@ -23,6 +23,7 @@ struct ATrackLabDrive::FReviewData
         FVector3f Origin;
         float Spin[8]{};
         float Yaw, Fov, Width, Speed, Film, BodyFilm;
+        float BladeAngle=-1.f; // Only the generic cockpit overlay. GT is a recorded mesh.
         int32 Mode, Grade;
         bool bOrtho, bCut, bRaining;
         int8 WindX, WindY;
@@ -188,6 +189,7 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Speed = float(Car.SpeedMps);
     Frame.Film = Wetness;
     Frame.BodyFilm = BodyWater;
+    Frame.BladeAngle = PresentedBlade;
     Frame.bRaining = bRaining;
     D.bWet |= bRaining || Wetness>0.f;
     const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
@@ -273,6 +275,7 @@ void ATrackLabDrive::EndReview()
 {
     if (!Review.bActive || !ReviewData) return;
     Review.bActive = Review.bPlaying = false;
+    ReviewBlade(nullptr,-1.f);
     auto& D = *ReviewData;
     for (const auto& Slot : D.Slots)
         if (auto* Mesh=Slot.Mesh.Get())
@@ -413,7 +416,14 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         Lens->SetFieldOfView(bChase ? 66.f : 54.f);
     }
 
-    if (!D.bWet || !FApp::CanEverRender()) return;
+    if (!FApp::CanEverRender()) return;
+    // Use the recorded angle, including the final stroke after rain stops.
+    // Never blend across a cut or interpolate through the parked sentinel.
+    const float Angle=Review.Camera==0 && A.Mode==CockpitMode && !bMap && A.BladeAngle>=0.f ?
+        (B.BladeAngle>=0.f ? FMath::Lerp(A.BladeAngle,B.BladeAngle,T) : A.BladeAngle) : -1.f;
+    if (ReviewLens || Angle>=0.f) ReviewBlade(D.Lens.Get(),Angle);
+
+    if (!D.bWet) return;
     if (!D.Weather.IsValid() && !bMap)
         D.Weather = GetWorld()->SpawnActor<ATrackLabEffects>();
     if (auto* Weather = D.Weather.Get())

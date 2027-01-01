@@ -698,7 +698,17 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
         Surface->CreateDynamicMaterialInstance(1);
         if (auto* Paint = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Effects/Tread.Tread"),
                                                        nullptr,LOAD_Quiet|LOAD_NoWarn))
-            for (int32 I : {2,3,5,7}) Surface->SetMaterial(I,Paint);
+            for (int32 I : {2,3,5,7,8}) Surface->SetMaterial(I,Paint);
+        // Share the grass texture and world UVs across the outer bank seam.
+        Surface->SetMaterial(9,Surface->GetMaterial(0));
+        if (auto* Water = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Inspection/Range/WorkshopWater.WorkshopWater"),nullptr,LOAD_Quiet|LOAD_NoWarn))
+        {
+#if WITH_EDITOR
+            Water->EnsureIsComplete();
+#endif
+            Surface->CreateDynamicMaterialInstance(8,Water);
+        }
         Trees->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Tree.Tree"),nullptr,LOAD_Quiet|LOAD_NoWarn));
         Rocks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
@@ -737,6 +747,16 @@ void AWorkshopTerrain::BuildHills()
         Low.Y = FMath::Min(Low.Y,K.Y);
         High.X = FMath::Max(High.X,K.X);
         High.Y = FMath::Max(High.Y,K.Y);
+    }
+    const auto Water = WorkshopWater::Fit(Cached.Basins,Path,Low,High);
+    if (!Water.IsEmpty() && Cached.Venue==6)
+    {
+        // Union of the Kestrel GP and Club control polygons. Changing layout
+        // must not move the shelf, its bank or the surrounding forest.
+        Low.X = FMath::Min(Low.X,-1320.);
+        Low.Y = FMath::Min(Low.Y,-515.);
+        High.X = FMath::Max(High.X,900.);
+        High.Y = FMath::Max(High.Y,425.);
     }
     const double Pitch = FMath::Max(6.5,std::ceil((FMath::Max(High.X-Low.X,High.Y-Low.Y)+320.)/(Grid-1)));
     const double Left = std::round((Low.X+High.X)/100.)*50. - .5*(Grid-1)*Pitch;
@@ -808,7 +828,8 @@ void AWorkshopTerrain::BuildHills()
     }
 
     FSheet Hills;
-    Land.SetNum(Grid*Grid);
+    Land = Base;
+    const auto Shore = WorkshopWater::Carve(Water,Land,Grid,Cell,X0,Y0);
     Hills.P.Reserve(Land.Num());
     Hills.N.Reserve(Land.Num());
     Hills.UV.Reserve(Land.Num());
@@ -821,7 +842,8 @@ void AWorkshopTerrain::BuildHills()
         const auto& G = Seats[K];
         const double X = X0+I*Cell, Y = Y0+J*Cell;
         const double Blend = FMath::SmoothStep(0.,38.,G.Margin);
-        Land[K] = FMath::Min(G.Ceiling,FMath::Lerp(G.Height-.13,Base[K],Blend));
+        Land[K] = FMath::Min(G.Ceiling,FMath::Lerp(G.Height-.13,Land[K],
+            Shore.IsEmpty() ? Blend : FMath::Max(Blend,double(Shore[K]))));
         Hills.P.Add(FVector(X,Y,Land[K])*100.);
         Hills.UV.Add(FVector2D(X,Y));
         if (bNewGrid && I && J) Hills.Indices.Append({K-Grid-1,K-1,K-Grid,K-Grid,K-1,K});
@@ -877,6 +899,7 @@ void AWorkshopTerrain::BuildHills()
             const int32 Col = FMath::RoundToInt(U), Row = FMath::RoundToInt(V);
             if (Seats[Row*Grid+Col].Margin < 2.94*Size+Cell*.72+3.) continue;
             const double East = X0+U*Cell, South = Y0+V*Cell;
+            if (WorkshopWater::Occupied(Water,{East,South},Size+5.)) continue;
             const double Height = GroundZMetres(East,South);
             Keep.Add(Stand*20+I);
             Keep.Add(FMath::RoundToInt(Height*20.));
@@ -886,7 +909,9 @@ void AWorkshopTerrain::BuildHills()
                 for (int32 K=1; K<=3; ++K)
                 {
                     const double RX = East+4.*std::cos(Twist+K*.94), RY = South+4.*std::sin(Twist+K*.94);
+                    if (WorkshopWater::Occupied(Water,{RX,RY},3.)) continue;
                     const double RZ = GroundZMetres(RX,RY);
+                    Keep.Add(-K); // Different stones can share one rounded elevation.
                     Keep.Add(FMath::RoundToInt(RZ*20.));
                     Stones.Emplace(FRotator(0.,Yaw+K*83.,0.),100.*FVector(RX,RY,RZ-.1),FVector(2.4-K*.45));
                 }
@@ -912,6 +937,7 @@ void AWorkshopTerrain::BuildHills()
         }
     }
     Hills.Submit(Surface,0);
+    WorkshopWater::Draw(Water,*this,*Surface,Cell);
     if (Keep==TreeIds && Trees->GetInstanceCount()==Forest.Num()) return;
     TreeIds = MoveTemp(Keep);
     Trees->ClearInstances();
@@ -1191,6 +1217,8 @@ int32 AWorkshopTerrain::SectionAt(double Station) const
 void AWorkshopTerrain::SetTestWater(bool bWet)
 {
     TestWater = bWet ? .75f : 0.f;
+    if (auto* Water = Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(8)))
+        Water->SetScalarParameterValue(TEXT("Rain"),bWet ? 1.f : 0.f);
     if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(1)))
         Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
     TestClock.Begin(bGridPlaced,LengthM(),StartDistanceM);
@@ -1216,7 +1244,12 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
             P.DistanceM,P.OffsetM/P.HalfWidth) : ERoadFinish::Auto;
         Finishes[I] = Finish;
         Wheel.Wetness = TestWater*Paving::Retention(Finish);
-        if (Wheel.GapM<=0.) Joints += (I<2 ? .5 : -.5)*Paving::Joint(Finish,P.DistanceM,Car.SpeedMps);
+        const double Joint = bPaved && Wheel.GapM<=0. && Wheel.LoadN>0. ?
+            Paving::Joint(Finish,P.DistanceM,Car.SpeedMps) : 0.;
+        // v0.7 TyreState.WheelGrip unloads each contact temporarily at
+        // the slab joint. Recompute from unity so leaving concrete restores it.
+        Wheel.SurfaceGrip = 1.-.035*Joint;
+        Joints += (I<2 ? .5 : -.5)*Joint;
         const double Angle = Car.YawRad-P.YawRad, Roll = std::tan(P.BankRad);
         Wheel.Grade = P.Grade*std::cos(Angle)-Roll*std::sin(Angle);
         Wheel.CrossGrade = -P.Grade*std::sin(Angle)-Roll*std::cos(Angle);
@@ -1277,6 +1310,16 @@ bool FTrackLabEquipment::RunTest(const FString&)
     D.bClosed=false;
     MakeRoad(D,Path,&Runs);
     TestFalse(TEXT("Open drafts clear all equipment"),Plan(Path,Runs,2).bGrid);
+    AWorkshopTerrain::FTestLaunch Launch;
+    const auto GT = FRaceSpec::For(ERaceModel::GT);
+    const double At = Launch.Begin(false,0.,Path.Last().DistanceM,GT.HalfLength);
+    TestTrue(TEXT("Open launch keeps both axles on asphalt and holds on a grade"),
+        At>GT.HalfLength && At+GT.HalfLength<Path.Last().DistanceM && !Launch.Released({}));
+    TestTrue(TEXT("First throttle releases once, including reverse after restart"),
+        Launch.Released({1.}) && Launch.Released({}) && Launch.Begin(false,0.,Path.Last().DistanceM,GT.HalfLength)==At &&
+        !Launch.Released({}) && Launch.Released(FRaceInput::Driver(0.,0.,true,0.,0.,false)));
+    TestTrue(TEXT("Closed starts stay on the timing stripe with no hold"),
+        Launch.Begin(true,E.Start,500.,GT.HalfLength)==E.Start && Launch.Released({}));
     return !HasAnyErrors();
 }
 

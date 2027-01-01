@@ -48,7 +48,7 @@ On Indy or GP, enter the pit lane to the right of the start straight. Stop paral
 
 In **newer builds**, press **C** or **RB** once more after aerial for the sixth view, **cockpit**. Under **Settings → Cameras → Drops**, each driver can turn lens beads on or off. Low effects quality, aerial view and pit service hide the beads. Neither setting changes road water, spray or automatic wipers. Open cars without a windscreen have no wiper.
 
-Before requesting service, look for the tyre choice on the right. Close diagnostics or frame-rate options if they cover it. Press **U**, scroll the wheel or press and release **L3** alone to cycle the available compounds. The crew fits the selected compound even if **Suggested** lists a different one. Check your choice before pressing **P** or **D-pad right**. Moving out of the service area cancels the selection.
+Before requesting service, look for the tyre choice on the right. With diagnostics open, look in the lower left instead. Press **U**, scroll the wheel or press and release **L3** alone to cycle the available compounds. The crew fits the selected compound even if **Suggested** lists a different one. Check your choice before pressing **P** or **D-pad right**. Moving out of the service area cancels the selection.
 
 ## Read the driving display
 
@@ -95,6 +95,8 @@ Choose **Track**, enlarge a layout, then press **E** or gamepad **X** to open a 
 **Surface** or **S** opens a draft. Pick a section on the diagram or step with PgUp/PgDn or LB/RB. Choose a circuit finish, then leave each section on Inherit or choose a separate finish. Change the full width or just the left, centre or right strip in the direction of travel. Shuffle repairs to change repair positions. Shuffle look to vary the dressing. **Apply** makes one undoable change. Esc or B cancels the draft.
 
 Open **Road** and focus **Timing line** on a closed layout with a grid. Click the road or use Left/Right for 10 m steps. Hold Shift or LT for 1 m. Space or X sets the line at the selected point. Delete or Y returns to automatic placement. Turn numbers start after the line. Straight control points remain selectable.
+
+In newer builds, look for the pond in Silver Basin and the lakes at Briarfall Park and Kestrel Ridge. Both Kestrel layouts share one lake. A road edit that encroaches on a bank hides the water until you clear it again. The decorative Silver Basin pond in a saved copy needs at least three original corners within one metre of their original positions. New open roads start far enough along the tarmac for the vehicle to sit level with the road. Apply throttle or reverse to leave the start.
 
 Preview 4 workshop tests are dry. In newer builds, **V** or **D-pad up** switches the test road between dry and a fixed water film without falling rain. Changing the surface restarts timing. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
 

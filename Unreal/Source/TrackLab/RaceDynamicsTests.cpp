@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "RaceDynamics.h"
+#include "TyreReadout.h"
 #include "RaceSafety.h"
 #include "RaceLapClock.h"
 
@@ -130,6 +131,18 @@ bool FTrackLabTyreContacts::RunTest(const FString&)
     Car.Advance(.1, {.8});
     TestTrue(TEXT("Released tyre carries no force or new wear"),
              Car.Wheels[2].GripN == 0. && Car.Wheels[2].Wear == Wear && Car.Wheels[2].LoadN == 0.);
+    // A serviced tyre stays inside its temperature window during this lock.
+    // It used to show 100% Ready because wear alone rounded down to zero.
+    Car.Reset();
+    Car.ServiceTyres(ERaceTyre::Baseline);
+    Car.SetSpeed(40.);
+    for (int I=0; I<12; ++I) Car.Advance(.25, {0.,0.,0.,true});
+    const auto& Rear = Car.Wheels[2];
+    const auto Status = FTyreReadout::From(Rear);
+    TestTrue(TEXT("A real rear flat spot overrides Ready and reduces displayed life"),
+             Rear.LockDamage>.05 && Rear.LockDamage<.1 && Rear.Wear<.005 &&
+             Status.State==FTyreReadout::EState::Warning && FCString::Strcmp(Status.Label,TEXT("Flat spot"))==0 &&
+             FMath::IsNearlyEqual(Status.Life,(1.-Rear.Wear)*(1.-Rear.LockDamage),1.e-9));
     Car.Reset(ERaceModel::Ironvale);
     Car.SetSpeed(22.);
     for (int I = 0; I < 360; ++I) Car.Advance(Car.StepSeconds, {.32, 0., .4});

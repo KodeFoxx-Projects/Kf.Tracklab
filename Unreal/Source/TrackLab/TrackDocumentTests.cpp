@@ -35,6 +35,15 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         TestTrue(Route.Name,Scratch.SetWidth(Original.Width+.1) && Scratch.Dirty() && !Scratch.OpenStock(Route.Id) &&
                             Scratch.Undo() && !Scratch.Dirty() && Scratch.Get()==Original);
     }
+    FTrackDocument Lakes;
+    for (const TCHAR* Id : {TEXT("KestrelRidgeGP"),TEXT("KestrelRidgeClub"),TEXT("BriarfallPark"),TEXT("SilverBasin")})
+    {
+        if (!TestTrue(Id,Lakes.OpenStock(Id) && Lakes.Get().Basins.Num()==1)) return false;
+        const auto& B = Lakes.Get().Basins[0];
+        const double Level = B.bDecorative ? 16.74 : B.Centre.X<0. ? 21.05 : 20.30;
+        TestTrue(TEXT("Anchored to the original shelf"),FMath::Abs(B.Surface-Level)<.001 &&
+            FMath::Abs(B.Ratio(B.Centre+B.Rim(.87))-1.)<1.e-6);
+    }
     FTrackDocument Doc;
     const FTrackDesign Initial = Doc.Get();
     FTrackKnot P = Initial.Points[0];
@@ -73,11 +82,38 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         IFileManager::Get().DeleteDirectory(*Dir,false,false);
         IFileManager::Get().DeleteDirectory(*Profile,false,false);
     };
+    // Export edited public geometry into the same disposable folder. The
+    // generated Silver Basin decoration must never become an authored prop.
+    for (const TCHAR* Id : {TEXT("KestrelRidgeClub"),TEXT("SilverBasin")})
+    {
+        FTrackDocument Copy,Loaded;
+        if (!TestTrue(Id,Copy.OpenStock(Id))) return false;
+        const auto Original = Copy.Get().Basins;
+        FString Encoded;
+        if (!TestTrue(TEXT("Pond survives width edit, undo, redo and reload"),
+            Copy.Rename(TEXT("Test lake copy")) && Copy.SetWidth(17.) &&
+            Copy.Undo() && Copy.Redo() && Copy.Get().Basins==Original &&
+            Copy.ExportNew(Output) && Loaded.Import(Output) && Loaded.Get().Basins==Original &&
+            FFileHelper::LoadFileToString(Encoded,*Output))) return false;
+        TestTrue(TEXT("Only authored lakes enter the file"),
+            Encoded.Contains(TEXT("\"props\""))!=Original[0].bDecorative);
+        IFileManager::Get().Delete(*Output);
+    }
     const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto","paving":"worn","strip":"left","leftBarrier":"steelRail"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
     const auto Write = [&](const FString& Text)
     {
         return FFileHelper::SaveStringToFile(Text,*Input,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     };
+    const FString Namesake = TEXT(R"json({"version":1,"circuit":{"name":"Silver Basin","width":14,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":-1,"points":[{"x":-200,"y":-120,"radius":40,"kerb":"auto"},{"x":200,"y":-120,"radius":40,"kerb":"auto"},{"x":200,"y":120,"radius":40,"kerb":"auto"},{"x":-200,"y":120,"radius":40,"kerb":"auto"}]}})json");
+    FTrackDocument Named;
+    if (!TestTrue(TEXT("A matching title cannot generate scenery"),
+        Write(Namesake) && Named.Import(Input) && Named.Get().Basins.IsEmpty())) return false;
+    const auto WithPond = Namesake.Replace(TEXT("\"points\""),
+        TEXT(R"json("props":[{"kind":"pond","angle":0,"x":55,"y":88,"width":null,"length":null}],"points")json"));
+    const auto BeforePond = Named.Get();
+    TestTrue(TEXT("Same road with a new pond invalidates cached geometry and uses default dimensions"),
+        Write(WithPond) && Named.Import(Input) && Named.Get()!=BeforePond && Named.Get().Basins.Num()==1 &&
+        Named.Get().Basins[0].Half==FVector2D(23.,16.));
     if (!TestTrue(TEXT("Read synthetic v1 fixture"),Write(Fixture) && Doc.Import(Input))) return false;
     auto Surface = Doc.Get();
     Surface.Paving=ERoadFinish::Fresh;

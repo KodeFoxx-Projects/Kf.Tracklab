@@ -184,6 +184,8 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
         raise ValueError("Missing recovery radio in the UFS manifest")
     if "TrackLab/Content/Inspection/Range/WorkshopRoad.uasset" not in entries:
         raise ValueError("Missing surface picker material in the UFS manifest")
+    if "TrackLab/Content/Inspection/Range/WorkshopWater.uasset" not in entries:
+        raise ValueError("Missing Workshop water material in the UFS manifest")
     for finish in ("WetPaint", "WetGlass"):
         if f"TrackLab/Content/Inspection/Effects/{finish}.uasset" not in entries:
             raise ValueError(f"Missing wet car material in the UFS manifest: {finish}")
@@ -195,6 +197,8 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
                for part in rig.split()} - set(entries)
     if missing:
         raise ValueError("Missing recovery meshes in the UFS manifest: " + ", ".join(sorted(missing)))
+    if "TrackLab/Content/Inspection/Racers/GT/StaticMeshes/Wiper.uasset" not in entries:
+        raise ValueError("Missing articulated GT wiper in the UFS manifest")
     descriptors = {entry for entry in entries if entry.lower().endswith(".uplugin")}
     if not descriptors:
         raise ValueError("No plugin descriptors in the staged manifest")

@@ -268,6 +268,9 @@ FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps, double 
     double Traction = 1.;
     for (const auto& W : Car.Wheels)
     {
+        // A released tyre retains its readings for the debris mesh. It no
+        // longer sets the braking and corner-entry budget of the running car.
+        if (W.bWheelReleased) continue;
         const double Water = std::clamp(W.Wetness,0.,1.);
         Traction = (std::min)(Traction,W.WaterFactor()*(1.+Water*(W.TreadFactor()-1.)));
     }

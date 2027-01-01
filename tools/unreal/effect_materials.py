@@ -119,7 +119,10 @@ float r2 = dot(q,q);
 float width = sqrt(min(dot(dx,dx),dot(dy,dy))) / radius;
 float amount = saturate(RainBeads);
 float density = smoothstep(0.,.20,amount-saturate(.90-size)*.80);
-float weight = density * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
+// At cabin distances the swept optical layer owns windscreen drops.
+// Keep the exterior field off the inside faces of roof and pillars, too.
+float weight = density * smoothstep(110.,132.,DepthCM)
+             * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
 float fringe = clamp(width*.45,.09,.65);
 float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
 return float4(mul(q,tilt)*float3(.67,.67,.52)*wet, wet);

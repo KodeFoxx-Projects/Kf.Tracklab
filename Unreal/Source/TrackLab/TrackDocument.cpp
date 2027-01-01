@@ -434,7 +434,8 @@ bool FTrackDesign::operator==(const FTrackDesign& Other) const
            bClosed == Other.bClosed && bAutoKerbs == Other.bAutoKerbs &&
            Paving==Other.Paving && VenuePaving==Other.VenuePaving && Venue==Other.Venue &&
            PatchSeed==Other.PatchSeed && DressingSeed==Other.DressingSeed && LandSeed==Other.LandSeed &&
-           StartDistance == Other.StartDistance && PitSegment == Other.PitSegment && Points == Other.Points;
+           StartDistance == Other.StartDistance && PitSegment == Other.PitSegment && Points == Other.Points &&
+           Basins == Other.Basins;
 }
 
 void FTrackDocument::New(bool bStarterLoop)
@@ -682,15 +683,16 @@ bool FTrackDocument::OpenStock(const TCHAR* RouteId)
     if (BeforeEdit.IsSet() || Dirty()) return Fail(TEXT("Save or revert your current draft first."));
     const auto* Layout=StockLayout(RouteId);
     if (!Layout) return Fail(TEXT("This layout has no editable road."));
-    return Adopt(Layout->Document);
+    return Adopt(Layout->Document,Layout->Id);
 }
 
 // File imports and public factory designs share validation and source-field preservation.
-bool FTrackDocument::Adopt(const FString& Text)
+bool FTrackDocument::Adopt(const FString& Text, FStringView StockId)
 {
     Portable::FObject Candidate;
     FTrackDesign Design;
     if (!Portable::Decode(Text,Candidate,Design)) return Fail(TEXT("Choose a valid version 1 TrackLab circuit."));
+    WorkshopWater::Decode(*Candidate,Design,StockId);
     Source = MoveTemp(Candidate);
     Baseline = MoveTemp(Design);
     Cancel();

@@ -89,6 +89,9 @@ public:
     int32 TapeStrength = 1; // Subtle, Classic, Worn
     bool bReduceMotion = false;
     bool bLensDrops = true;
+    // Snapshot when writing the frame report, outside the timed interval.
+    int32 SubmittedDroplets = 0;
+    bool HasBladeInMotion() const { return PresentedBlade>=0.f || WiperSweep()>0.f; }
     void SetBroadcast(int32 Era, int32 Tape);
     int32 PartsReleased = 0;
     double Elapsed = 0.0;
@@ -285,6 +288,9 @@ private:
     void PositionCamera();
     struct FLensState;
     TSharedPtr<FLensState> LensState;
+    TSharedPtr<FLensState> ReviewLens;
+    float PresentedBlade=-1.f;
+    void ReviewBlade(ACameraActor* Lens,float Angle);
     float WiperSweep() const;
     static FQuat BladeRotation(double Sweep);
     void PositionWiper();

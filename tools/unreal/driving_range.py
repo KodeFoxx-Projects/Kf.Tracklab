@@ -382,6 +382,66 @@ return .83*(1.-smoothstep(Core,.97,sqrt(dot(sq,sq))));
     return save(m)
 
 
+def workshop_water():
+    """Lit, depth-tinted water. Use metre UVs so adjacent triangles share waves."""
+    m = material('WorkshopWater')
+    tint = node(m,u.MaterialExpressionVertexColor,-810,-290)
+    output(tint,MP.MP_BASE_COLOR)
+    inputs = []
+    for key in ('Metres','Seconds','Shelter','Rain'):
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name',key)
+        inputs.append(pin)
+    field = node(m,u.MaterialExpressionCustom,-290,50,inputs=inputs,
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT4,code="""
+float2 p = Metres.xy;
+float pixel = max(length(ddx(p)),length(ddy(p)));
+float chop = saturate(Shelter);
+float t = Seconds;
+float2 d = float2(.91,.4146), crossWind = float2(.34,-.9404);
+float nearWave = 1.-smoothstep(.20,.75,pixel);
+float fineWave = 1.-smoothstep(.035,.17,pixel);
+float2 slope = .069*d*cos(dot(p,d)*2.65-t*2.7)*nearWave;
+slope += .038*crossWind*cos(dot(p,crossWind)*10.8-t*5.7)*fineWave;
+slope += .017*d*sin(dot(p,d)*21.6-t*9.1)*fineWave;
+// The bank shelters wind chop. Raindrops still reach sheltered water.
+slope *= chop;
+float rings = Rain*(1.-smoothstep(.025,.15,pixel));
+if (rings > .001)
+{
+    // Jitter one impact per cell. Keep its radius within the cell so
+    // neighbouring ripples have no cut edges or cross-tile discontinuities.
+    float2 q = p*1.35;
+    float2 cell = floor(q);
+    float3 h = frac(cell.xyx*float3(.1031,.1030,.0973));
+    h += dot(h,h.yzx+33.33);
+    h = frac((h.xxy+h.yzz)*h.zyx);
+    float2 delta = frac(q)-(.34+.32*h.xy);
+    float r = length(delta);
+    float age = frac(t*1.73+h.z);
+    float band = r-.30*age;
+    // Broaden the crest at grazing angles before the wave becomes subpixel.
+    float frequency = clamp(2.25/max(.001,1.35*pixel),22.,95.);
+    float spread = max(128.,.073*frequency*frequency);
+    slope += rings*.18*delta/max(.004,r)*sin(frequency*band)
+           * exp2(-spread*band*band)*age*(1.-age)*4.*(1.-smoothstep(.28,.335,r));
+}
+float3 n = normalize(float3(slope,1.));
+return float4(n,.12+.12*chop+.015*Rain+.09*(1.-nearWave));
+""")
+    wire(node(m,u.MaterialExpressionTextureCoordinate,-790,-80),field,'Metres')
+    wire(node(m,u.MaterialExpressionTime,-790,80),field,'Seconds')
+    wire(tint,field,'Shelter','A')
+    wire(node(m,u.MaterialExpressionScalarParameter,-790,250,
+              parameter_name='Rain',default_value=0.),field,'Rain')
+    for normal,prop in ((True,MP.MP_NORMAL),(False,MP.MP_ROUGHNESS)):
+        mask = node(m,u.MaterialExpressionComponentMask,10,20 if normal else 190,
+                    r=normal,g=normal,b=normal,a=not normal)
+        wire(field,mask,'')
+        output(mask,prop)
+    return save(m)
+
+
 def sky_material(hdr):
     m = material('AfternoonSky')
     m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT)
@@ -431,6 +491,7 @@ def build():
         raise RuntimeError('Could not create the range')
     road = ground('TrackSurface', 'asphalt_01', 210)
     ground('WorkshopRoad', 'asphalt_01', 210)
+    workshop_water()
     ground('PitApron', 'asphalt_01', 137)
     contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
@@ -494,7 +555,11 @@ def build():
     print('TrackLabRange ready')
 
 
-if '-tracklabworkshoproadonly' in u.SystemLibrary.get_command_line().lower().split():
+options = u.SystemLibrary.get_command_line().lower().split()
+if '-tracklabworkshopwateronly' in options:
+    workshop_water()
+    print('TrackLabWorkshopWater ready')
+elif '-tracklabworkshoproadonly' in options:
     ground('WorkshopRoad', 'asphalt_01', 210)
     print('TrackLabWorkshopRoad ready')
 else:

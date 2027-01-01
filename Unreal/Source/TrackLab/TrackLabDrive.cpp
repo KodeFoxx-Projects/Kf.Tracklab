@@ -1255,7 +1255,7 @@ void ATrackLabDrive::RefreshBroadcast()
 {
     if (!Camera) return;
     const bool bTV = CameraMode==2 && !bSelecting && !Workshop && ServiceTime<0. &&
-        !Recovery.Parked() && !bWatchWildlife && !bScriptedBenchmark;
+        !Recovery.Parked() && !bWatchWildlife;
     const int32 Era = bTV && BroadcastEra>=1 && BroadcastEra<=3 ? BroadcastEra : 0;
     const int32 Tape = Era==1 ? FMath::Clamp(TapeStrength,0,2) : 0;
     const int32 Key = Era*8 + Tape*2 + int32(bReduceMotion);
@@ -1657,7 +1657,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
     Workshop = Site;
     RefreshWeather();
     CameraMode = 0;
-    Road = Workshop->Sample(Workshop->StartDistanceM);
+    Road = Workshop->LaunchPoint(FRaceSpec::For(Model).HalfLength);
     Workshop->TestClock.Begin(Workshop->bGridPlaced,Workshop->LengthM(),Workshop->StartDistanceM);
     LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
@@ -1680,7 +1680,8 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
         return static_cast<const AWorkshopTerrain*>(Site)->Project(X,Y).Z;
     }};
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
-    Car.Advance(Dt,Controls(),nullptr,0,Contacts);
+    const FRaceInput Input = Controls();
+    if (Workshop->Launch.Released(Input)) Car.Advance(Dt,Input,nullptr,0,Contacts);
     UpdateRumble(Dt);
     Road = Workshop->Project(Car.X,Car.Y);
     Workshop->TestClock.Step(Road.DistanceM,Car.SpeedMps,Dt,

@@ -49,6 +49,9 @@ void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& 
         Json->WriteValue(TEXT("vehicle"),Run->CarId);
         Json->WriteValue(TEXT("camera"),Run->CameraMode);
         Json->WriteValue(TEXT("rain"),Run->bRaining);
+        Json->WriteValue(TEXT("lens_drops_enabled"),Run->bLensDrops);
+        Json->WriteValue(TEXT("last_frame_droplets"),Run->SubmittedDroplets);
+        Json->WriteValue(TEXT("last_frame_wiper_active"),Run->HasBladeInMotion());
         Json->WriteValue(TEXT("rival_present"),Run->RivalDriver()!=nullptr);
         Json->WriteValue(TEXT("parts_released"),Run->PartsReleased);
         Json->WriteValue(TEXT("impact"),Run->FirstHit>=0.);

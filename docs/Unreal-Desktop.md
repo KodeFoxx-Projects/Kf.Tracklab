@@ -90,6 +90,10 @@ On the start screen press **A** to drive. Use the left stick or D-pad to select 
 
 Steer with the left stick, accelerate with **RT**, brake with **LT** and use **A** for the handbrake. Centre the stick and release both triggers and the face buttons before resuming after a disconnect. **D-pad up** switches weather. **D-pad right** starts service when stationary in the pits.
 
+After updating an existing development checkout, regenerate the vehicle quarter exports, range and effect materials before packaging. The GT requires an articulated wiper and 18 other vehicles have separate parked assemblies. Run `python -B tools/unreal/import_racer.py --verify-skins` to check the manifests. The **first** rain switch after regenerating the materials is the useful cold-start test. Run `python -B tools/unreal/check_desktop.py --wet-paint --size 960x600` and repeat at 1440x900. Check the stock GT bonnet during rain and after the surface dries.
+
+Use `-TrackLabCar=GT -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabCamera=5 -TrackLabRain -TrackLabBenchmark` for a moving cockpit sample. The camera workload includes the optical layer and wiping where applicable. The report adds the Drops preference, last submitted droplet count and blade state. A last-frame snapshot cannot establish a full sweep. Keep screenshots outside the timed interval.
+
 Run python -B tools/unreal/check_desktop.py --input gamepad --size 1440x900 to replay the menu, workshop, trigger and reconnect checks in isolated Development profiles. Also run at 960x600. These are simulated Unreal inputs. Use the release testing issue for the physical controller and real unplug tests.
 
 ## Windows x64

@@ -53,6 +53,29 @@ public:
     void SetTestWater(bool bWet);
     TArray<TrackLab::WorkshopRoad::FMarker> BrakeBoards;
     TrackLab::FWorkshopClock TestClock;
+    // Open drafts have no approach before the start stripe. Keep the whole
+    // chassis on the ribbon and hold it on a grade until a driving request.
+    struct FTestLaunch
+    {
+        bool bHolding = false;
+
+        double Begin(bool bClosed, double Stripe, double Length, double HalfLength)
+        {
+            bHolding = !bClosed;
+            return bClosed ? Stripe : FMath::Min(Length*.5,HalfLength+.5);
+        }
+
+        bool Released(const TrackLab::FRaceInput& Input)
+        {
+            if (Input.Throttle>0.) bHolding = false; // includes reverse torque
+            return !bHolding;
+        }
+    };
+    FTestLaunch Launch;
+    TrackLab::FRacePoint LaunchPoint(double HalfLength)
+    {
+        return Sample(Launch.Begin(Cached.bClosed,StartDistanceM,LengthM(),HalfLength));
+    }
     bool bGridPlaced = false;
     double StartDistanceM = 0.;
     double LengthM() const { return Path.IsEmpty() ? 0. : Path.Last().DistanceM; }
