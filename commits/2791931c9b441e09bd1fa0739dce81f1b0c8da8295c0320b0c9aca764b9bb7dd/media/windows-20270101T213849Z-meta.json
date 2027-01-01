@@ -1,0 +1,16 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T213849Z",
+  "caption": "Historical comparison. Tagged Godot 0.7 9542287 Debug release code on Windows at 1280x800. Silver Basin uses a temporary key driver. Not an Unreal screenshot.",
+  "files": [
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Released-Silver-Plan.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Released-Silver-Road.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Released-Silver-Paving.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Released-Silver-Right.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Surface-Clearing.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Surface-Storm.png",
+    "commits/2791931c9b441e09bd1fa0739dce81f1b0c8da8295c0320b0c9aca764b9bb7dd/media/windows-20270101T213849Z-Godot-Surface-Wet.png"
+  ]
+}
