@@ -2,6 +2,7 @@
 
 ## TrackLab 0.8 · Development
 
+- Added finish, results and retry for Brands Hatch Indy and GP with original sector distances, millisecond rounding and invalidation on wall contact and unsafe wheels. Broke up wet asphalt bands with two noise scales. Windows development passed 26 Unreal checks and the GT returned to setup after 1:34.142. Published the earlier e95823d as Windows Preview 3. Replay and driver records remain open (#328, #332, #336, #338, #340, #356).
 - Added the full session and visual review (#356) to the development rules. Compare the original cameras, pit views, broadcast styles and return paths on every player-facing change.
 - Published Windows Preview 2 from 1a21c18 after four guided laps, one collision and isolated driver checks. Later source adds a compact rival gap, translucent telemetry and Workshop controls, overcast reflections on stock and custom paint, revised jackdaw wings and a callable recovery truck with three engineer calls. Windows editor passed 25 automation checks. Visual approval, foreground timing, listening and Mac testing remain open (#332, #333, #335, #337, #338, #340, #348, #352, #353).
 - Restore a translucent lap tower, add best-lap and RPM readouts, shrink the camera hint and soften direct sunlight in rain. Win64 editor passed 24/24 automation checks, a 960 x 600 dry lap and a 1440 x 900 wet lap. Glare improved on the grid but still needs work in the bend (#332, #338).

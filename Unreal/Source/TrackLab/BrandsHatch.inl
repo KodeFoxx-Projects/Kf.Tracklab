@@ -2,6 +2,8 @@
 // Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Derived coordinates under ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
 // © Environment Agency copyright and/or database right 2022. All rights reserved. Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 constexpr int SplitIndex = 617, IndyMergeIndex = 796;
+constexpr std::array<double,2> IndyGates{685.3395,1270.2273};
+constexpr std::array<double,2> GPGates{1341.5828,2566.4473};
 constexpr double ExtraLength = 1972.3626708984375;
 constexpr Node IndyRoad[] = {
     {0.2968376,1.6779623,14.334537,-0.4493259,0,0.016643658,0,12,0},

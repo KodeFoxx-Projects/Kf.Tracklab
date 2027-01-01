@@ -172,7 +172,37 @@ float join = abs(abs(offset)-3.05+0.015*drift.y);
 float groove = (1-smoothstep(0.0,0.025+fwidth(join),join))*saturate(0.09/max(fwidth(join),0.001));
 float edge = smoothstep(4.0,6.0,abs(offset));
 float scatter = smoothstep(0.35,0.66,broad+0.8*grain);
-float puddle = saturate(Water*(0.5+0.45*scatter+0.2*edge-0.26*rubber));
+// Warped 3.4 m and 1.3 m basins. The lane-width sine bands in the dry
+// colour layer would otherwise become stripes when remapped to gloss.
+// Anchor in world metres so the two layouts agree through the junctions.
+float puddle = 0.;
+float footprint = max(length(ddx(p)),length(ddy(p)));
+[branch] if (Water > 0.)
+{
+    float2 at = p + .82*drift;
+    float basins = .5;
+    [unroll] for (int layer=0; layer<2; ++layer)
+    {
+        float2 q = layer==0 ? .259*at+.141*float2(at.y,-at.x) :
+                              .517*at+.559*float2(-at.y,at.x)+float2(72.3,-31.7);
+        // Interpolate four deterministic cell heights without a noise texture.
+        int2 cell = int2(floor(q));
+        uint4 h = asuint(cell.x)+65537u*asuint(cell.y)+uint4(0u,1u,65537u,65538u);
+        h = (h ^ (h >> 16u))*0x7feb352du;
+        h = (h ^ (h >> 15u))*0x846ca68bu;
+        float4 v = float4(h >> 8u)*(1./16777216.);
+        float2 t = frac(q);
+        t = t*t*(3.-2.*t);
+        float2 row = lerp(v.xz,v.yw,t.x);
+        float width = layer==0 ? 3.4 : 1.3;
+        float weight = (layer==0 ? .62 : .38)*(1.-smoothstep(.25*width,width,footprint));
+        basins += weight*(lerp(row.x,row.y,t.y)-.5);
+    }
+    float pools = smoothstep(.35,.76,basins+.6*grain);
+    puddle = saturate(Water*(.62+.30*pools+.10*edge-.24*rubber));
+    broad = lerp(broad,basins,Water);
+    scatter = lerp(scatter,pools,Water);
+}
 float3 dry = Albedo.rgb*float3(0.61,0.66,0.71)*(0.55+0.19*broad-0.33*rubber-0.23*groove);
 dry += float3(0.018,0.013,0.007)*edge*scatter;
 float3 tint = dry*(1-0.54*puddle);

@@ -512,7 +512,13 @@ void ATrackLabHUD::ToggleFPS()
 
 void ATrackLabHUD::NotifyHitBoxClick(FName BoxName)
 {
-    if (bRecoveryPrompt)
+    if (SessionPage!=ESessionPage::Drive)
+    {
+        if (BoxName.ToString().StartsWith(TEXT("Finish_")))
+            if (auto* Mode=GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
+                ChooseFinish(*Mode->Drive,FCString::Atoi(*BoxName.ToString().RightChop(7)));
+    }
+    else if (bRecoveryPrompt)
     {
         if (BoxName==TEXT("TowYes") || BoxName==TEXT("TowNo"))
             if (auto* Mode=GetWorld()->GetAuthGameMode<ATrackLabGameMode>(); Mode && Mode->Drive)
@@ -675,6 +681,25 @@ void ATrackLabHUD::DrawHUD()
         DrawGraphicsTest();
         return;
     }
+    if (!bScripted && Run && !Run->bTelemetry && Run->bCircuit && !Workshop.bOpen)
+    {
+        if (SessionPage!=ESessionPage::Drive)
+        {
+            DrawFinish(*Run);
+            return;
+        }
+        if (!bMenu && Run->Timing.bFinished)
+        {
+            SetOptionsVisible(false);
+            OpenSelection(*Run,true);
+            SessionPage=ESessionPage::Results;
+            SessionChoice=0;
+            return;
+        }
+        if (!bMenu && !bOptionsVisible && Run->bReady && !Run->bControlsBlocked &&
+            !Run->Recovery.Committed() && PlayerOwner->WasInputKeyJustPressed(EKeys::X))
+            Run->Timing.bFinishRequested = !Run->Timing.bFinishRequested;
+    }
     if (!bScripted && Run && Run->bPadLost && !Workshop.bOpen)
     {
         if (Run->Recovery.Stage==TrackLab::ERecoveryStage::Confirm) ResolveRecovery(*Run,false);
@@ -760,30 +785,26 @@ void ATrackLabHUD::DrawHUD()
                 FString::Printf(TEXT("Sound %d%%"),Run->Audio->VolumePercent());
             Type(bUsingPad ? Level : TEXT("M   ")+Level,566*S,40*S,15*S,T.Text,108*S,.5f,true);
 
-            const auto Clock=[](double Seconds)
-            {
-                if (Seconds<0.) return FString(TEXT("--:--.---"));
-                const int64 Ms=int64(Seconds*1000.);
-                return FString::Printf(TEXT("%02d:%02d.%03d"),int32(Ms/60000),int32(Ms/1000%60),int32(Ms%1000));
-            };
             if (Run->bCircuit)
             {
                 // A compact edge column leaves the centre open in chase view.
                 RoundPanel(20*S,68*S,206*S,30*S,8*S,Glass);
-                Type(Run->Status,32*S,83*S,17*S,T.Text,182*S,0,true);
+                Type(Run->Timing.bFinishRequested ?
+                    (Run->LapStart<0. ? TEXT("Finish next valid lap") : TEXT("Finish this lap")) : Run->Status,
+                    32*S,83*S,17*S,T.Text,182*S,0,true);
                 DrawRect(T.Primary,26*S,98*S,194*S,2*S);
                 RoundPanel(20*S,103*S,206*S,39*S,8*S,Glass);
                 Type(FString::Printf(TEXT("LAP  %02d"),Run->CompletedLaps+1),
                     32*S,122*S,15*S,Detail,58*S,0,true);
-                Type(Clock(Run->LapStart<0. ? -1. : Run->Elapsed-Run->LapStart),
+                Type(LapClock(Run->LapStart<0. ? -1. : Run->Elapsed-Run->LapStart),
                     214*S,122*S,28*S,T.Text,120*S,1,true);
                 const auto* Other=Run->RivalDriver();
                 const bool bPair=IsValid(Other) && Other->bReady && Other->Route.bGP==Run->Route.bGP;
                 RoundPanel(20*S,145*S,206*S,(bPair ? 62 : 42)*S,8*S,Hint);
                 Type(TEXT("LAST"),32*S,156*S,14*S,Detail,50*S,0,true);
-                Type(Clock(Run->LastLap>0. ? Run->LastLap : -1.),214*S,156*S,16*S,T.Text,120*S,1,true);
+                Type(LapClock(Run->LastLap>0. ? Run->LastLap : -1.),214*S,156*S,16*S,T.Text,120*S,1,true);
                 Type(TEXT("BEST"),32*S,176*S,14*S,Detail,50*S,0,true);
-                Type(Clock(Run->BestLap>0. ? Run->BestLap : -1.),214*S,176*S,16*S,T.Text,120*S,1,true);
+                Type(LapClock(Run->BestLap>0. ? Run->BestLap : -1.),214*S,176*S,16*S,T.Text,120*S,1,true);
                 if (bPair)
                 {
                     const auto Lead=Run->LapProgress.LeadM(Other->LapProgress);

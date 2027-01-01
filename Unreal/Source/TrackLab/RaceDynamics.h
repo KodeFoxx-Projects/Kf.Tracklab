@@ -149,6 +149,14 @@ struct FRaceDynamics
     std::array<double,2> ScrapeW{}; // peak tangential contact power this frame, left/right
     std::array<FRaceRub,8> Rubs{};
     int RubCount=0; // valid prefix for this Advance only
+    bool bBarrierContact = false; // includes closing contacts below the damage threshold
+
+    bool HasUnsafeWheel() const
+    {
+        for (const auto& W : Wheels)
+            if (W.bWheelReleased || W.Parts.Suspension==ESuspensionStage::Broken) return true;
+        return false;
+    }
 
     void Reset(ERaceModel Model = ERaceModel::GT, double StartX = 0., double StartY = 0., double HeadingRad = 0.,
                ERaceBody Body = ERaceBody::Default);

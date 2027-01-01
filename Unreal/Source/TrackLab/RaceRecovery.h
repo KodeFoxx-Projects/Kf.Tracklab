@@ -65,11 +65,7 @@ struct FRaceRecovery
         if (Stage == ERecoveryStage::Driving)
         {
             if (bAdvised || !bCanAdvise) return ERecoveryCue::Silent;
-            const bool Unsafe = std::any_of(Car.Wheels.begin(),Car.Wheels.end(),[](const auto& W)
-            {
-                return W.bWheelReleased || W.Parts.Suspension == ESuspensionStage::Broken;
-            });
-            Seconds = Unsafe ? Seconds + Dt : 0.;
+            Seconds = Car.HasUnsafeWheel() ? Seconds + Dt : 0.;
             if (Seconds >= .48)
             {
                 bAdvised = true;

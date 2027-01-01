@@ -61,6 +61,11 @@ double FRaceRoute::LengthM() const
     return Brands::IndyRoad[Brands::IndyLast].Distance + (bGP ? Brands::ExtraLength : 0.);
 }
 
+std::array<double,2> FRaceRoute::SectorGatesM() const
+{
+    return bGP ? Brands::GPGates : Brands::IndyGates;
+}
+
 double FRaceRoute::SplitM() const
 {
     return Brands::IndyRoad[Brands::SplitIndex].Distance;

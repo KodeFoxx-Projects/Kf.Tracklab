@@ -647,7 +647,8 @@ void ATrackLabDrive::ResetRun()
         Car.Reset(Model,Road.X,Road.Y,Road.YawRad-(bCrest ? .12 : 0.),BodyVariant(CarId));
         if (bCrest) Car.SetSpeed(LaunchSpeed);
         Route.ApplySurface(Car);
-        NextSector = CompletedLaps = 0;
+        Timing = {};
+        CompletedLaps = 0;
         // The two grid centres are 12 m and 4 m before the first timed lap.
         if (bIsRival || bRivalEnabled) LapProgress.Anchor(Route,Road,-1);
         MaxOffset = LastLap = BestLap = 0.;
@@ -1263,43 +1264,39 @@ void ATrackLabDrive::PositionCamera()
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
 }
 
-void ATrackLabDrive::UpdateLap(double PreviousM)
+void ATrackLabDrive::InterruptLap()
 {
+    Timing.Invalidate();
+    LapProgress = {};
+    LapStart = -1.;
+}
+
+void ATrackLabDrive::UpdateLap(double PreviousM, double Dt)
+{
+    using EGate = TrackLab::FRaceLapClock::EGate;
     const double Length = Route.LengthM();
     MaxOffset = FMath::Max(MaxOffset,FMath::Abs(Road.OffsetM));
-    const double Delta = FMath::UnwindDegrees((Road.DistanceM-PreviousM)*360./Length)*Length/360.;
-    const double Extension = Road.OffsetM > 0. ? Route.PitExtensionM(Road.DistanceM) : 0.;
-    if (FMath::Abs(Delta) > 15. || FMath::Abs(Road.OffsetM) > Road.HalfWidth+Extension+3.)
+    const double Delta = std::remainder(Road.DistanceM-PreviousM,Length);
+    const auto Event = Timing.Step(Route,Road,Car,PreviousM,Delta,Elapsed,Dt);
+    if (Event==EGate::Invalid)
     {
-        NextSector = 0;
-        LapStart = -1.;
-        LapProgress = {};
+        InterruptLap();
         return;
     }
     LapProgress.Advance(Delta);
-    if (Delta <= 0.) return;
-    const bool bCrossing = PreviousM > .9*Length && Road.DistanceM < .1*Length;
-    if (bCrossing)
+    if (Event==EGate::None) return;
+    if (Event==EGate::Complete)
     {
-        if (NextSector == 4 && LapStart >= 0.)
-        {
-            ++CompletedLaps;
-            LastLap = Elapsed - LapStart;
-            if (BestLap<=0. || LastLap<BestLap) BestLap=LastLap;
-            UE_LOG(LogTemp, Display, TEXT("%s car=%s layout=%s lap=%d length_m=%.3f seconds=%.4f max_offset_m=%.3f"),
-                bIsRival ? TEXT("TrackLabRivalLap") : TEXT("TrackLabLap"),*CarId,
-                Route.bGP ? TEXT("GP") : TEXT("Indy"),CompletedLaps,Length,LastLap,MaxOffset);
-        }
-        NextSector = 1;
-        LapStart = Elapsed;
-        if (bIsRival || bRivalEnabled) LapProgress.Anchor(Route,Road,CompletedLaps);
-        MaxOffset = 0.;
+        ++CompletedLaps;
+        LastLap = Timing.GateTime - LapStart;
+        if (BestLap<=0. || LastLap<BestLap) BestLap=LastLap;
+        UE_LOG(LogTemp, Display, TEXT("%s car=%s layout=%s lap=%d length_m=%.3f seconds=%.4f max_offset_m=%.3f"),
+            bIsRival ? TEXT("TrackLabRivalLap") : TEXT("TrackLabLap"),*CarId,
+            Route.bGP ? TEXT("GP") : TEXT("Indy"),CompletedLaps,Length,LastLap,MaxOffset);
     }
-    else if (NextSector > 0 && NextSector < 4)
-    {
-        const double Gate = NextSector*Length*.25;
-        if (PreviousM < Gate && Road.DistanceM >= Gate) ++NextSector;
-    }
+    LapStart = Timing.GateTime;
+    if (bIsRival || bRivalEnabled) LapProgress.Anchor(Route,Road,CompletedLaps);
+    MaxOffset = 0.;
 }
 
 void ATrackLabDrive::Evidence()
@@ -1449,9 +1446,7 @@ bool ATrackLabDrive::DecideRecovery(bool bAccept)
     ArmControls();
     if (!Recovery.Decide(bAccept,CanRequestRecovery())) return false;
     // End only the current lap. A finish-line crossing under braking never counts.
-    LapProgress = {};
-    NextSector = 0;
-    LapStart = -1.;
+    InterruptLap();
     StartDelay = 0.;
     RecoveryCue = ERecoveryCue::Silent;
     RecoveryCueSeconds = 0.;
@@ -1563,6 +1558,7 @@ bool ATrackLabDrive::CanService() const
 void ATrackLabDrive::StartService()
 {
     if (!Crew || !CanService() || !Crew->Start()) return;
+    InterruptLap();
     ServiceTime = 0.;
     Car.SetSpeed(0.);
     bDemo = false;
@@ -1813,7 +1809,7 @@ void ATrackLabDrive::FinishStep(double Dt)
         const double PreviousM = Road.DistanceM;
         Road = Route.Project(Car.X,Car.Y);
         if (Venue && FMath::Abs(Road.OffsetM)>Road.HalfWidth+2.25) Road.Z = Venue->SurfaceZMetres(Car.X,Car.Y);
-        if (!Recovery.Committed()) UpdateLap(PreviousM);
+        if (!Recovery.Committed()) UpdateLap(PreviousM,Dt);
     }
     PositionVehicle();
     if (!Car.Impacts.empty())

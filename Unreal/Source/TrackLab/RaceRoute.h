@@ -31,6 +31,7 @@ struct FRaceRoute
 {
     bool bGP = false;
     double LengthM() const;
+    std::array<double,2> SectorGatesM() const;
     double SplitM() const;
     double MergeM() const;
     double PitExtensionM(double DistanceM) const;

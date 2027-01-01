@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "RaceDynamics.h"
 #include "RaceSafety.h"
+#include "RaceLapClock.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabOffsetImpact, "TrackLab.Driving.OffsetImpact",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
@@ -259,7 +260,8 @@ bool FTrackLabGuidedLaps::RunTest(const FString&)
         Car.Reset(ERaceModel(I), Grid.X, Grid.Y, Grid.YawRad);
         for (auto& Wheel : Car.Wheels) Wheel.Wetness = bWet ? 1. : 0.;
         auto Road = Route.ApplySurface(Car);
-        int Start = 0, Gate = 0;
+        FRaceLapClock Timing;
+        Timing.bFinishRequested = true;
         double LapSeconds = 0.;
         const int Limit = bGP ? 320 : 170;
         for (int Frame = 1; Frame <= Hz * (Limit + 10); ++Frame)
@@ -272,23 +274,17 @@ bool FTrackLabGuidedLaps::RunTest(const FString&)
             if (!Car.Impacts.empty() || !std::isfinite(Road.DistanceM) || !std::isfinite(Road.OffsetM)
                 || std::abs(Road.OffsetM) + Car.Spec.HalfWidth > Road.HalfWidth) break;
 
-            // Count a finish only after the start line and three ordered quarter-lap gates.
-            if (Previous > .9 * Length && Road.DistanceM < .1 * Length)
+            const double Delta = std::remainder(Road.DistanceM-Previous,Length);
+            Timing.Step(Route,Road,Car,Previous,Delta,double(Frame)/Hz,1./Hz);
+            if (Timing.bFinished)
             {
-                if (Start)
-                {
-                    if (Gate == 4) LapSeconds = double(Frame - Start) / Hz;
-                    break;
-                }
-                Start = Frame;
-                Gate = 1;
+                for (const double Split : Timing.LastSectors) LapSeconds += Split;
+                break;
             }
-            else if (Gate > 0 && Gate < 4 && Previous < Gate * Length * .25
-                     && Road.DistanceM >= Gate * Length * .25) ++Gate;
         }
-        TestTrue(FString::Printf(TEXT("%s %s %s clean lap, %.2fs, gate %d, station %.2fm, offset %.2fm, hits %d"),
+        TestTrue(FString::Printf(TEXT("%s %s %s clean lap, %.2fs, station %.2fm, offset %.2fm, hits %d"),
                  Names[I], bGP ? TEXT("GP") : TEXT("Indy"), bWet ? TEXT("wet") : TEXT("dry"),
-                 LapSeconds, Gate, Road.DistanceM, Road.OffsetM, int(Car.Impacts.size())),
+                 LapSeconds, Road.DistanceM, Road.OffsetM, int(Car.Impacts.size())),
                  LapSeconds >= Length / 30. && LapSeconds <= Limit);
     }
     return !HasAnyErrors();

@@ -665,6 +665,7 @@ static void Resolve(BodyState& A, BodyState& B, Contact Hit)
     const V2 VA = A.At(RA), VB = B.At(RB);
     const double Closing = -(VA-VB).Dot(N);
     if (Closing <= 0.) return;
+    if (!B.Car) A.Car->bBarrierContact = true;
 
     // Solve the 2x2 inverse effective mass of the pair at the contact.
     const double AN = RA.Cross(N), AT = RA.Cross(T), BN = RB.Cross(N), BT = RB.Cross(T);
@@ -826,6 +827,7 @@ void FRaceDynamics::Repair()
 
 void FRaceDynamics::BeginFrame()
 {
+    bBarrierContact = false;
     RubCount = 0;
     Impacts.clear();
     LandingMps = 0.;

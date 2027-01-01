@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RaceOpponent.h"
+#include "RaceLapClock.h"
 #include "RaceRumble.h"
 #include "RacePad.h"
 #include "RaceRecovery.h"
@@ -88,6 +89,7 @@ public:
     bool bRivalEnabled = false;
     const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
     TrackLab::FRaceProgress LapProgress;
+    TrackLab::FRaceLapClock Timing;
     int32 CompletedLaps = 0;
     double LapStart = -1.;
     double LastLap = 0., BestLap = 0.;
@@ -177,7 +179,6 @@ private:
     TSet<FName> Released;
     int32 ShotIndex = 0;
     int32 RequestedLaps = 1;
-    int32 NextSector = 0;
     double RoadPitch = 0., RoadRoll = 0.;
     double MaxOffset = 0.;
     double StartDelay = 0.0;
@@ -219,7 +220,8 @@ private:
     bool SetPaint(const TrackLab::FLivery& Design);
     bool LoadModel(int32 Index);
     void ResetRun();
-    void UpdateLap(double PreviousM);
+    void UpdateLap(double PreviousM, double Dt);
+    void InterruptLap();
     void PlaceScenery();
     void PositionVehicle();
     void PositionCamera();

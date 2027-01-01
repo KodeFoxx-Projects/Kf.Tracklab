@@ -275,6 +275,12 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         break;
     case 3: Run.ToggleMenuWeather(); break;
     case 4:
+        if (bStarted && Run.bCircuit && !Run.bTelemetry)
+        {
+            SessionPage = ESessionPage::Finish;
+            SessionChoice = 0;
+            break;
+        }
         Run.StartTrial(true);
         bStarted = true;
         OpenSelection(Run,false);
@@ -331,6 +337,112 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
         break;
     case 8: RequestEngineExit(TEXT("TrackLab desktop exit")); break;
     }
+}
+
+FString ATrackLabHUD::LapClock(double Seconds)
+{
+    if (Seconds<0.) return TEXT("--:--.---");
+    const int64 Ms=TrackLab::FRaceLapClock::Milliseconds(Seconds);
+    return FString::Printf(TEXT("%02d:%02d.%03d"),int32(Ms/60000),int32(Ms/1000%60),int32(Ms%1000));
+}
+
+void ATrackLabHUD::ChooseFinish(ATrackLabDrive& Run,int32 Choice)
+{
+    if (SessionPage==ESessionPage::Finish)
+    {
+        if (Choice==1)
+        {
+            SessionPage=ESessionPage::Results;
+            SessionChoice=0;
+            return;
+        }
+        SessionPage=ESessionPage::Drive;
+        MenuRow=4;
+        if (Choice==3) return;
+        if (Choice==0) Run.Timing.bFinishRequested=!Run.Timing.bFinishRequested;
+        else Run.StartTrial(true);
+        OpenSelection(Run,false);
+        return;
+    }
+    const bool bGuided=Run.bDemo;
+    SessionPage=ESessionPage::Drive;
+    bStarted=Choice==1;
+    // Leave the selected car, layout and weather intact for the next attempt.
+    Run.StartTrial(bStarted && bGuided);
+    OpenSelection(Run,!bStarted);
+}
+
+void ATrackLabHUD::DrawFinish(ATrackLabDrive& Run)
+{
+    const bool bResults=SessionPage==ESessionPage::Results;
+    const int32 Count=bResults ? 2 : 4;
+    auto Press=[this](const FKey& Key){ return PlayerOwner->WasInputKeyJustPressed(Key); };
+    if (Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right) || Press(EKeys::Gamepad_Special_Right))
+        return ChooseFinish(Run,bResults ? 0 : 3);
+    const bool bShift=PlayerOwner->IsInputKeyDown(EKeys::LeftShift) || PlayerOwner->IsInputKeyDown(EKeys::RightShift);
+    const bool bTab=Press(EKeys::Tab);
+    if (Press(EKeys::Up) || Press(EKeys::Gamepad_DPad_Up) || PadStep==1 || (bTab && bShift))
+        SessionChoice=(SessionChoice+Count-1)%Count;
+    if (Press(EKeys::Down) || Press(EKeys::Gamepad_DPad_Down) || PadStep==2 || (bTab && !bShift))
+        SessionChoice=(SessionChoice+1)%Count;
+    if (Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))
+        return ChooseFinish(Run,SessionChoice);
+
+    const auto& T=TrackLab::Theme(ThemeIndex);
+    const float S=FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
+    const float X=32*S, Y=(Canvas->SizeY-520*S)*.5f;
+    RoundPanel(X,Y,440*S,520*S,24*S,T.Base);
+    auto TextAt=[&](const FString& Value,float U,float V,float H,FLinearColor Ink,float Width,bool Bold=false,float Align=0.f)
+    {
+        Type(Value,X+U*S,Y+V*S,H*S,Ink,Width*S,Align,Bold);
+    };
+    TextAt(Run.Route.bGP ? TEXT("BRANDS HATCH   /   GP") : TEXT("BRANDS HATCH   /   INDY"),
+           26,35,16,T.Highlight,362,true);
+    const TCHAR* Heading=bResults ? (Run.Timing.bFinished ? TEXT("Lap complete") : TEXT("Session ended")) : TEXT("Finish or restart");
+    TextAt(Heading,25,78,35,T.Text,385,true);
+    TextAt(DisplayModel(Run.CarId),26,117,19,T.Muted,380);
+    if (bResults)
+    {
+        const bool bTimed=Run.CompletedLaps>0;
+        const auto Splits=Run.Timing.DisplaySplits();
+        TextAt(bTimed ? FString::Printf(TEXT("Timed laps   %d"),Run.CompletedLaps) : FString(TEXT("No valid lap recorded")),
+               26,156,20,T.Text,380,true);
+        const TCHAR* Names[]={TEXT("S1"),TEXT("S2"),TEXT("S3"),TEXT("LAP")};
+        TextAt(TEXT("LAST"),237,190,15,T.Muted,125,true,1);
+        TextAt(TEXT("BEST BY ROW"),406,190,15,T.Muted,140,true,1);
+        for (int32 I=0;I<4;++I)
+        {
+            const float V=215+I*33;
+            const double Last=I==3 ? Run.LastLap : Splits[I];
+            const double Best=I==3 ? Run.BestLap :
+                Run.Timing.BestSectors[I]==Run.Timing.LastSectors[I] ? Last : FMath::Min(Last,Run.Timing.BestSectors[I]);
+            TextAt(Names[I],26,V,17,T.Muted,48,true);
+            TextAt(LapClock(bTimed ? Last : -1.),237,V,20,T.Text,140,I==3,1);
+            TextAt(LapClock(bTimed ? Best : -1.),406,V,20,T.Text,140,I==3,1);
+        }
+    }
+    else
+    {
+        TextAt(TEXT("Finish at the next valid lap crossing."),26,166,19,T.Text,388);
+        TextAt(TEXT("Ending now keeps completed times only."),26,196,18,T.Muted,388);
+    }
+    const TCHAR* Actions[]={Run.Timing.bFinishRequested ? TEXT("Cancel finish and resume") : TEXT("Finish this lap"),
+                            TEXT("End now"),TEXT("Restart guided lap"),TEXT("Back")};
+    const TCHAR* Results[]={TEXT("Back to setup"),TEXT("Retry")};
+    float MX=-1,MY=-1;
+    PlayerOwner->GetMousePosition(MX,MY);
+    for (int32 I=0;I<Count;++I)
+    {
+        const float Top=(bResults ? 346 : 222)+62*I;
+        const float Left=X+24*S, V=Y+Top*S;
+        const bool bFocus=!bPointer && I==SessionChoice;
+        const bool bOver=bPointer && MX>=Left && MX<Left+392*S && MY>=V && MY<V+52*S;
+        RoundPanel(Left,V,392*S,52*S,12*S,bFocus ? T.Primary : bOver ? T.Hover : T.Surface);
+        TextAt(bResults ? Results[I] : Actions[I],220,Top+26,21,bFocus ? T.OnPrimary : T.Text,360,true,.5f);
+        AddHitBox({Left,V},{392*S,52*S},FName(*FString::Printf(TEXT("Finish_%d"),I)),true);
+    }
+    TextAt(bUsingPad ? TEXT("D-pad    Choose      A    Select      B    Back") :
+                       TEXT("Arrows    Choose      Enter    Select      Esc    Back"),220,487,16,T.Muted,392,false,.5f);
 }
 
 void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
@@ -696,6 +808,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     const FString Measure = Pad.Drift==EDrift::Measuring ? TEXT("Cancel measurement") :
         Pad.Drift==EDrift::Review ? FString::Printf(TEXT("Apply %d%% dead zone"),Pad.Suggestion()) : TEXT("Measure drift");
     const FString Captions[] = {bStarted ? TEXT("Resume drive") : TEXT("Start driving"), TEXT("Car"), TEXT("Track"), TEXT("Weather"),
+        bStarted && Run.bCircuit && !Run.bTelemetry ? TEXT("Finish or restart") :
         Run.bCircuit ? TEXT("Watch a lap") : TEXT("Watch a crash"), TEXT("Design track"), TEXT("Volume"),
         TEXT("Show FPS"),TEXT("Quit"),TEXT("Settings"),TEXT("Theme"),TEXT("Sound"),TEXT("Back"),TEXT("Test graphics"),
         TEXT("Controller"),TEXT("Rumble"),TEXT("Axis"),TEXT("Dead zone"),TEXT("Full at"),TEXT("Curve"),Measure,

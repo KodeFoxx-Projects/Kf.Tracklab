@@ -1,10 +1,18 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.2)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.3)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## Source changes after Preview 2
+## Source changes after Preview 3
+
+- **Finish a timed run** · On either Brands Hatch layout, press **X** on the keyboard or pause and choose **Finish or restart**. Finish the next valid lap or end immediately. Compare three sectors, retry or return to setup with the same car and weather. Gamepad **X** still hands control to the guide. [#328](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/328)
+- **Lap rules** · A pit crossing, barrier contact, broken suspension or a missing wheel prevents a clean finish. The next valid crossing starts a fresh attempt. [#336](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/336)
+- **Wet asphalt** · Fine and broad patches vary the reflections across the surface. [#332](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/332)
+
+## In Windows Preview 3
+
+[Windows checks and screenshots](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8290493055) cover a wet Fun Cup lap at Indy, a dry GT lap on GP and the route into the Workshop.
 
 - **Driving HUD** · Track a rival's position and gap in metres. Open **F6** for telemetry without covering the timing tower. Workshop driving hints sit at the screen edges. [#338](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/338) · [#348](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/348)
 - **Recovery** · Take the wheel on Indy or GP. Press **G** or choose **Call flatbed** in Pause. Confirm to stop, hear the engineer and watch the lift. After the car stops, **Space** or gamepad **A** skips to a repaired car in the pits. [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335) · [Engineer audio](docs/Unreal-Audio.md)
