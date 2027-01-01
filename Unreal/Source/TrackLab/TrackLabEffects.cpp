@@ -180,9 +180,10 @@ void ATrackLabEffects::Wheels(const TrackLab::FRaceDynamics& Car, double GroundM
         const double Slip = FMath::Max(FMath::Abs(W.SlipRatio),FMath::Abs(W.SlipAngleRad));
         const double Scrub = FMath::Clamp((Slip-.16)*3.4,0.,1.)*FMath::Clamp(W.SlipWorkJ/170.,0.,1.);
         const double Pace = FMath::Clamp((Speed-1.)/18.,0.,1.);
-        const double Spray = Wet*Pace;
-        const double Dust = bLoose ? Pace*(1.-Wet*.82) : 0.;
-        const double Smoke = bLoose ? 0. : Scrub*(1.-Wet)*Pace;
+        const double PatchWet = FMath::Clamp(W.Wetness,0.,Wet);
+        const double Spray = PatchWet*Pace;
+        const double Dust = bLoose ? Pace*(1.-PatchWet*.82) : 0.;
+        const double Smoke = bLoose ? 0. : Scrub*(1.-PatchWet)*Pace;
         const double Rate = 64.*Spray + 31.*Dust + 38.*Smoke;
         if (Rate<=0.) continue;
         const double Sign = I%2 ? 1. : -1.;

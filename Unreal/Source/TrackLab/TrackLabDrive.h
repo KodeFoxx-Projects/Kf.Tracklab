@@ -84,6 +84,8 @@ public:
     double LapStart = -1.;
     double LastLap = 0.;
     float Wetness = 0.f;
+    TrackLab::FRaceWater TrackWater;
+    double SweptM = 0.;
     bool bRaining = false;
     bool bSelecting = false;
     double ServiceTime = -1.;

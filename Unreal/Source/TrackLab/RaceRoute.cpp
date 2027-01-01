@@ -162,7 +162,46 @@ double FRaceRoute::KerbHeightM(double BeyondEdgeM)
     return X<.5625 ? Shoulder*X/.5625 : Shoulder+(.035-Shoulder)*(X/.5625-1.);
 }
 
-FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
+void FRaceWater::Advance(double LengthM, double Wetness, bool bRain, double Dt)
+{
+    Level = std::clamp(Wetness,0.,1.);
+    if (Level==0. || LengthM<=0.)
+    {
+        Cleared.clear();
+        Refill = 0.;
+        return;
+    }
+    if (Cleared.empty())
+    {
+        Columns = std::clamp(int(std::ceil(LengthM/5.)),2,8192);
+        PerMetre = Columns/LengthM;
+        Cleared.resize(Rows*Columns);
+    }
+    if (bRain) Refill += .0011*Dt;
+}
+
+double FRaceWater::Sample(const FRacePoint& P, double TravelM)
+{
+    if (Cleared.empty() || P.HalfWidth<=0. || std::abs(P.OffsetM)>P.HalfWidth) return Level;
+    const double X = Brands::Wrap(P.DistanceM*PerMetre,Columns);
+    const double Y = (.5+.5*P.OffsetM/P.HalfWidth)*(Rows-1);
+    const int I = (std::min)(int(X),Columns-1), J = (std::min)(int(Y),Rows-2);
+    const double U = X-I, V = Y-J;
+    // Sample before sweeping. Racing/WetTrack.cs used one patch per side;
+    // divide its .18 sweep between the two axles. Refill lazily on contact.
+    const double Amount = .09*(std::max)(TravelM,0.)*PerMetre;
+    auto Read = [&](int K, double Weight)
+    {
+        const double Taken = (std::max)(0.,Cleared[K]-Refill);
+        const double Depth = (std::max)(0.,Level-Taken);
+        if (Amount>0. && Depth>0.) Cleared[K] = Refill+Taken+Amount*Weight*Depth*Depth;
+        return Depth*Weight;
+    };
+    const int A = J*Columns+I, B = J*Columns+(I+1)%Columns;
+    return Read(A,(1.-U)*(1.-V))+Read(B,U*(1.-V))+Read(A+Columns,(1.-U)*V)+Read(B+Columns,U*V);
+}
+
+FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car, FRaceWater* Film, double TravelM) const
 {
     const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);
     for (int I = 0; I < 4; ++I)
@@ -179,6 +218,11 @@ FRacePoint FRaceRoute::ApplySurface(FRaceDynamics& Car) const
         const bool bKerb = Beyond > 0. && Beyond <= 2.25 && (P.OffsetM < 0. ? P.bLeftKerb : P.bRightKerb);
         W.Surface = bKerb ? ERaceSurface::Kerb : Beyond > 0. ? ERaceSurface::Grass : ERaceSurface::Asphalt;
         W.KerbHeightM = bKerb ? KerbHeightM(Beyond) : 0.;
+        if (Film)
+        {
+            const bool bLoaded = !W.bWheelReleased && W.LoadN>0. && W.GapM<=0. && Car.LiftM<=0.;
+            W.Wetness = Film->Sample(P,bLoaded ? TravelM*std::abs(std::cos(Relative)) : 0.);
+        }
     }
     return Project(Car.X, Car.Y);
 }

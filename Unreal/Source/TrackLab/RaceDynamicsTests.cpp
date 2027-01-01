@@ -200,6 +200,39 @@ bool FTrackLabPairContact::RunTest(const FString&)
     return !HasAnyErrors();
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabWetLine, "TrackLab.Driving.WetLine",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabWetLine::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    FRaceRoute Route;
+    FRaceWater Water;
+    Water.Advance(Route.LengthM(),1.,true,0.);
+    const auto Grid = Route.Sample(-12.);
+    FRaceDynamics Lead;
+    Lead.Reset(ERaceModel::GT,Grid.X,Grid.Y,Grid.YawRad);
+    Lead.SetSpeed(20.);
+    auto Follower = Lead;
+    double Last = 0.;
+    for (int I=0; I<28; ++I)
+    {
+        Route.ApplySurface(Lead,&Water,Lead.DistanceM-Last);
+        Last = Lead.DistanceM;
+        Lead.Advance(1./60.,{});
+    }
+    Route.ApplySurface(Follower,&Water);
+    const double Line = Follower.Wheels[0].Wetness;
+    TestTrue(TEXT("A moving lead car clears a narrow line"),
+             Line<.98 && Line>.7 && Water.Sample(Route.Sample(-12.,3.))>.999);
+    Route.ApplySurface(Follower,&Water);
+    TestEqual(TEXT("No distance, no displaced water"),Follower.Wheels[0].Wetness,Line,1.e-10);
+    Water.Advance(Route.LengthM(),1.,true,300.);
+    Route.ApplySurface(Follower,&Water);
+    TestTrue(TEXT("Rain refills the cleared lane"),Follower.Wheels[0].Wetness>.999);
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabGuidedLaps, "TrackLab.Driving.GuidedLaps",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 

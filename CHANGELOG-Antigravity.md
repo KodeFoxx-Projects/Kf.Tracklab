@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex handover. Brands Hatch cars now clear water for following tyres on Indy and GP. Wheel spray, smoke and dust respond locally. Across 32 paired solver cases dry travel was unchanged. Win64 editor passed 24/24 automation checks and a wet Fun Cup Indy lap with a rival. The road shader still uses overall wetness (#329, #332, #342).
+
 Codex handover. Apply race numbers to additional wing, roof and nose panels on 12 cars, preserve them on released parts and reuse the inscription texture. Updated Windows preview controls and credits. Win64 editor passed 23/23 automation checks, three offset runs and a FunCup workshop return. The exposure shift remains visible (#325, #337, #340, #343, #355).
 
 Codex handover. Added eight local drivers, per-car liveries from 216 designs, a background loader for dense circuits, editable kerb sides and a Windows startup screen. Kept flat spots on released wheels, corrected cabin and rain audio, added bidirectional AI handoff and recorded ordered benchmark intervals. Verified 23 Windows Unreal automation cases, two three-launch profile tests and a 1 MiB workshop round trip. Physical controls, listening, packaged storage and Mac remain open (#325, #333, #335–338, #351, #353, #355).

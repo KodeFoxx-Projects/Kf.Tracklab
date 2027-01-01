@@ -13,6 +13,20 @@ struct FRacePoint
     bool bLeftKerb = false, bRightKerb = false;
 };
 
+// One film per live session. Both cars displace water on the same road.
+class FRaceWater
+{
+public:
+    void Advance(double LengthM, double Wetness, bool bRain, double Dt);
+    double Sample(const FRacePoint& Patch, double TravelM = 0.);
+
+private:
+    static constexpr int Rows = 25; // half-metre cells across a 12 m road
+    int Columns = 0;
+    double PerMetre = 0., Level = 0., Refill = 0.;
+    std::vector<double> Cleared;
+};
+
 struct FRaceRoute
 {
     bool bGP = false;
@@ -23,7 +37,7 @@ struct FRaceRoute
     static double KerbHeightM(double BeyondEdgeM);
     FRacePoint Sample(double DistanceM, double OffsetM = 0.) const;
     FRacePoint Project(double X, double Y) const;
-    FRacePoint ApplySurface(FRaceDynamics& Car) const;
+    FRacePoint ApplySurface(FRaceDynamics& Car, FRaceWater* Film = nullptr, double TravelM = 0.) const;
     FRaceInput Guide(const FRaceDynamics& Car, double TargetMps = 22., double OffsetM = 0.) const;
 };
 }

@@ -588,6 +588,8 @@ void ATrackLabDrive::ResetRun()
     StopRumble();
     Paint.Reset();
     Brain = {};
+    TrackWater = {};
+    SweptM = 0.;
     ServiceTime = -1.;
     if (Crew) Crew->Hide();
     WildlifeEye = FVector::ZeroVector;
@@ -1521,9 +1523,14 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
 {
     const FRaceContacts Contacts = !bCircuit ? RangeSurface::Contacts() :
         Venue ? Venue->Contacts() : FRaceContacts{};
-    if (bCircuit) Route.ApplySurface(Car);
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
-    for (auto& W : Car.Wheels) W.Wetness = Wetness;
+    if (bCircuit)
+    {
+        TrackWater.Advance(Route.LengthM(),Wetness,bRaining,Dt);
+        Route.ApplySurface(Car,&TrackWater,bInService ? 0. : Car.DistanceM-SweptM);
+        SweptM = Car.DistanceM;
+    }
+    else for (auto& W : Car.Wheels) W.Wetness = Wetness;
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Wetness);
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
@@ -1531,10 +1538,10 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
         Car.Advance(Dt,Controls(),Barriers.GetData(),Barriers.Num(),Contacts);
         return;
     }
-    Route.ApplySurface(Rival->Car);
+    Route.ApplySurface(Rival->Car,&TrackWater,Rival->Car.DistanceM-Rival->SweptM);
+    Rival->SweptM = Rival->Car.DistanceM;
     Rival->Wetness = Wetness;
     Rival->bRaining = bRaining;
-    for (auto& W : Rival->Car.Wheels) W.Wetness = Wetness;
     Venue->NearbyBarriers(Rival->Car,Rival->Barriers);
     const FRaceInput Other = Rival->Brain.Controls(Route,Rival->Car,Rival->Road,Car,Road,Dt);
     if (bInService)
