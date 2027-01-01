@@ -1,0 +1,28 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T204932Z",
+  "caption": "Windows UE 5.9 Development, dry Indy GT. Driver options 960x600 across restarts, trackside TV and overhead and chase at 1440x900 30 Hz.",
+  "files": [
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-2000s-aerial.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-2000s-chase.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-2000s-tv.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-80s-aerial.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-80s-chase.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-80s-tv.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-90s-chase.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-90s-tv.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-clean-aerial.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-clean-chase.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-TV-clean-tv.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-back.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-defaults.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-pad-back.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-pad-reopened.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-reboot.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-reopened.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-saved.png",
+    "commits/4c0e5396a64517185ac5a74ba1f25edb613cc8518727c8a2fa83b4431e5e45fa/media/windows-20270101T204932Z-Menu-settings.png"
+  ]
+}
