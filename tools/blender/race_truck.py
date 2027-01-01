@@ -44,7 +44,7 @@ def chassis(scene,m,streamlined):
                 p.hose([(x+.61*(2*t-1),s*.55,.457+i*.028+.186*(2*t-1)**2)
                         for t in steps(16)],.018,m.black)
             p.rod((x-.62,s*.55,.71),(x+.62,s*.55,.71),.029,m.alloy)
-    p.box((1.478,0,.878),(1.52,1.078,.549),m.black,.05)
+    p.box((1.574,0,.878),(1.712,1.078,.549),m.black,.05)
     for s in (-1,1):
         p.rod((1.461,s*.461,1.067),(2.744,s*.576,.441),.034,m.alloy)
         p.rod((2.413,s*.562,.759),(2.759,s*.926,.733),.039,m.black)
@@ -65,6 +65,9 @@ def chassis(scene,m,streamlined):
                 # Lift the rolled lip, trim and rivets together. Keep
                 # both ends at the original mudguard mounting points.
                 rise = (.046 if streamlined else .062)*max(0.,sin(phase))**2
+                if x>0:
+                    # Follow the full front bump arc and roll the crown under the cab.
+                    rise = .098-.24*max(0.,r-.56)
                 return x+r*cos(phase),u*s,.5+r*sin(phase)+rise
             a.loft([[point(t,r,u) for u,r in
                      ((.741,.555),(.747,.592),(.77,.612),(1.15,.612),

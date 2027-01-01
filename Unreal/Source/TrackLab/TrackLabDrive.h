@@ -198,7 +198,7 @@ private:
     FTransform ChassisFrame = FTransform::Identity;
     bool bGroundCheck = false;
     UPROPERTY() TObjectPtr<ATrackLabRecoveryRig> RecoveryRig;
-    bool bAwaitRecoveryRelease = false;
+    bool bAwaitRecoveryRelease = false, bHoldPitBox = false;
     void StepRecovery(double Dt);
     void ReturnToPit();
     void ClearRecovery();
@@ -299,6 +299,7 @@ private:
     FVector AerialFacing = FVector::ZeroVector;
     double AerialTime = -1., AerialSpeed = 0.;
     void PositionCamera();
+    void HideHelmet(bool bHide);
     struct FLensState;
     TSharedPtr<FLensState> LensState;
     TSharedPtr<FLensState> TestLens;

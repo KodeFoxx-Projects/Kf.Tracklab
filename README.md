@@ -1,10 +1,19 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.4)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.5)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## Source changes after Preview 4
+## Source changes after Preview 5
+
+- **Return to the pits in the rain.** Call a flatbed with **G**, confirm and release the controls. Your car returns on tyres selected for the track water and stays in the service box until you accelerate or reverse. In the Preview 5 download, check your compound manually after recovery and watch for drift on the slope.
+- **See the driver.** Look through the side window of the GT or Fun Cup. Both now have fitted suits, helmets and harnesses. The helmet moves with the steering and acceleration. Reduced motion keeps it centred. Switch to cockpit view and back during review.
+- **Watch the GP crest.** The GT, Fun Cup, Kessel and Boreal have revised front wheel wells. The body follows the four tyre contact heights when one side crosses the verge.
+- **Read the quick check.** The benchmark now gives more precise results. Check its report for the time lost beyond 16.67 ms and the reason it kept or changed the preset.
+
+## In Windows Preview 5
+
+[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.5/TrackLab-0.8-Preview-5-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8293737453) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8293749433)
 
 - **Build on a familiar circuit.** Enlarge a layout and press **E** or **X**. The Workshop loads the original road data with simplified scenery. Of the 40 roads, 37 support editing and three with custom pits are inspection copies. The handling pad stays in the catalogue.
 - **Set the racing surface.** Press **S** to try a fresh section, worn strip or concrete. Apply the draft, use **Road** to place the timing line, then drive a warm-up and a flying lap. Use **V** during the test to compare a dry road with a fixed water film. Press **N** to start a local shower without changing grip or restarting the timer. [Workshop controls](docs/Unreal-Preview-Windows.md#workshop)

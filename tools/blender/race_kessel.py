@@ -14,7 +14,7 @@ Part, Finishes, steps=(_parts[k] for k in ('Part','Finishes','steps'))
 def _cab(scene,m):
     _truck['glass'](scene,m,2.733,2.426,.817,1.37,2.355,'KESSEL T8')
     p=Part('Cab hinges, door stays, mirrors and header')
-    p.box((1.815,0,1.257),(2.173,2.269,.294),m.paint,.065,axis=2,radius=.148,n=4)
+    p.box((1.815,0,1.276),(2.173,2.269,.256),m.paint,.065,axis=2,radius=.148,n=4)
     p.box((.737,0,1.904),(.074,1.618,.576),m.black,.022,radius=.096,n=4)
     p.box((.699,0,1.905),(.014,1.573,.533),m.glass,.005,radius=.073,n=4)
     p.box((2.49,0,2.326),(.139,2.139,.119),m.accent,.031,axis=2,radius=.052)
@@ -24,6 +24,12 @@ def _cab(scene,m):
         p.box((2.489,.354*j,2.422),(.134,.119,.052),m.black,.014)
         p.box((2.554,.354*j,2.422),(.018,.096,.035),m.amber,.008)
     for s in (-1,1):
+        if scene.get('race_split_wipers',False):
+            # Fixed spindle seal and tapered cowl pedestal behind the windscreen.
+            p.turn((2.788,s*.078,1.450),(.985,0,.307),
+                   [(-.030,.012),(-.026,.018),(-.007,.018),(-.003,.015)],m.ink,12)
+            p.turn((2.775,s*.078,1.395),(-.006,0,.049),
+                   [(0,.017),(.011,.017),(.017,.013),(.048,.011)],m.black,10)
         p.box((1.019,s*.933,.724),(.378,.43,.915),m.paint,.046,axis=1,radius=.069)
         p.box((1.038,s*1.122,.636),(.309,.083,.695),m.black,.019,axis=1,radius=.061)
         for i in range(3):

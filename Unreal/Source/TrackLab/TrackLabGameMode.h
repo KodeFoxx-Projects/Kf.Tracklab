@@ -117,7 +117,8 @@ private:
     bool bAutoBenchmark = false;
     bool bUncapped = false;
     bool bStableView = false;
-    void WriteFrameReport(const TCHAR* Quality, const TArray<double>& Sorted, double FPS, double P95) const;
+    void WriteFrameReport(const TCHAR* Quality, const TArray<double>& Sorted, double FPS, double P95,
+        double GPUP95, const TCHAR* Decision) const;
     FDelegateHandle BenchmarkHandle;
     double WarmupEnd = 0.0;
     double SampleStart = 0.0;

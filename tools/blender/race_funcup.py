@@ -107,7 +107,10 @@ def _wings(scene, m):
                 def point(y,r,h):
                     # Leave room for kerb travel and the retained wheel's
                     # forward shift after a rear impact. Keep the top intake.
-                    if not front:
+                    if front:
+                        # Keep the front tyre under the return at full bump.
+                        h += .022*min(1.,max(0.,(.438-h)/.056))
+                    else:
                         inner_lip = min(1.,max(0.,(.438-h)/.056))
                         h += .027*inner_lip
                         r += .008*max(0.,u)*inner_lip
@@ -207,7 +210,14 @@ def _greenhouse(scene, m):
 
 def _cabin(scene,m):
     p = Part('Welded cockpit and rear stays')
-    p.box((-.128,0,.833),(1.452,1.238,.066),m.ink,.019)
+    if scene.get('race_seated',False):
+        p.box((-.128,0,.686),(1.452,1.238,.066),m.ink,.019)
+        for side in (-1,1):
+            p.box((-.128,.576*side,.772),(1.452,.092,.183),m.ink,.025)
+        p.box((-.638,0,.787),(.466,1.113,.168),m.ink,.023)
+        p.box((.456,0,.785),(.275,1.113,.167),m.ink,.021)
+    else:
+        p.box((-.128,0,.833),(1.452,1.238,.066),m.ink,.019)
     p.box((.49,0,.895),(.278,1.124,.105),m.black,.031)
     for s in (-1,1):
         p.hose([(.617,s*.531,.781),(.33,s*.467,1.22),(.27,s*.457,1.254),
@@ -215,14 +225,29 @@ def _cabin(scene,m):
         p.rod((-.389,s*.439,1.248),(-1.186,-s*.434,.831),.018,m.alloy)
         p.rod((-.397,s*.449,.859),(-.397,-s*.449,1.248),.014,m.black)
     p.rod((-.391,-.452,1.266),(-.391,.452,1.266),.017,m.alloy)
-    p.box((-.138,-.268,1.008),(.121,.391,.442),m.ink,.04,radius=.083,n=4)
-    for side in (-1,1):
-        p.box((-.072,-.268+side*.076,.992),(.022,.048,.253),m.accent,.007)
-        p.box((-.025,-.268+side*.165,1.144),(.183,.069,.089),m.ink,.021)
-    p.rod((.478,-.278,.872),(.214,-.278,.926),.032,m.black)
-    p.hose([(.214-.054*sin(tau*t),-.278+.142*cos(tau*t),.926+.131*sin(tau*t))
-            for t in steps(32)],.013,m.ink)
-    p.rod((.214,-.42,.926),(.214,-.136,.926),.015,m.black)
+    if scene.get('race_seated',False):
+        # Recess the seat and tip the top of the rim away from the chin guard.
+        p.rod((-.409,-.449,.907),(-.409,.449,.907),.017,m.alloy,14)
+        p.box((-.258,-.268,1.008),(.121,.391,.442),m.ink,.04,radius=.083,n=4)
+        for side in (-1,1):
+            p.box((-.145,-.268+side*.169,1.144),(.183,.056,.089),m.ink,.021)
+        p.rod((.478,-.268,.839),(.233,-.268,.938),.032,m.black)
+        p.hose([(.233+.054*sin(tau*t),-.268+.142*cos(tau*t),.938+.131*sin(tau*t))
+                for t in steps(40)],.013,m.ink)
+        p.rod((.233,-.41,.938),(.233,-.126,.938),.015,m.black)
+        p.turn((.233,-.268,.938),(.925,0,-.381),[(-.024,.031),(-.019,.039),(.01,.039)],m.black,20)
+        p.rod((.233,-.268,.938),(.185,-.268,.821),.013,m.black)
+        p.hose([(.233+.054*cos(a),-.268+.142*sin(a),.938+.131*cos(a))
+                for a in (-.08,-.04,0.,.04,.08)],.0142,m.accent,14)
+    else:
+        p.box((-.138,-.268,1.008),(.121,.391,.442),m.ink,.04,radius=.083,n=4)
+        for side in (-1,1):
+            p.box((-.072,-.268+side*.076,.992),(.022,.048,.253),m.accent,.007)
+            p.box((-.025,-.268+side*.165,1.144),(.183,.069,.089),m.ink,.021)
+        p.rod((.478,-.278,.872),(.214,-.278,.926),.032,m.black)
+        p.hose([(.214-.054*sin(tau*t),-.278+.142*cos(tau*t),.926+.131*sin(tau*t))
+                for t in steps(32)],.013,m.ink)
+        p.rod((.214,-.42,.926),(.214,-.136,.926),.015,m.black)
     p.link(scene)
 
 
@@ -448,14 +473,15 @@ def _axles(scene,m):
             # Incline the steering axis so the upper ball joint clears
             # the inside shoulder at full droop and steering lock.
             top = .534 if x>0 else .592
+            inset = .065 if x>0 else 0.
             for h in (.18,.365):
                 for d in (-.142,.142):
-                    p.rod((x+d,s*.406,h),(x,s*(top if h>.2 else .599),h+.014),.018,m.black)
-            joint = .592 if x>0 else .579
+                    p.rod((x+d,s*.406,h),(x,s*(top if h>.2 else .599-inset),h+.014),.018,m.black)
+            joint = .592-inset if x>0 else .579
             p.rod((x,s*joint,.191),(x,s*top,.39),.035,m.alloy)
-            p.rod((x,s*.598,.189),(x+.037,s*.451,.544),.018,m.rim)
+            p.rod((x,s*(.598-inset),.189),(x+.037,s*.451,.544),.018,m.rim)
             p.hose([(x+.037*t+.047*cos(tau*7*t),
-                     s*(.598-.147*t+.032*sin(tau*7*t)),.212+.301*t+.019*sin(tau*7*t))
+                     s*(.598-inset-(.147-inset)*t+.032*sin(tau*7*t)),.212+.301*t+.019*sin(tau*7*t))
                     for t in steps(72)],.006,m.accent,6)
     p.link(scene)
 
@@ -658,6 +684,21 @@ def damage_skin(scene,amount,separated,split,rub,materials):
         streaks += mark(wing,(1.424,-.668,.675),(.61,-.1,1),(.39,1,-.15),.289,.075,257)
         streaks += mark(wing,(1.668,-.585,.226),(.92,-.33,0),(.38,1,-.17),.433,.064,74)
     return cuts,streaks
+
+
+def seat_recess(scene):
+    """Lower only the hidden shelf after the outer panels have been shaped."""
+    shell = scene.objects['Centre tub and engine cover']
+    if shell.modifiers:
+        bpy.context.view_layer.update()
+        mesh = bpy.data.meshes.new_from_object(shell.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        shell.modifiers.clear()
+        shell.data = mesh
+    for v in shell.data.vertices:
+        x,y,z = v.co
+        if -.68<x<.59 and abs(y)<.614 and z>.8:
+            v.co.z -= .156*min(1.,(.59-x)/.24,(x+.68)/.25,(.614-abs(y))/.099)
+    shell.data.update()
 
 
 def build(scene):

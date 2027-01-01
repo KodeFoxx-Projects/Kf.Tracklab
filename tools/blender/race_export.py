@@ -95,6 +95,7 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     scene = bpy.context.scene
     scene['race_ue_text'] = True
     scene['race_split_wipers'] = bool(quadrants)
+    scene['race_seated'] = bool(quadrants)
     if model in MONSTERS:
         result = script('race_monster')['build'](scene,model)
     else:
@@ -102,6 +103,8 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     bpy.context.view_layer.update()
     if quadrants and not crush and model not in ('Vela','Montier'):
         result['pivots'].update(script('race_wipers')['build'](scene,model,blade_rows))
+    if quadrants and not crush and model == 'FunCup':
+        script('race_driver')['build'](model)
     if right:
         quadrants['reverse_jig'](scene)
     if crush and quadrants:
@@ -870,11 +873,16 @@ def main():
         pivots = components(model,crush,quadrants,right)
         if quadrants and crush:
             quadrants['apply_rear'](bpy.context.scene,model,pivots,crush)
+        if quadrants and model == 'FunCup':
+            script('race_funcup')['seat_recess'](bpy.context.scene)
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
         grouped = defaultdict(list)
         for obj in bpy.context.scene.objects:
-            grouped[obj.get('race_part','Body')].append(obj)
+            key = obj.get('race_part','Body')
+            if quadrants and 'race_driver' in obj:
+                key = obj['race_driver']
+            grouped[key].append(obj)
         for part in parts:
             asset.add(prefix+part,grouped[part],pivots[part],deps,quadrants,right)
         if right:
@@ -882,6 +890,9 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
+            if quadrants and model in ('GT','FunCup'):
+                for name in ('Driver','DriverHead'):
+                    asset.add(name,grouped[name],(0,0,0),deps)
             for name in ('Wiper','WiperR'):
                 if name in pivots:
                     asset.add(name,grouped[name],pivots[name],deps)

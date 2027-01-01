@@ -28,7 +28,7 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Switch car | LB | Tab |
 | Switch Indy / GP and restart | D-pad down | L |
 | Toggle rain | D-pad up | V |
-| Cycle tyres at a service stop (newer builds) | Press and release L3 alone | U or mouse wheel |
+| Cycle tyres at a service stop (Preview 5 and later) | Press and release L3 alone | U or mouse wheel |
 | Start service when stopped by the garages | D-pad right | P |
 | Request recovery while driving a circuit manually | Menu → Call flatbed | G |
 | Skip recovery once the car stops | A | Space |
@@ -46,7 +46,7 @@ Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80
 
 On Indy or GP, enter the pit lane to the right of the start straight. Stop parallel to the track beside the garages near the timing line. Press **P** or **D-pad right** for a seven-second tyre change. The stop interrupts the current lap. Wait for your driving view to return before switching camera or weather. For a missing wheel or broken suspension, call the flatbed instead.
 
-In **newer builds**, press **C** or **RB** once more after aerial for the sixth view, **cockpit**. Under **Settings → Cameras → Drops**, each driver can turn lens beads on or off. Low effects quality, aerial view and pit service hide the beads. Neither setting changes road water, spray or automatic wipers. Open cars without a windscreen have no wiper. On enclosed cars the same physical blade clears droplets in cockpit view and moves in exterior views. In the cockpit, listen for a soft stroke that slows as it changes direction. Choose **Reduced** motion to disable speed blur.
+In **Preview 5 and later**, press **C** or **RB** once more after aerial for the sixth view, **cockpit**. Under **Settings → Cameras → Drops**, each driver can turn lens beads on or off. Low effects quality, aerial view and pit service hide the beads. Neither setting changes road water, spray or automatic wipers. Open cars without a windscreen have no wiper. On enclosed cars the same physical blade clears droplets in cockpit view and moves in exterior views. In the cockpit, listen for a soft stroke that slows as it changes direction. Choose **Reduced** motion to disable speed blur.
 
 Before requesting service, look for the tyre choice on the right. With diagnostics open, look in the lower left instead. Press **U**, scroll the wheel or press and release **L3** alone to cycle the available compounds. The crew fits the selected compound even if **Suggested** lists a different one. Check your choice before pressing **P** or **D-pad right**. Moving out of the service area cancels the selection.
 
@@ -96,9 +96,9 @@ Choose **Track**, enlarge a layout, then press **E** or gamepad **X** to open a 
 
 Open **Road** and focus **Timing line** on a closed layout with a grid. Click the road or use Left/Right for 10 m steps. Hold Shift or LT for 1 m. Space or X sets the line at the selected point. Delete or Y returns to automatic placement. Turn numbers start after the line. Straight control points remain selectable.
 
-In newer builds, look for the pond in Silver Basin and the lakes at Briarfall Park and Kestrel Ridge. Both Kestrel layouts share one lake. A road edit that encroaches on a bank hides the water until you clear it again. The decorative Silver Basin pond in a saved copy needs at least three original corners within one metre of their original positions. New open roads start far enough along the tarmac for the vehicle to sit level with the road. Apply throttle or reverse to leave the start.
+In Preview 5 and later, look for the pond in Silver Basin and the lakes at Briarfall Park and Kestrel Ridge. Both Kestrel layouts share one lake. A road edit that encroaches on a bank hides the water until you clear it again. The decorative Silver Basin pond in a saved copy needs at least three original corners within one metre of their original positions. New open roads start far enough along the tarmac for the vehicle to sit level with the road. Apply throttle or reverse to leave the start.
 
-Preview 4 workshop tests are dry. In newer builds, **V** or **D-pad up** switches the test road between dry and a fixed water film. Changing the surface restarts timing. Use **N** or **D-pad down** for a local shower. It changes the paint, glass, wipers, pond ripples and sound without changing test grip or timing. Returning to the race restores its own weather. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
+Preview 4 workshop tests are dry. In Preview 5 and later, **V** or **D-pad up** switches the test road between dry and a fixed water film. Changing the surface restarts timing. Use **N** or **D-pad down** for a local shower. It changes the paint, glass, wipers, pond ripples and sound without changing test grip or timing. Returning to the race restores its own weather. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
 
 The corner markers select the control points of the current design. Use **Draw** to place new points. Click the first point to close a loop. Right-drag to pan and use the wheel to zoom. **Fit** or **Home** brings the whole circuit back. **Position** edits the coordinates, **Road** edits the shared width and **Move** offers radius, elevation, banking and local width. Hold **Shift** or **LT** for fine adjustment.
 

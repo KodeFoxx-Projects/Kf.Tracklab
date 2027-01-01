@@ -393,10 +393,17 @@ void ATrackLabHUD::SampleBenchmark()
     const bool bQuickFit = bMeasured && FPS >= 59.0 && P95 <= 18.0 && GPUP95 <= 13.3 && FramesOver20 * 50 < FrameTimesMs.Num();
     const auto* VSync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
     // Timing eligibility only. The report cannot certify frame generation or presentation.
+    const bool bAtGoal = FPS >= 60. && P95 <= 16.67;
     const bool bPassed = bUncapped
         ? bStableView && !FApp::UseFixedTimeStep() && !FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"))
-          && VSync && VSync->GetInt()==0 && bMeasured && FPS >= 60. && P95 <= 16.67
+          && VSync && VSync->GetInt()==0 && bMeasured && bAtGoal
         : bQuickFit;
+    // A cap can put many frames a fraction over 16.67 ms. Only measured
+    // GPU pressure should trigger a cheaper trial. Use unrounded values.
+    const bool bRetry = bAutoBenchmark && bMeasured && GPUP95 > 13.3 && BenchmarkQuality > 1;
+    const TCHAR* Decision = bUncapped ? TEXT("uncapped_timing") :
+        !bMeasured ? TEXT("insufficient_gpu_samples") : bRetry ? TEXT("retry_lower_preset") :
+        bPassed ? TEXT("quick_fit") : GPUP95>13.3 ? TEXT("gpu_budget_missed") : TEXT("frame_pacing_missed");
     const TCHAR* Quality = BenchmarkQuality == 3 ? TEXT("epic") : BenchmarkQuality == 2 ? TEXT("high") : TEXT("balanced");
     UE_LOG(LogTemp, Display, TEXT("TrackLabBenchmark samples=%d seconds=%.3f fps=%.3f p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f gpu_p95_ms=%.3f over20=%d quality=%s passed=%d"),
         FrameTimesMs.Num(), Elapsed, FPS, Percentile(Sorted, 50), P95, Percentile(Sorted, 99),
@@ -414,7 +421,7 @@ void ATrackLabHUD::SampleBenchmark()
             Percentile(Sorted,50),P95,Percentile(Sorted,99),Sorted.Last(),FramesOver20,
             GPUTimesMs.Num(),GPUP95,Percentile(GameMs,95),Percentile(RenderMs,95),Percentile(IdleTimesMs,95),
             Percentile(OvershootMs,95),bPassed ? 1 : 0);
-        WriteFrameReport(Quality,Sorted,FPS,P95);
+        WriteFrameReport(Quality,Sorted,FPS,P95,GPUP95,Decision);
         if (!FFileHelper::SaveStringToFile(BenchmarkRows,*BenchmarkFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
             UE_LOG(LogTemp,Warning,TEXT("TrackLab timing report unavailable"));
     }
@@ -423,7 +430,7 @@ void ATrackLabHUD::SampleBenchmark()
         const TCHAR* Label = BenchmarkQuality==3 ? TEXT("Epic") : BenchmarkQuality==2 ? TEXT("High") : TEXT("Balanced");
         GraphicsResults.Add(FGraphicsResult{Label,FPS,P95,bMeasured ? GPUP95 : 0.});
     }
-    if (bAutoBenchmark && bMeasured && GPUP95 > 13.3 && BenchmarkQuality > 1)
+    if (bRetry)
     {
         --BenchmarkQuality;
         if (ConfigureBenchmark(true))
@@ -436,8 +443,10 @@ void ATrackLabHUD::SampleBenchmark()
     if (bGraphicsTest)
     {
         FinishGraphicsTest(!bMeasured ? TEXT("GPU timing unavailable. No recommendation.") :
-            bPassed ? TEXT("Quick check passed. Verify on track.") :
-                      TEXT("Quick check missed the pacing budget."));
+            !bPassed ? (GPUP95>13.3 ? TEXT("GPU time exceeded the quick check budget.") :
+                                     TEXT("Frame pacing missed the quick check budget.")) :
+            bAtGoal ? TEXT("Quick check passed. Verify on track.") :
+                      TEXT("Quick fit only. Missed 60 FPS or 16.67 ms p95."));
         bCanApply = bPassed;
         return;
     }

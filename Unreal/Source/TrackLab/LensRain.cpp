@@ -51,9 +51,9 @@ struct FScreenOpening
 
     static FScreenOpening ForCar(const FString& Id)
     {
-        if (Id==TEXT("GT")) return {-0.54f, 1.09f, -0.20f, 0.79f, 0.90f};
+        if (Id==TEXT("GT")) return {-0.36f, 1.09f, -0.125f, 0.345f, 0.28f};
         if (Id==TEXT("Ironvale")) return {-0.46f, 0.52f, -0.28f, 0.21f, 0.19f};
-        if (Id==TEXT("FunCup")) return {-0.43f, 1.09f, -0.25f, 0.14f, 0.17f};
+        if (Id==TEXT("FunCup")) return {-0.43f, 1.09f, -0.12f, 0.14f, 0.17f};
         if (Id==TEXT("Ridgeback")) return {-1.09f, 1.09f, -0.39f, 0.44f};
         if (Id==TEXT("Clio")) return {-0.62f, 1.09f, -0.30f, 0.47f, 0.88f};
         if (Id==TEXT("M2")) return {-0.95f, 1.09f, -0.30f, 0.80f, 0.70f};

@@ -12,12 +12,13 @@
 
 // A separate file per quality attempt preserves the established CSV reader.
 // Serialize only after the timed interval, never inside a sampled frame.
-void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& Sorted, double FPS, double P95) const
+void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& Sorted, double FPS, double P95,
+        double GPUP95, const TCHAR* Decision) const
 {
     const int32 Count = Sorted.Num();
     if (!Count) return;
     const int32 Tail = (Count+99)/100;
-    double SlowMs = 0., OverMs = 0., LongestMs = 0., RunMs = 0.;
+    double SlowMs = 0., OverMs = 0., ExcessMs = 0., LongestMs = 0., RunMs = 0.;
     int32 Over = 0;
     for (int32 I=Count-Tail; I<Count; ++I) SlowMs += Sorted[I];
     for (double Ms : FrameTimesMs)
@@ -26,6 +27,7 @@ void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& 
         {
             ++Over;
             OverMs += Ms;
+            ExcessMs += Ms-16.67;
             RunMs += Ms;
             LongestMs = FMath::Max(LongestMs,RunMs);
         }
@@ -41,6 +43,10 @@ void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& 
     Json->WriteObjectStart();
     Json->WriteValue(TEXT("schema"),TEXT("tracklab.frames.v1"));
     Json->WriteValue(TEXT("preset"),Quality);
+    Json->WriteValue(TEXT("automatic"),bAutoBenchmark);
+    Json->WriteValue(TEXT("decision"),Decision);
+    Json->WriteValue(TEXT("capture_requested"),FParse::Param(FCommandLine::Get(),TEXT("TrackLabShots")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("TrackLabMovie")));
     Json->WriteValue(TEXT("case"),bGraphicsTest ? TEXT("stationary") :
         !Run ? TEXT("inspection") : !Run->bCircuit ? TEXT("range") :
         Run->Route.bGP ? TEXT("brands-gp") : TEXT("brands-indy"));
@@ -68,14 +74,20 @@ void ATrackLabHUD::WriteFrameReport(const TCHAR* Quality, const TArray<double>& 
     Json->WriteValue(TEXT("offscreen"),bOffscreen);
     Json->WriteValue(TEXT("fixed_step"),FApp::UseFixedTimeStep());
     Json->WriteValue(TEXT("stable_focused_view"),bStableView && !bOffscreen);
+    Json->WriteValue(TEXT("game_samples"),GameMs.Num());
+    Json->WriteValue(TEXT("render_samples"),RenderMs.Num());
     Json->WriteValue(TEXT("gpu_samples"),GPUTimesMs.Num());
+    if (GPUTimesMs.IsEmpty()) Json->WriteNull(TEXT("gpu_p95_ms"));
+    else Json->WriteValue(TEXT("gpu_p95_ms"),GPUP95);
     Json->WriteValue(TEXT("fps"),FPS);
     Json->WriteValue(TEXT("p95_ms"),P95);
     Json->WriteValue(TEXT("meets_mean_and_p95"),FPS>=60. && P95<=16.67);
     Json->WriteValue(TEXT("slowest_one_percent_fps"),1000.*Tail/SlowMs);
     Json->WriteValue(TEXT("over_budget_frames"),Over);
     Json->WriteValue(TEXT("over_budget_percent"),100.*Over/Count);
+    // Keep duration in slow frames distinct from just their excess.
     Json->WriteValue(TEXT("over_budget_ms"),OverMs);
+    Json->WriteValue(TEXT("over_budget_excess_ms"),ExcessMs);
     Json->WriteValue(TEXT("longest_over_budget_run_ms"),LongestMs);
     // These are frame boundaries. Do not infer presentation or interpolation.
     Json->WriteValue(TEXT("frame_generation"),TEXT("unverified"));

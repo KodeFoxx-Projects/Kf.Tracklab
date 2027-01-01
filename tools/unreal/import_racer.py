@@ -67,9 +67,14 @@ def verify_skins(racers):
                 expected_blades.add('WiperR')
         if parts.intersection({'ParkedWipers', 'Wiper', 'WiperR'}) != expected_blades:
             raise ValueError(f'Re-export and import the physical wipers for {car}.')
-        for blade in expected_blades:
-            if not (pivots.parent / 'StaticMeshes' / (blade + '.uasset')).is_file():
-                raise ValueError(f'Missing {blade} on {car}.')
+        # A previous export can have valid paint and blades but an empty
+        # cockpit, or a helmet baked into the body that blocks the driver view.
+        required = expected_blades.copy()
+        if car in ('GT', 'FunCup'):
+            required.update(('Driver', 'DriverHead'))
+        for part in sorted(required):
+            if part not in parts or not (pivots.parent / 'StaticMeshes' / (part + '.uasset')).is_file():
+                raise ValueError(f'Missing {part} on {car}. Re-export and import the vehicle.')
         expected.add(pivots.with_name('paint.skin'))
     actual = set(racers.rglob('*.skin'))
     if expected != actual:

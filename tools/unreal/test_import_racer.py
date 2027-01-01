@@ -15,6 +15,19 @@ class VehicleImportTest(unittest.TestCase):
         self.assertFalse(importer.zen_startup_failure(3, [failure.replace('ZenServerState', 'Other')]))
         self.assertFalse(importer.zen_startup_failure(1, [failure]))
 
+    def test_old_cockpit_cannot_silently_ship(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            car = root / 'FunCup'
+            meshes = car / 'StaticMeshes'
+            meshes.mkdir(parents=True)
+            for part in ('Wiper', 'WiperR', 'Driver', 'DriverHead'):
+                (meshes / (part + '.uasset')).touch()
+            # A stale head asset on disk can't replace its missing pivot.
+            (car / 'pivots.csv').write_text('BodyFL\nWiper\nWiperR\nDriver\n')
+            with self.assertRaisesRegex(ValueError, 'Missing DriverHead on FunCup'):
+                importer.verify_skins(root)
+
     def test_late_missing_mesh_restores_entire_batch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

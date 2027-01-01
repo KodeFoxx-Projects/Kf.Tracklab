@@ -1,4 +1,5 @@
 #include "TrackLabDrive.h"
+#include "DriverHeadPose.h"
 #include "FleetWipers.inl"
 #include "LocalProfile.h"
 #include "TrackLabDamage.h"
@@ -100,7 +101,7 @@ FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id)
     case ERaceModel::GT:
         if (Body==ERaceBody::Volante) return {14.,-33.,111.7};
         if (Body==ERaceBody::Mirage) return {15.5,0.,95.5};
-        return {7.,-31.7,100.5};
+        return {-15.5,-34.3,98.8};
     case ERaceModel::Ironvale:
         if (Body==ERaceBody::Kessel) return {159.,-47.9,193.};
         if (Body==ERaceBody::Boreal) return {126.,-47.9,192.5};
@@ -1007,8 +1008,48 @@ void ATrackLabDrive::PositionVehicle()
     const FVector Origin = FVector(100.*Car.X,100.*Car.Y,100.*Road.Z) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
     const double Pitch = Car.PitchRad+(Workshop ? Workshop->JointPitchRad : 0.);
-    const FRotator Attitude(RoadPitch+Degrees(Pitch),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
-    const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
+    struct FWheelSeat
+    {
+        FVector Centre, Point;
+        double ContactM, Radius, Height;
+    };
+    FWheelSeat Seats[4];
+    double FloorDelta[4];
+    bool bFitRoad = bCircuit && Venue && !Workshop && !bSelecting && !Recovery.Parked() && ServiceTime<0.;
+    for (int32 I=0; I<4; ++I)
+    {
+        const FRaceWheel& Wheel = Car.Wheels[I];
+        const FVisual& V = Visuals.FindChecked(Wheels[I]);
+        const double Setback = FMath::Abs(Wheel.ToeRad)*25.;
+        const FVector Centre = V.Centre + FVector((I < 2 ? -1 : 1)*Setback, (I%2 ? 1 : -1)*.5*Setback,0);
+        const FVector Point = Origin + Heading.RotateVector(Centre);
+        const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
+        const double ContactM = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01).Z :
+            bCircuit ? (Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.) :
+                       RangeSurface::SeatM(Hub.X*.01,Hub.Y*.01);
+        const double Radius = FRaceTyreVisuals::SupportRadiusCm(*V.Mesh->GetStaticMesh(),I,Wheel.CamberRad);
+        const double Seat = (ContactM+Wheel.GapM)*100.+
+            Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
+        Seats[I] = {Centre,Point+FVector(0,0,Seat-Hub.Z),ContactM,Radius,Seat};
+        if (Wheel.bWheelReleased) bFitRoad = false;
+        // The spring already accounts for kerb height and any free travel.
+        FloorDelta[I] = Seat-Hub.Z-100.*(Wheel.GapM+Wheel.KerbHeightM);
+        if (bGroundCheck && !Wheel.bWheelReleased)
+            UE_LOG(LogTemp,Display,TEXT("TrackLabGround wheel=%d hub_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
+                I,Hub.Z,Seat,Seat-Hub.Z,Radius);
+    }
+    FRotator Attitude(RoadPitch+Degrees(Pitch),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
+    FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
+    if (bFitRoad)
+    {
+        // Fit the loaded body to the four tyre seats. The fitted road plane
+        // can extend above the verge or miss steep changes of grade.
+        const double Blend = 1.-FMath::SmoothStep(0.,.20,Car.LiftM);
+        const double FL=FloorDelta[0], FR=FloorDelta[1], RL=FloorDelta[2], RR=FloorDelta[3];
+        Chassis.Z += .25*Blend*(FL+FR+RL+RR);
+        Attitude.Pitch += Degrees(.005*Blend*(FL+FR-RL-RR)/Car.Spec.Wheelbase);
+        Attitude.Roll += Degrees(.005*Blend*(FL+RL-FR-RR)/Car.Spec.TrackWidth);
+    }
     ChassisFrame = FTransform(Attitude,Chassis);
     Paint.Position(ChassisFrame,Workshop!=nullptr);
     PositionGraphics(ChassisFrame);
@@ -1058,6 +1099,13 @@ void ATrackLabDrive::PositionVehicle()
     Pose(TEXT("WreckBody"),!bSplit && Front==EBodySkin::Torn,bRight);
     const bool bScreen = Front==EBodySkin::Torn && Visuals.Contains(TEXT("WreckGlass"));
     PositionWiper();
+    Pose(TEXT("Driver"),true);
+    if (const auto* Head = Visuals.Find(TEXT("DriverHead")))
+    {
+        Head->Mesh->SetVisibility(true);
+        const bool bNeutral = bReduceMotion || (!Workshop && (bSelecting || ServiceTime>=0. || Recovery.Parked()));
+        Head->Mesh->SetWorldTransform(TrackLab::DriverHeadPose(Car,ChassisFrame,bNeutral));
+    }
     Pose(TEXT("Glass"),!bScreen);
     Pose(TEXT("WreckGlass"),bScreen,bRight);
     const auto LampL = Car.Wheels[0].Parts.Lamp, LampR = Car.Wheels[1].Parts.Lamp;
@@ -1088,28 +1136,20 @@ void ATrackLabDrive::PositionVehicle()
         const FVisual& V = Visuals.FindChecked(Wheels[I]);
         Pose(Remnants[I],Wheel.bWheelReleased);
         V.Mesh->SetVisibility(!Wheel.bWheelReleased);
-        const double Setback = FMath::Abs(Wheel.ToeRad)*25.;
-        const FVector Centre = V.Centre + FVector((I < 2 ? -1 : 1)*Setback, (I%2 ? 1 : -1)*.5*Setback,0);
+        const FWheelSeat& Placement = Seats[I];
+        FVector Point = Placement.Point;
+        const double ContactM = Placement.ContactM, Radius = Placement.Radius, Seat = Placement.Height;
         const FQuat Angle = (Car.LiftM>0. ? Attitude : Heading).Quaternion()*
             FRotator(0,Degrees(Wheel.SteerRad),Degrees(Wheel.CamberRad)).Quaternion();
         const FQuat Spin(FVector::RightVector,Wheel.SpinRad);
-        FVector Point = Origin + Heading.RotateVector(Centre);
-        const FVector Hub = Point - (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
-        const double ContactM = Workshop ? Workshop->Project(Hub.X*.01,Hub.Y*.01).Z :
-            bCircuit ? (Venue ? Venue->SurfaceZMetres(Hub.X*.01,Hub.Y*.01) : 0.) :
-                       RangeSurface::SeatM(Hub.X*.01,Hub.Y*.01);
-        const double Radius = FRaceTyreVisuals::SupportRadiusCm(*V.Mesh->GetStaticMesh(),I,Wheel.CamberRad);
-        const double Seat = (ContactM+Wheel.GapM)*100.+
-            Radius*FMath::Sqrt(1.+Wheel.Grade*Wheel.Grade+Wheel.CrossGrade*Wheel.CrossGrade);
-        if (bGroundCheck && !Wheel.bWheelReleased)
-            UE_LOG(LogTemp,Display,TEXT("TrackLabGround wheel=%d hub_cm=%.3f wanted_cm=%.3f correction_cm=%.3f radius_cm=%.3f"),
-                I,Hub.Z,Seat,Seat-Hub.Z,Radius);
         if (Car.LiftM>0.)
         {
-            Point = Chassis+Attitude.RotateVector(Centre+FVector(0,0,100.*Wheel.TravelM));
-            Point.Z = FMath::Max(Point.Z,Origin.Z+(ContactM-Road.Z)*100.+Radius);
+            Point = Chassis+Attitude.RotateVector(Placement.Centre+FVector(0,0,100.*Wheel.TravelM));
+            // The touchdown limit uses the same slope-adjusted radius as the grounded tyre.
+            const double Floor = bFitRoad ? Placement.Point.Z-100.*Wheel.GapM :
+                Origin.Z+(ContactM-Road.Z)*100.+Radius;
+            Point.Z = FMath::Max(Point.Z,Floor);
         }
-        else Point.Z += Seat-Hub.Z;
         if (AmbientShadows.Num()==5)
         {
             UDecalComponent* Patch = AmbientShadows[I];
@@ -1340,6 +1380,14 @@ void ATrackLabDrive::GradeCamera(FPostProcessSettings& P,int32 Era,int32 Tape) c
     P.FilmGrainIntensity = bReduceMotion ? 0.f : bTape ? .047f*Wear : bNineties ? .022f : .009f;
 }
 
+// Keep the helmet in the recorded pose even when the driver's eye is inside
+// it. A chase replay of a cockpit run must show the complete driver.
+void ATrackLabDrive::HideHelmet(bool bHide)
+{
+    if (const auto* Head = Visuals.Find(TEXT("DriverHead")))
+        Head->Mesh->SetHiddenInGame(bHide);
+}
+
 void ATrackLabDrive::PositionCamera()
 {
     const FVector Origin = FVector(Car.X*100.,Car.Y*100.,Road.Z*100.) + (Workshop ? Workshop->GetActorLocation() : FVector::ZeroVector);
@@ -1350,6 +1398,7 @@ void ATrackLabDrive::PositionCamera()
     // Testing a design can leave Quick drive or Pause open behind the Workshop.
     bCockpit = CameraMode==CockpitMode && (Workshop ||
         (!bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked()));
+    HideHelmet(bCockpit);
     if ((bAerial!=bWasAerial || bCockpit!=bPreviousCockpit) && Driver && Driver->PlayerCameraManager)
         Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
     if (bAerial!=bWasAerial)
@@ -1849,7 +1898,7 @@ void ATrackLabDrive::ClearRecovery()
     Recovery = {};
     RecoveryCue = ERecoveryCue::Silent;
     RecoveryCueSeconds = 0.;
-    bAwaitRecoveryRelease = false;
+    bAwaitRecoveryRelease = bHoldPitBox = false;
 }
 
 void ATrackLabDrive::ReturnToPit()
@@ -1866,8 +1915,12 @@ void ATrackLabDrive::ReturnToPit()
     const auto Mounts = Car.FrontPanels;
     Road = Route.Sample(5.,11.);
     LastInput = {};
+    const auto ReturnTyre = Car.RecommendedTyre(Wetness);
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
-    PitTyre = ERaceTyre::Baseline;
+    // A flatbed also replaces missing wheels. Choose for standing water
+    // before reset so a drying track can retain the fitted treaded set.
+    if (ReturnTyre != ERaceTyre::Baseline) Car.ServiceTyres(ReturnTyre);
+    PitTyre = Car.Wheels[0].Compound;
     bTyreOnRelease = false;
     Car.FrontPanels = Mounts;
     for (auto& Panel : Car.FrontPanels) Panel.Reset();
@@ -1876,7 +1929,7 @@ void ATrackLabDrive::ReturnToPit()
     FirstHit = -1.;
     LastImpact = {};
     Brain = {};
-    bAwaitRecoveryRelease = true;
+    bAwaitRecoveryRelease = bHoldPitBox = true;
     ArmControls();
     Status = TEXT("Repaired in pits");
     PositionVehicle();
@@ -1955,6 +2008,7 @@ void ATrackLabDrive::Service(float DeltaSeconds)
     if (ServiceTime>=Duration)
     {
         ServiceTime = -1.;
+        bHoldPitBox = true;
         Status = TEXT("Pit exit");
         Crew->Hide();
     }
@@ -2079,7 +2133,8 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     AdvanceSession(Dt,false);
     if (!bTow) UpdateRumble(Dt);
     if (Wildlife) Wildlife->Advance(Car,Dt);
-    FinishStep(Dt);
+    if (bHoldPitBox) Elapsed += Dt;
+    else FinishStep(Dt);
     PositionCamera();
     UpdateLensDrops(float(Dt));
     RecordReview(Dt);
@@ -2181,11 +2236,19 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     else for (auto& W : Car.Wheels) W.Wetness = Wetness;
     StepRunoff(float(Dt),BodyWater);
     if (Rival) Rival->StepRunoff(float(Dt),BodyWater);
+    // Sample the player once, including the first throttle or reverse
+    // request out of the box. A paired guide uses its own controls below.
+    if (!bInService && (!Rival || !bDemo)) LastInput = Controls();
+    if (bHoldPitBox && !bInService)
+    {
+        bHoldPitBox = !bDemo && !Recovery.Committed() && LastInput.Throttle<=0.;
+        bInService = bHoldPitBox;
+        if (bInService) LastInput = {};
+    }
     if (bInService && !Rival) return;
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
     {
-        LastInput = Controls();
         Car.Advance(Dt,LastInput,Barriers.GetData(),Barriers.Num(),Contacts);
         return;
     }
@@ -2205,7 +2268,7 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     }
     else
     {
-        LastInput = bDemo ? Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false) : Controls();
+        if (bDemo) LastInput = Brain.Controls(Route,Car,Road,Rival->Car,Rival->Road,Dt,false);
         FRaceDynamics::AdvancePair(Dt,Car,LastInput,Rival->Car,Other,{Barriers.GetData(),Barriers.Num()},
             {Rival->Barriers.GetData(),Rival->Barriers.Num()},Contacts);
     }

@@ -73,7 +73,9 @@ def gt_z(x, y):
     w = _gt_width(x)
     u = min(1,y/w)
     # Centre crown blends into the raised haunch. A rolled shoulder returns to vertical.
-    m = _gt_step((u-.425)/.415)
+    # Carry the front haunch over the inboard shoulder at maximum bump.
+    shoulder = .052*_gt_step((.40-abs(x-1.42))/.25)
+    m = _gt_step((u+shoulder-.425)/.415)
     h = (1-m)*(center-.024*u*u)+m*ridge
     depth = .078 + .108*_gt_step((-x-1.82)/.45)
     a = max(0,(u-.836)/.164)
@@ -201,13 +203,27 @@ def _gt_build_body():
             for x,y,z in arch:
                 row = []
                 for t in (0.,.04,.10,.16,.29,.71,.90,1.):
-                    relief = step(t/(.104 if axle<0 else .15))
+                    relief = step(t/(.104 if axle<0 else .052))
                     width = (abs(y)-.018)*(1.-t)+.648*t
                     X = x+.059*(x-axle)*relief
-                    Z = z+(.105 if axle<0 else .078)*max(0.,z-.34)*relief
+                    Z = z+(.105 if axle<0 else .161)*max(0.,z-.34)*relief
                     row.append((X,side*width,min(Z,gt_z(X,width)-.007)))
                 lining.append(row)
             grid('GT | Inner wheelhouse',lining,shadow,side<0)
+            if axle>0:
+                # Close the inboard daylight path exposed at full droop.
+                # Roll the liner under the bonnet, beyond the steering sweep.
+                tub = []
+                for row in lining:
+                    x,_,z = row[-1]
+                    section = [row[-1]]
+                    for y in (.60,.54,.49):
+                        section.append((x,side*y,min(z,gt_z(x,y)-.009)))
+                    crown = section[-1][2]
+                    for t,inset in ((.04,.008),(.15,.012),(.85,.012),(1.,0.)):
+                        section.append((x,side*(.49-inset),crown+(.12-crown)*t))
+                    tub.append(section)
+                grid('GT | Front wheel tub',tub,shadow,side<0)
         grid('GT | Front sweep', [[top(2.18+t*.22*(1-(y/.96)**3),y)
                                   for y in [.96*i/115 for i in range(116)]] for t in seq(43)],paint,side<0)
         edge = gt_z(-2.30,_gt_width(-2.30))

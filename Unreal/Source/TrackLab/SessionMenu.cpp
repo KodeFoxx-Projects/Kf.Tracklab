@@ -1296,9 +1296,9 @@ void ATrackLabHUD::DrawGraphicsTest()
     {
         const float V=158+33*Index++;
         Text(Result.Quality,24,V,18,132,true);
-        Text(FString::Printf(TEXT("%.1f"),Result.FPS),224,V,18,78,true,1.f);
-        Text(FString::Printf(TEXT("%.1f ms"),Result.P95),364,V,18,126,true,1.f);
-        Text(Result.GPUP95>0 ? FString::Printf(TEXT("%.1f ms"),Result.GPUP95) : FString(TEXT("N/A")),
+        Text(FString::Printf(TEXT("%.3f"),Result.FPS),224,V,18,78,true,1.f);
+        Text(FString::Printf(TEXT("%.3f ms"),Result.P95),364,V,18,126,true,1.f);
+        Text(Result.GPUP95>0 ? FString::Printf(TEXT("%.3f ms"),Result.GPUP95) : FString(TEXT("N/A")),
             512,V,18,122,true,1.f);
     }
     Text(GraphicsMessage,24,265,19,488,true);

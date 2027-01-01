@@ -25,7 +25,7 @@ struct ATrackLabDrive::FReviewData
         float Yaw, Fov, Width, Speed, Film, BodyFilm;
         FLinearColor Runoff, RivalRunoff;
         int32 Mode, Grade;
-        bool bOrtho, bCut, bRaining;
+        bool bOrtho, bCut, bRaining, bInside;
         int8 WindX, WindY;
         uint8 Spray[8]{};
 
@@ -182,6 +182,7 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Origin = FVector3f(Car.X*100.,Car.Y*100.,Road.Z*100.);
     Frame.Yaw = float(Car.YawRad);
     Frame.Mode = CameraMode;
+    Frame.bInside = bCockpit;
     Frame.Grade = AppliedBroadcast;
     Frame.Fov = CameraLens->FieldOfView;
     Frame.bOrtho = CameraLens->ProjectionMode==ECameraProjectionMode::Orthographic;
@@ -285,6 +286,7 @@ void ATrackLabDrive::EndReview()
         }
     for (auto& Item : D.Hidden) if (Item.IsValid()) Item->SetActorHiddenInGame(false);
     for (auto& Item : D.Overlays) if (Item.IsValid()) Item->SetHiddenInGame(false);
+    HideHelmet(bCockpit);
     D.Hidden.Reset();
     D.Overlays.Reset();
     if (IsValid(Rival)) Rival->SetActorHiddenInGame(D.bRivalHidden);
@@ -347,7 +349,7 @@ void ATrackLabDrive::DrawReview(bool bSeek)
     // of its seat. Chase and overhead ignore cuts in the recorded lens.
     const auto Cut = [this](const auto& X,const auto& Y)
     {
-        return Y.bCut || (Review.Camera==0 && (X.Mode!=Y.Mode || X.bOrtho!=Y.bOrtho ||
+        return Y.bCut || (Review.Camera==0 && (X.Mode!=Y.Mode || X.bInside!=Y.bInside || X.bOrtho!=Y.bOrtho ||
             FVector3f::DistSquared(X.Lens.GetLocation(),Y.Lens.GetLocation())>4000000.f));
     };
     const bool bHold = Cut(A,B);
@@ -392,6 +394,7 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         if (Grade>=8) GradeCamera(Post,Grade/8,(Grade%8)/2);
     }
     SpeedBlur(Lens->PostProcessSettings,float(Review.SpeedMps),Review.Camera==0 ? A.Mode : 0,Grade/8);
+    HideHelmet(Review.Camera==0 && A.bInside);
     const bool bMap = Review.Camera==0 && A.bOrtho;
     Lens->SetProjectionMode(bMap ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
     Lens->bOverrideAspectRatioAxisConstraint=bMap;

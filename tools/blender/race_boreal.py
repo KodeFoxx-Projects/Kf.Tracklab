@@ -22,7 +22,7 @@ def _cab(scene,m):
     for x,w,h in profile:
         bottom = max(.93,min(1.069,h-.108))
         if abs(abs(x)-1.85)<.592:
-            bottom=1.098
+            bottom=1.144 if x>0 else 1.098
         if x>2.65:
             bottom=h-.131
         # Return the shoulder below the instrument binnacle between the
