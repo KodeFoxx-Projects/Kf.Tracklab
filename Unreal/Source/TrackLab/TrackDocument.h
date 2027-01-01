@@ -16,6 +16,8 @@ struct FTrackKnot
     // Width zero inherits the layout width. Banking is in degrees.
     int32 SourceIndex = INDEX_NONE;
     ETrackKerb Kerb = ETrackKerb::Auto;
+    // A split inherits the old span's finish, never the corner's hardware.
+    int32 PavingSourceIndex = INDEX_NONE;
     bool operator==(const FTrackKnot&) const = default;
 };
 

@@ -65,6 +65,12 @@ constexpr int32 ProfileMenu = TrackLab::CancelPaint+1;
 constexpr int32 FirstDriver = ProfileMenu+1;
 constexpr int32 ApplyDriver = FirstDriver+TrackLab::ProfileCount;
 constexpr int32 CancelDriver = ApplyDriver+1;
+constexpr int32 RenameDriver = CancelDriver+1;
+constexpr int32 FirstLetter = RenameDriver+1;
+constexpr TCHAR Letters[] = TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.'_");
+constexpr int32 LetterCount = UE_ARRAY_COUNT(Letters)-1;
+constexpr int32 CaseKey = FirstLetter+LetterCount, SpaceKey=CaseKey+1, EraseKey=CaseKey+2;
+constexpr int32 SaveName=CaseKey+3, LeaveName=CaseKey+4;
 constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8,ProfileMenu};
 constexpr int32 Settings[] = {10,6,11,7,13,14,12};
 constexpr int32 ControllerRows[] = {15,16,17,18,19,20,21,22};
@@ -124,6 +130,70 @@ void ATrackLabHUD::OpenSelection(ATrackLabDrive& Run, bool bOpen)
     }
 }
 
+bool UTrackLabViewport::InputChar(FViewport* InViewport,int32 ControllerId,TCHAR Character)
+{
+    if (UWorld* PlayWorld=GetWorld())
+        if (auto* Player=PlayWorld->GetFirstPlayerController())
+            if (auto* Hud=Cast<ATrackLabHUD>(Player->GetHUD()); Hud && Hud->TypeDriverCharacter(Character))
+                return true;
+    return Super::InputChar(InViewport,ControllerId,Character);
+}
+
+void ATrackLabHUD::BeginDriverName()
+{
+    if (MenuRow>=FirstDriver && MenuRow<ApplyDriver) PendingProfile=MenuRow-FirstDriver+1;
+    bNaming=true;
+    bLowerCase=false;
+    ProfileMessage.Reset();
+    DriverDraft=TrackLab::ProfileLabel(PendingProfile);
+    if (DriverDraft==FString::Printf(TEXT("Driver %d"),PendingProfile)) DriverDraft.Reset();
+    MenuRow=FirstLetter;
+}
+
+bool ATrackLabHUD::TypeDriverCharacter(TCHAR Ch)
+{
+    if (!bNaming || !bMenu) return false;
+    if (Ch<32 || Ch==127) return true;
+    int32 Count=0;
+    for (TCHAR C : DriverDraft) if (!StringConv::IsLowSurrogate(C)) ++Count;
+    if (Count<TrackLab::ProfileNameLimit || StringConv::IsLowSurrogate(Ch))
+    {
+        DriverDraft.AppendChar(Ch);
+        ProfileMessage.Reset();
+    }
+    else ProfileMessage=TEXT("Use up to 16 characters.");
+    return true;
+}
+
+void ATrackLabHUD::EditDriverName(int32 Key)
+{
+    ProfileMessage.Reset();
+    if (Key>=FirstLetter && Key<CaseKey)
+    {
+        const TCHAR Letter=Letters[Key-FirstLetter];
+        TypeDriverCharacter(bLowerCase ? FChar::ToLower(Letter) : Letter);
+    }
+    else if (Key==CaseKey) bLowerCase=!bLowerCase;
+    else if (Key==SpaceKey) TypeDriverCharacter(' ');
+    else if (Key==EraseKey && !DriverDraft.IsEmpty())
+    {
+        const bool bPair=DriverDraft.Len()>1 && StringConv::IsLowSurrogate(DriverDraft[DriverDraft.Len()-1]);
+        DriverDraft.LeftChopInline(bPair ? 2 : 1);
+    }
+    else if (Key==SaveName || Key==LeaveName)
+    {
+        if (Key==SaveName && !TrackLab::RenameProfile(PendingProfile,DriverDraft))
+        {
+            ProfileMessage=TEXT("Unable to save. Check the name or folder.");
+            return;
+        }
+        bNaming=false;
+        DriverDraft.Reset();
+        MenuRow=FirstDriver+PendingProfile-1;
+        if (Key==SaveName) ProfileMessage=TEXT("Name saved. Your files stay in the same folder.");
+    }
+}
+
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
     if (MenuRow>=ProfileMenu)
@@ -134,7 +204,9 @@ void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
             return;
         }
         ProfileMessage.Reset();
-        if (MenuRow==ProfileMenu)
+        if (bNaming) EditDriverName(MenuRow);
+        else if (MenuRow==RenameDriver) BeginDriverName();
+        else if (MenuRow==ProfileMenu)
         {
             PendingProfile=TrackLab::ActiveProfile();
             MenuRow=FirstDriver+PendingProfile-1;
@@ -283,7 +355,35 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
                          Press(EKeys::PageDown,EKeys::Gamepad_RightShoulder) ? 1 : 0;
         const bool bDrivers=MenuRow>=FirstDriver;
         const bool bCustom=MenuRow>=NumberRow && MenuRow<=DoneRow;
-        if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right) || PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+        if (bNaming)
+        {
+            if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right)) EditDriverName(LeaveName);
+            else if (Press(EKeys::F2,EKeys::Gamepad_Special_Right)) EditDriverName(SaveName);
+            else if (Press(EKeys::BackSpace,EKeys::Gamepad_FaceButton_Left)) EditDriverName(EraseKey);
+            else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) EditDriverName(MenuRow);
+            else if (bTab || bLess || bMore)
+            {
+                const int32 Count=LeaveName-FirstLetter+1;
+                MenuRow=FirstLetter+(MenuRow-FirstLetter+Count+(bLess || (bTab && bShift) ? -1 : 1))%Count;
+            }
+            else if (bUp || bDown)
+            {
+                const int32 K=MenuRow-FirstLetter;
+                if (MenuRow<CaseKey)
+                {
+                    if (bUp && K<8) MenuRow=K<4 ? SaveName : LeaveName;
+                    else if (bDown && K>=LetterCount-8) MenuRow=K%8<2 ? CaseKey : K%8<6 ? SpaceKey : EraseKey;
+                    else MenuRow+=bUp ? -8 : 8;
+                }
+                else if (MenuRow<SaveName)
+                    MenuRow=bUp ? CaseKey-8+(MenuRow==CaseKey ? 0 : MenuRow==SpaceKey ? 3 : 7) :
+                        MenuRow==EraseKey ? LeaveName : SaveName;
+                else MenuRow=bUp ? (MenuRow==SaveName ? SpaceKey : EraseKey) :
+                    FirstLetter+(MenuRow==SaveName ? 0 : 7);
+            }
+        }
+        else if (bDrivers && Press(EKeys::F2,EKeys::Gamepad_FaceButton_Left)) BeginDriverName();
+        else if (Press(EKeys::Escape,EKeys::Gamepad_FaceButton_Right) || PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
         {
             if (bDrivers) MenuRow=ProfileMenu;
             else if (bCustom) MenuRow=EditRow;
@@ -296,10 +396,15 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         else if (Press(EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom)) SelectAction(Run,1);
         else if (bDrivers)
         {
-            // Four rows of drivers, then Switch and Cancel. Tab visits each cell.
+            // Keep the existing vertical route to Switch and Cancel.
             constexpr int32 Cells=CancelDriver-FirstDriver+1;
             const int32 Cell=MenuRow-FirstDriver;
-            if (bTab) MenuRow=FirstDriver+(Cell+Cells+(bShift ? -1 : 1))%Cells;
+            if (MenuRow==RenameDriver)
+                MenuRow=bUp || bDown ? FirstDriver+PendingProfile-1 :
+                    bLess || (bTab && bShift) ? ApplyDriver : bMore || bTab ? CancelDriver : RenameDriver;
+            else if ((bMore || (bTab && !bShift)) && MenuRow==ApplyDriver) MenuRow=RenameDriver;
+            else if ((bLess || (bTab && bShift)) && MenuRow==CancelDriver) MenuRow=RenameDriver;
+            else if (bTab) MenuRow=FirstDriver+(Cell+Cells+(bShift ? -1 : 1))%Cells;
             else if (bUp || bDown) MenuRow=FirstDriver+(Cell+Cells+(bUp ? -2 : 2))%Cells;
             else if (bLess || bMore) MenuRow=FirstDriver+(Cell^1);
         }
@@ -421,6 +526,35 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Box(U,V,W,H,12,bMain ? T.Primary : bFocus ? T.Active : bHover ? T.Hover : T.Surface);
         Hit(I,U,V,W,H);
     };
+    if (bNaming)
+    {
+        Label(TEXT("Driver name"),23,96,39,T.Text,324,0,true);
+        Label(FString::Printf(TEXT("Driver %d    /    Up to 16 characters"),PendingProfile),24,137,17,T.Muted,326);
+        Box(21,157,334,55,14,T.Well);
+        Label(DriverDraft.IsEmpty() ? TEXT("Type or choose letters") : DriverDraft+TEXT("|"),
+              37,184,22,DriverDraft.IsEmpty() ? T.Muted : T.Text,300,0,true);
+        for (int32 I=0;I<LetterCount;++I)
+        {
+            const float U=21.f+42.25f*(I%8), V=229.f+43.f*(I/8);
+            Tile(FirstLetter+I,U,V,38,38,false);
+            Label(FString::Chr(bLowerCase ? FChar::ToLower(Letters[I]) : Letters[I]),U+19,V+19,19,T.Text,32,.5f,true);
+        }
+        Tile(CaseKey,21,446,78,40,false);
+        Tile(SpaceKey,105,446,159,40,false);
+        Tile(EraseKey,270,446,85,40,false);
+        Label(TEXT("Aa"),60,466,18,T.Text,66,.5f,true);
+        Label(TEXT("Space"),184,466,18,T.Text,148,.5f);
+        Label(TEXT("Delete"),312,466,17,T.Text,74,.5f);
+        Label(ProfileMessage.IsEmpty() ? TEXT("Save an empty name to reset it.") : ProfileMessage,
+              188,510,16,T.Muted,330,.5f);
+        Tile(SaveName,21,535,198,54,true);
+        Tile(LeaveName,229,535,126,54,false);
+        Label(TEXT("Save name"),120,562,20,T.OnPrimary,176,.5f,true);
+        Label(TEXT("Cancel"),292,562,19,T.Text,106,.5f,true);
+        Label(bUsingPad ? TEXT("A  Add    X  Delete    Menu  Save    B  Back") :
+                          TEXT("Enter  Add    F2  Save    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
+        return;
+    }
     if (MenuRow>=FirstDriver)
     {
         const int32 Current=TrackLab::ActiveProfile();
@@ -435,19 +569,20 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             const float U=21.f+172.f*(I%2), V=246.f+58.f*(I/2);
             const bool bCurrent=I+1==Current, bChosen=I+1==PendingProfile;
             Tile(FirstDriver+I,U,V,162,48,false);
-            Label(TrackLab::ProfileLabel(I+1),U+13,V+24,19,T.Text,79,0,true);
-            if (bCurrent || bChosen) Label(bCurrent ? TEXT("Active") : TEXT("Picked"),
-                U+150,V+24,15,bCurrent ? T.Muted : T.Text,54,1);
+            Label(TrackLab::ProfileLabel(I+1),U+12,V+16,18,T.Text,140,0,true);
+            Label(FString::Printf(TEXT("%02d   %s"),I+1,bCurrent ? TEXT("Active") : bChosen ? TEXT("Picked") : TEXT("")),
+                U+12,V+35,14,bChosen ? T.Text : T.Muted,137);
         }
         Label(ProfileMessage.IsEmpty() ? TEXT("Each driver has separate settings and tracks.") : ProfileMessage,
               188,501,17,ProfileMessage.IsEmpty() ? T.Muted : T.Text,333,.5f,!ProfileMessage.IsEmpty());
-        Tile(ApplyDriver,21,535,198,54,bChange);
-        Tile(CancelDriver,229,535,126,54,false);
-        Label(bChange ? FString(TEXT("Switch to "))+TrackLab::ProfileLabel(PendingProfile) : TEXT("Switch"),
-              120,562,19,bChange ? T.OnPrimary : T.Muted,178,.5f,true);
-        Label(TEXT("Cancel"),292,562,19,T.Text,106,.5f,true);
-        Label(bUsingPad ? TEXT("Stick or D-pad    A  Select    B  Cancel") :
-                          TEXT("Arrows  Move    Enter  Select    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
+        Tile(ApplyDriver,21,535,113,54,bChange);
+        Tile(RenameDriver,142,535,110,54,false);
+        Tile(CancelDriver,260,535,95,54,false);
+        Label(TEXT("Switch"),77,562,19,bChange ? T.OnPrimary : T.Muted,97,.5f,true);
+        Label(TEXT("Rename"),197,562,19,T.Text,96,.5f,true);
+        Label(TEXT("Cancel"),307,562,19,T.Text,83,.5f,true);
+        Label(bUsingPad ? TEXT("A  Select    X  Rename    B  Cancel") :
+                          TEXT("Enter  Select    F2  Rename    Esc  Cancel"),188,619,16,T.Muted,335,.5f);
         return;
     }
     if (MenuRow>=TrackLab::FirstPaint && MenuRow<=TrackLab::CancelPaint)

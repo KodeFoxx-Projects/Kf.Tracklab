@@ -2,10 +2,21 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Engine/GameViewportClient.h"
 #include "GameFramework/HUD.h"
 #include "TyrePickup.h"
 #include "TrackWorkshop.h"
 #include "TrackLabGameMode.generated.h"
+
+// Receive composed keyboard characters from the platform instead of
+// guessing text from physical keys on international keyboard layouts.
+UCLASS()
+class UTrackLabViewport : public UGameViewportClient
+{
+    GENERATED_BODY()
+public:
+    virtual bool InputChar(FViewport* Viewport,int32 ControllerId,TCHAR Character) override;
+};
 
 UCLASS()
 class ATrackLabGameMode : public AGameModeBase
@@ -31,6 +42,7 @@ public:
     virtual void NotifyHitBoxClick(FName BoxName) override;
     void RoundPanel(float X,float Y,float W,float H,float Radius,FLinearColor Color);
     int32 ThemeIndex = 0;
+    bool TypeDriverCharacter(TCHAR Character);
     bool UsingPad() const { return bUsingPad; }
     // One digital direction per stick excursion. Zero until recentered.
     int32 StickStep() const { return PadStep; }
@@ -39,7 +51,10 @@ public:
 
 private:
     TrackLab::FTrackWorkshop Workshop;
-    FString ProfileMessage;
+    FString ProfileMessage, DriverDraft;
+    bool bNaming = false, bLowerCase = false;
+    void BeginDriverName();
+    void EditDriverName(int32 Key);
     int32 PendingProfile = 1;
     int32 PaintGroup = 0;
     void LoadDisplay();

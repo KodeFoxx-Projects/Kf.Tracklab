@@ -71,6 +71,12 @@ The numbers and names above are examples. Use live counts from all scoped GitHub
 
 ## GitHub progress
 
+Read the live issue and all its comments before working on it. During longer sessions, refresh the release threads at checkpoints and before publishing. Compare new player feedback with the code and the original workflow. Record each new requirement in its issue and link dependencies, including workshop and recovery changes. Report which comments were addressed and which remain open.
+
+Reference the relevant issue numbers in each commit. At each verified checkpoint, push the source and update the issue with the version, commit, what changed, test results and links to privacy-reviewed evidence. Distinguish editor, packaged player and reference material. State which checkpoint a downloadable preview contains.
+
+The minimum production review score is 9.5/10 for visuals, models, audio, gameplay and usability. Aim for 9.8/10 across all of them. Record the setup, comparison, observed gaps and reasons for each score. Leave unreviewed areas unscored. Use listening evidence for audio and motion evidence for animation. Passing automation alone does not establish a quality score.
+
 When a new bug surfaces, check existing issues first. Update the matching issue or file a new bug for the active release with the affected build, observed and expected behaviour, reproduction steps and redacted evidence. Record the priority, link related tests and distinguish confirmed facts from suspected causes. Include the issue in the release totals.
 
 Push each verified checkpoint to `origin/release/<version>` (from `tools/release.json`), then fast-forward `origin/main` to that same tested commit and record the promotion on `qa/main` via `tools/qa_sync.py promote`. Read both tips back. If either has advanced independently, integrate the new work and verify again before syncing. Respect branch protection and use a pull request where required. Do this throughout the session so work can continue on another machine. Fetch and integrate concurrent changes without force-pushing. Report any unpublished work and the reason it is pending.
@@ -97,7 +103,12 @@ When implementation and local verification are complete and only Windows gamepla
 
 Include an in-engine screenshot or a short redacted measurement when it helps review a visual or performance change. Use fixed commit links and isolated profiles. Never attach a private screenshot underlay, raw log, player trace or machine path. Include the build and platform in written results. Keep Mac, GitHub Actions and hands-on Windows evidence separate.
 
+During an extended development session, aim to publish a verified checkpoint every 30–45 minutes. Keep the README current with player-visible changes, ticket links and the difference between source and downloadable builds. Publish a Windows preview only after the clean package, privacy and extracted-player checks pass.
+
 ## Desktop menus in every release
+
+When reviewing any issue that adds a driving overlay, compare visibility with the timing tower in `Editor/Timing.cs`. Keep the road, mirrors, braking markers and other vehicles visible. Use compact translucent backgrounds for routine hints, stronger contrast for timing and warnings, and solid panels for focused menus and confirmations. Check light and dark scenery at both target resolutions. Record a matched view on the relevant issue.
+
 
 Review [sound and interface sources](docs/Sound-and-interface.md) for all changes to menus, editor tools, driving, replay and presentation. Check the existing mix and interface first, then compare reusable resources including ccMixter. Record the individual asset, licence, credit, edits and where it plays. Verify short cues at several volumes, loss of focus, mute, overlapping effects and clear radio speech. Separate mixer measurements from listening tests.
 

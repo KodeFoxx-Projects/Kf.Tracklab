@@ -154,7 +154,10 @@ void ShowStartupScreen()
     // At Default phase the engine has already attempted startup playback.
     // Start once here. LaunchEngineLoop completes it after GEngine->Start().
     FLoadingScreenAttributes Screen;
-    Screen.WidgetLoadingScreen = SNew(SStartupGT);
+    // SNew embeds the absolute compiler path in the Windows Shipping binary.
+    // Keep Slate's normal construction and give diagnostics a portable filename.
+    Screen.WidgetLoadingScreen = (MakeTDecl<SStartupGT>("SStartupGT", "TrackLabLoadingScreen.cpp",
+        __LINE__, RequiredArgs::MakeRequiredArgs()) <<= SStartupGT::FArguments());
     Screen.MinimumLoadingScreenDisplayTime = -1.f;
     Screen.bAutoCompleteWhenLoadingCompletes = true;
     Player->SetupLoadingScreen(Screen);

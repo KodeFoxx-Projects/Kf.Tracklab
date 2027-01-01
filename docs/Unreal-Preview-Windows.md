@@ -35,6 +35,8 @@ From **Start driving**, press Up or click the driver beside **Quick drive**. Cho
 
 Close the game before backing up the whole `UserData` folder beside `TrackLab.exe`. It includes `Active.txt` and separate driver folders such as `Driver-1` with `Preferences.ini`, `Tracks` and `Benchmarks`. If the game cannot write there, it uses a separate set of drivers under `%LOCALAPPDATA%\TrackLab\Saved\UserData`. Check the folder shown in **Local drivers**. If it says **Read only**, changes may be lost.
 
+In **Local drivers**, highlight a slot and press **F2** or gamepad **X**. With the mouse, pick a slot and click **Rename**. Type a name or use the on-screen keys. Press **F2** or the gamepad **Menu** button to save, or use **Esc** or **B** to cancel. A blank name restores the numbered label. Each slot stores its name in a separate UTF-8 `Name.txt` file. Renaming a driver leaves the numbered folder and all of its contents in place.
+
 Open **Paint** beside **Design track**. Use PgUp/PgDn or LB/RB to browse 24 collections of nine designs. Preview a design and press C or X to customize it. **Original** keeps the factory finish and allows number and sponsor changes. Select a design to edit the pattern and three colours. On the number or sponsor row, PgUp/PgDn or LB/RB jumps by ten. Esc or B returns from customization to the grid. Choose **Review paint**, then **Apply** to save for this car and driver. **Cancel** on the grid discards the preview.
 
 ## Sound and controller

@@ -381,6 +381,13 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
         FObject V = MakeShared<FJsonObject>();
         if (SourcePoints && SourcePoints->IsValidIndex(P.SourceIndex))
             V->Values = (*SourcePoints)[P.SourceIndex]->AsObject()->Values;
+        else if (SourcePoints && SourcePoints->IsValidIndex(P.PavingSourceIndex))
+        {
+            // Core/Circuit.cs RoadPaving.Split carries only the surface fields.
+            const auto& Span = *(*SourcePoints)[P.PavingSourceIndex]->AsObject();
+            for (const TCHAR* Key : {TEXT("paving"),TEXT("venuePaving"),TEXT("strip")})
+                if (const auto Field = Span.TryGetField(Key)) V->SetField(Key,Field);
+        }
         V->SetStringField(TEXT("kerb"),KerbNames[int32(P.Kerb)]);
         V->SetNumberField(TEXT("x"),P.X);
         V->SetNumberField(TEXT("y"),P.Y);
@@ -453,6 +460,7 @@ bool FTrackDocument::SetPoint(int32 I, FTrackKnot P)
     if (!Current.Points.IsValidIndex(I)) return Fail(TEXT("Select a point first."));
     FTrackDesign Next = Current;
     P.SourceIndex = Next.Points[I].SourceIndex;
+    P.PavingSourceIndex = Next.Points[I].PavingSourceIndex;
     Next.Points[I] = P;
     return Change(MoveTemp(Next));
 }
@@ -461,7 +469,13 @@ bool FTrackDocument::InsertPoint(int32 I, FTrackKnot P)
 {
     if (I < 0 || I > Current.Points.Num()) return Fail(TEXT("Choose a valid insertion point."));
     FTrackDesign Next = Current;
-    P.SourceIndex = INDEX_NONE;
+    P.SourceIndex = P.PavingSourceIndex = INDEX_NONE;
+    const int32 Count = Current.Points.Num();
+    if (Source && Count && (Current.bClosed || (I>0 && I<Count)))
+    {
+        const auto& Span = Current.Points[I ? I-1 : Count-1];
+        P.PavingSourceIndex = Span.SourceIndex!=INDEX_NONE ? Span.SourceIndex : Span.PavingSourceIndex;
+    }
     Next.Points.Insert(P,I);
     if (Next.PitSegment >= I) ++Next.PitSegment;
     return Change(MoveTemp(Next));

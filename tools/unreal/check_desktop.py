@@ -2,7 +2,7 @@
 
 Requires a development TrackLabEditor build, prepared Indy and GT assets,
 UE_ROOT and Pillow. Use --size 1440x900 for the larger desktop check.
-Use --profiles for a separate three-process driver and paint round trip.
+Use --profiles for a separate driver naming, settings and paint round trip.
 """
 import argparse
 import configparser
@@ -62,12 +62,22 @@ STEERING = (
     (150, "Gamepad_FaceButton_Top"), (166, "Gamepad_LeftX axis 1 32"), (193, "shot"), (226, "shot"),
     (236, "Quit"),
 )
-# Keep the same isolated UserDir across two restarts. First attempt to switch
+# F2 used to force the unlit view even while renaming. Save A by keyboard
+# and I by pad, then cancel a second edit of each before restarting.
+NAMES = (
+    (5, "T"), (8, "Up"), (11, "Enter"), (14, "shot"), (17, "F2"), (20, "Enter"),
+    (23, "shot"), (26, "F2"), (29, "Right"), (32, "Gamepad_FaceButton_Left"),
+    (35, "Gamepad_DPad_Down"), (38, "Gamepad_FaceButton_Bottom"), (41, "Gamepad_Special_Right"),
+    (44, "shot"), (47, "Gamepad_FaceButton_Left"), (50, "Gamepad_FaceButton_Bottom"),
+    (53, "Gamepad_FaceButton_Right"), (56, "Left"), (59, "F2"), (62, "BackSpace"),
+    (65, "Escape"), (68, "shot"), (74, "Quit"),
+)
+# Keep the same isolated UserDir across restarts. First attempt to switch
 # while a track is dirty, then save it and switch. Customize the Indy Speedway
 # design, reload it, preview a different colour by pad and cancel.
 DRIVERS = (
-    (5, "T"), (8, "M"), (11, "LeftBracket"), (14, "F4"), (19, "Down"), (22, "Right"), (25, "F4"),
-    (28, "Up"), (31, "Enter"), (34, "Right"), (37, "Enter"), (40, "shot"), (43, "Enter"), (46, "shot"),
+    (8, "M"), (11, "LeftBracket"), (14, "F4"), (19, "Down"), (22, "Right"), (25, "F4"),
+    (28, "Up"), (31, "Enter"), (33, "shot"), (34, "Right"), (37, "Enter"), (40, "shot"), (43, "Enter"), (46, "shot"),
     (49, "F4"), (54, "LeftControl", 59), (56, "S"), (61, "F4"), (64, "Up"), (67, "Enter"),
     (70, "Right"), (73, "Enter"), (76, "Enter"), (79, "shot"), (85, "Quit"),
 )
@@ -238,8 +248,10 @@ def check_profiles(editor, size):
     print("Isolated profile and named captures", profile, flush=True)
     frames = {}
     first, fresh, second, pad = (1, 0, 1, 60), (0, 0, 0, 65), (2, 0, 0, 65), (2, 1, 0, 65)
+    typing = (1, 0, 0, 65)
     for sequence, names, expected in (
-        (DRIVERS, ("confirm", "dirty", "switched"), [first, first, fresh]),
+        (NAMES, ("defaults", "typing", "padname", "named"), [typing, typing, (1, 1, 0, 65), typing]),
+        (DRIVERS, ("reloaded", "confirm", "dirty", "switched"), [first, first, first, fresh]),
         (DESIGN, ("restart", "speedway", "custom", "review", "applied"), [fresh, second, second, second, second]),
         (RESTORE, ("restored", "pad", "draft", "original"), [second, pad, pad, first]),
     ):
@@ -253,7 +265,11 @@ def check_profiles(editor, size):
         rows = re.findall(r"InputProbe key=shot blocked=1 speed=0\.000 .*?lit=1 theme=(\d+) pad=(\d) "
                           r".*?muted=(\d) volume=(\d+)", read_log(log))
         check([tuple(map(int, row)) for row in rows] == expected,
-              f"Unexpected drive state, theme, input device or sound settings in {log.name}")
+              f"Unexpected lit mode, drive state, theme, input device or sound settings in {log.name}")
+        labels = {p.parent.name: p.read_bytes() for p in profile.rglob("UserData/Driver-*/Name.txt")}
+        check(labels == {"Driver-1": b"A", "Driver-2": b"I"}, "UTF-8 driver names changed or crossed slots")
+        if sequence == NAMES:
+            continue
         active = list(profile.rglob("UserData/Active.txt"))
         driver = "1" if sequence == RESTORE else "2"
         check(len(active) == 1 and active[0].read_text(encoding="utf-8-sig").strip() == driver,
@@ -278,12 +294,16 @@ def check_profiles(editor, size):
         return difference(frames[a].crop(region), frames[b].crop(region))
 
     menu, body = (4, 7, 56, 94), (64, 30, 154, 70)
+    for slot in ((8, 39, 30, 44), (32, 39, 54, 44)):
+        changed = compare("defaults", "named", slot)
+        check(changed > .25 and compare("named", "reloaded", slot) < changed*.5,
+              "Driver label did not change or survive restart and cancellation")
     restored = compare("custom", "pad", body)
     edited = compare("pad", "draft", body)
     print(f"Mean body RGB difference on restart {restored:.2f}, pad colour change {edited:.2f}")
     check(compare("confirm", "dirty", menu) > .15, "No warning after trying to leave an unsaved track")
     check(edited > 5. and restored < edited*.5, "Initial livery differs from reload or pad edit did not repaint")
-    print("Driver settings, workshop guard, paint restart and pad cancellation passed, 12 lit captures")
+    print(f"Driver names, settings, workshop guard, paint restart and cancellation passed, {len(frames)} lit captures")
 
 
 def main():

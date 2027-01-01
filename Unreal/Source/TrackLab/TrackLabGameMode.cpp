@@ -680,7 +680,7 @@ void ATrackLabHUD::DrawHUD()
             return;
         }
     }
-    if (!bScripted && Run && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
+    if (!bScripted && Run && !bNaming && !Workshop.bOpen && !bOptionsVisible && (PlayerOwner->WasInputKeyJustPressed(EKeys::F4) ||
         PlayerOwner->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left)))
     {
         if (bMenu && MenuRow>TrackLab::CancelPaint) MenuRow=0;

@@ -5,12 +5,76 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <cstdio>
+#endif
 
 namespace TrackLab
 {
 namespace
 {
 FString Folder(int32 Slot) { return FString::Printf(TEXT("Driver-%d"),Slot); }
+FString DefaultLabel(int32 Slot) { return FString::Printf(TEXT("Driver %d"),Slot); }
+
+bool CleanLabel(FString& Name)
+{
+    // Reject line breaks before trimming. Count Unicode characters, including
+    // supplementary characters represented by a pair of UTF-16 code units.
+    for (const TCHAR Ch : Name)
+        if (Ch<32 || (Ch>=127 && Ch<160) || (Ch>=0x2028 && Ch<=0x202e) ||
+            (Ch>=0x2066 && Ch<=0x2069) || Ch==0xfeff) return false;
+    Name.TrimStartAndEndInline();
+    int32 Count = 0;
+    for (int32 I=0; I<Name.Len(); ++I)
+    {
+        const uint32 C = Name[I];
+        if (++Count>ProfileNameLimit || !StringConv::IsValidCodepoint(C) || StringConv::IsLowSurrogate(C)) return false;
+        if (StringConv::IsHighSurrogate(C) && (++I>=Name.Len() || !StringConv::IsLowSurrogate(Name[I]))) return false;
+    }
+    return true;
+}
+
+FString ReadLabel(const FString& Dir, int32 Slot)
+{
+    const FString Path = Dir/TEXT("Name.txt");
+    auto& Files = IFileManager::Get();
+    if (Files.IsSymlink(*Dir) || Files.IsSymlink(*Path)) return DefaultLabel(Slot);
+    const int64 Size = Files.FileSize(*Path);
+    TArray<uint8> Bytes;
+    if (Size<=0 || Size>4*ProfileNameLimit+3 || !FFileHelper::LoadFileToArray(Bytes,*Path) ||
+        Bytes.Num()!=Size) return DefaultLabel(Slot);
+    const int32 Skip = Size>=3 && !FMemory::Memcmp(Bytes.GetData(),"\xef\xbb\xbf",3) ? 3 : 0;
+    const auto* Start = reinterpret_cast<const ANSICHAR*>(Bytes.GetData()+Skip);
+    const FUTF8ToTCHAR Decoded(Start,Bytes.Num()-Skip);
+    FString Name(Decoded.Length(),Decoded.Get());
+    const FTCHARToUTF8 Check(*Name);
+    if (Check.Length()!=Bytes.Num()-Skip || FMemory::Memcmp(Check.Get(),Start,Check.Length()) ||
+        !CleanLabel(Name) || Name.IsEmpty()) return DefaultLabel(Slot);
+    return Name;
+}
+
+bool SaveText(const FString& Path, const FString& Text)
+{
+    auto& Files = IFileManager::Get();
+    if (Files.IsSymlink(*Path)) return false;
+    const FString Temp = FPaths::CreateTempFilename(*FPaths::GetPath(Path),TEXT("driver"));
+    if (FFileHelper::SaveStringToFile(Text,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        // The generic file manager deletes the old file before replacing it.
+        // Use the OS's same-directory atomic replacement operation instead.
+        const FString From = FPaths::ConvertRelativePathToFull(Temp);
+        const FString To = FPaths::ConvertRelativePathToFull(Path);
+#if PLATFORM_WINDOWS
+        if (::MoveFileExW(*From,*To,MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+#else
+        if (std::rename(TCHAR_TO_UTF8(*From),TCHAR_TO_UTF8(*To))==0) return true;
+#endif
+    }
+    Files.Delete(*Temp);
+    return false;
+}
 
 bool Writable(const FString& Path)
 {
@@ -38,6 +102,7 @@ int32 ReadSlot(const FString& Root)
 struct FDrivers
 {
     FString Root;
+    FString Labels[ProfileCount];
     int32 Slot = 1;
     bool bPortable = false, bWritable = false;
 
@@ -52,19 +117,28 @@ struct FDrivers
         };
         bPortable = !Portable.IsEmpty() && TryRoot(Portable);
         bWritable = bPortable || TryRoot(Saved/TEXT("UserData"));
+        for (int32 I=1; I<=ProfileCount; ++I)
+            Labels[I-1] = bWritable ? ReadLabel(Root/Folder(I),I) : DefaultLabel(I);
+    }
+
+    FString Label(int32 Index) const
+    {
+        return Index>=1 && Index<=ProfileCount ? Labels[Index-1] : FString();
+    }
+
+    bool Rename(int32 Index, FString Name)
+    {
+        if (!bWritable || Index<1 || Index>ProfileCount || !CleanLabel(Name)) return false;
+        const FString Dir = Root/Folder(Index);
+        if (!Writable(Dir) || !SaveText(Dir/TEXT("Name.txt"),Name)) return false;
+        Labels[Index-1] = Name.IsEmpty() ? DefaultLabel(Index) : MoveTemp(Name);
+        return true;
     }
 
     bool Select(int32 Next)
     {
         if (!bWritable || Next<1 || Next>ProfileCount || !Writable(Root/Folder(Next))) return false;
-        const FString Temp = FPaths::CreateTempFilename(*Root,TEXT("driver"));
-        IFileManager& Files = IFileManager::Get();
-        if (!FFileHelper::SaveStringToFile(FString::FromInt(Next),*Temp) ||
-            !Files.Move(*(Root/TEXT("Active.txt")),*Temp,true,false,false,true))
-        {
-            Files.Delete(*Temp);
-            return false;
-        }
+        if (!SaveText(Root/TEXT("Active.txt"),FString::FromInt(Next))) return false;
         Slot = Next;
         return true;
     }
@@ -95,7 +169,8 @@ FString ProfileLocation()
     if (!Drivers().bWritable) return TEXT("Read only - changes may be lost");
     return FString(Drivers().bPortable ? TEXT("UserData") : TEXT("Saved/UserData"))/Folder(ActiveProfile());
 }
-FString ProfileLabel(int32 Slot) { return FString::Printf(TEXT("Driver %d"),Slot); }
+FString ProfileLabel(int32 Slot) { return Drivers().Label(Slot); }
+bool RenameProfile(int32 Slot, const FString& Name) { return Drivers().Rename(Slot,Name); }
 bool SwitchProfile(int32 Slot) { return Drivers().Select(Slot); }
 
 FString ProfileSettings()
@@ -126,6 +201,16 @@ bool FTrackLabDriverTest::RunTest(const FString&)
     TestTrue(TEXT("Portable root"),First.bPortable);
     TestTrue(TEXT("Choose last driver"),First.Select(ProfileCount));
     TestFalse(TEXT("Reject unknown driver"),First.Select(ProfileCount+1));
+    TestTrue(TEXT("Trimmed UTF-8 labels stay independent of the selected slot"),
+             First.Rename(1,TEXT("  Zoë  ")) && First.Rename(2,TEXT("Félix")) &&
+             First.Label(1)==TEXT("Zoë") && First.Slot==ProfileCount);
+    TestTrue(TEXT("Reject invalid names without changing the saved label"),
+             !First.Rename(0,TEXT("N")) && !First.Rename(1,TEXT("Zoë\r\n")) &&
+             !First.Rename(1,FString::ChrN(ProfileNameLimit+1,TEXT('A'))) &&
+             FDrivers(Base,Portable).Label(1)==TEXT("Zoë"));
+    TestTrue(TEXT("Empty reset persists and does not change the other driver"),
+             First.Rename(1,TEXT("  ")) && First.Label(1)==TEXT("Driver 1") &&
+             FDrivers(Base,Portable).Label(2)==TEXT("Félix") && FDrivers(Base,Portable).Label(1)==TEXT("Driver 1"));
     TestEqual(TEXT("Restored after restart"),FDrivers(Base,Portable).Slot,ProfileCount);
     TestTrue(TEXT("Corrupt fixture"),FFileHelper::SaveStringToFile(TEXT("../2"),*(Portable/TEXT("Active.txt"))));
     TestEqual(TEXT("Ignore invalid selection"),FDrivers(Base,Portable).Slot,1);

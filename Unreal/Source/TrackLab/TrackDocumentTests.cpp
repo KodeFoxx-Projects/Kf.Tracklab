@@ -51,7 +51,7 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         IFileManager::Get().DeleteDirectory(*Dir,false,false);
         IFileManager::Get().DeleteDirectory(*Profile,false,false);
     };
-    const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
+    const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto","paving":"worn","strip":"left","leftBarrier":"steelRail"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
     const auto Write = [&](const FString& Text)
     {
         return FFileHelper::SaveStringToFile(Text,*Input,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -83,6 +83,11 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     TestTrue(TEXT("Retain material and scenery"),FFileHelper::LoadFileToString(Text,*Output) &&
              Text.Contains(TEXT("steelRail")) && Text.Contains(TEXT("treeVariant")) &&
              Text.Contains(TEXT("rolling")) && Text.Contains(TEXT("rivers")));
+    TArray<FString> Matches;
+    Text.ParseIntoArray(Matches,TEXT("worn"),false);
+    TestEqual(TEXT("Split the first of two paved spans into two halves"),Matches.Num()-1,3);
+    Text.ParseIntoArray(Matches,TEXT("steelRail"),false);
+    TestEqual(TEXT("A split must not duplicate track furniture"),Matches.Num()-1,2);
     FTrackDocument Reopened;
     TestTrue(TEXT("Reopen path and banked corner"),Reopened.Import(Output) && Reopened.Get().Points.Num() == 5 &&
              !Reopened.Get().bAutoKerbs && Reopened.Get().Points[2].Kerb==ETrackKerb::Left &&

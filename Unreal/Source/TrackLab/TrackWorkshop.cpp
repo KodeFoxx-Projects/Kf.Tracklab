@@ -65,6 +65,19 @@ struct FPaint
 
 FVector2D XY(const FTrackKnot& P) { return {P.X,P.Y}; }
 
+// A clicked shoulder includes crossfall and kerb height. Read the centre
+// of that station instead, then remove the Workshop's terrain datum.
+void InheritRoad(const AWorkshopTerrain& Venue, double Width, FTrackKnot& P)
+{
+    if (Venue.Path.Num()<2) return;
+    const auto Road = Venue.Sample(Venue.Project(P.X,P.Y).DistanceM);
+    const double Rise = Road.Z-WorkshopHeight(Road.X,Road.Y);
+    // Linear interpolation of a sampled hill can differ by a millimetre.
+    P.Elevation = std::abs(Rise)<.002 ? 0. : FMath::Clamp(Rise,-10000.,10000.);
+    P.Banking = FMath::Clamp(FMath::RadiansToDegrees(Road.BankRad),-31.,31.);
+    P.Width = FMath::IsNearlyEqual(2.*Road.HalfWidth,Width) ? 0. : FMath::Clamp(2.*Road.HalfWidth,1.,100.);
+}
+
 void Pin(const FPaint& Paint, FVector2D P, float Radius, FLinearColor Colour)
 {
     for (int32 J=-int32(Radius); J<=int32(Radius); ++J)
@@ -265,6 +278,8 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
                 P.Elevation = (A.Elevation+B.Elevation)*.5;
                 P.Banking = (A.Banking+B.Banking)*.5;
                 P.Radius = 0.;
+                P.Kerb = ETrackKerb::Auto;
+                if (Venue.IsValid()) InheritRoad(*Venue.Get(),D.Width,P);
             }
             else P.X += 80.;
         }
@@ -512,11 +527,23 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             }
             else if (bDraw || (Now-ClickTime<.37 && FVector2D::DistSquared(LastClick,{MX,MY})<100.))
             {
-                const FVector2D Spot = Ground(0.);
                 const int32 N = D.Points.Num();
                 int32 After = N;
-                if (D.bClosed || !bDraw)
+                FTrackKnot Added;
+                Added.Radius = 35.;
+                const bool bSplit = D.bClosed || !bDraw;
+                if (!bSplit && N) Added.Elevation = D.Points.Last().Elevation;
+                // Reproject at the road's elevation, especially in the tilted view.
+                for (int32 Pass=0; Pass<(bSplit ? 3 : 1); ++Pass)
                 {
+                    const FVector2D AtRoad = Ground(Added.Elevation);
+                    Added.X = AtRoad.X;
+                    Added.Y = AtRoad.Y;
+                    if (bSplit) InheritRoad(*Venue.Get(),D.Width,Added);
+                }
+                if (bSplit)
+                {
+                    const FVector2D Spot = XY(Added);
                     double Nearest = 1.e30;
                     for (int32 I=0; I<(D.bClosed ? N : N-1); ++I)
                     {
@@ -526,7 +553,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                         if (Distance<Nearest) { After = I+1; Nearest = Distance; }
                     }
                 }
-                const bool bAdded = Document.InsertPoint(After,{Spot.X,Spot.Y,35.});
+                const bool bAdded = Document.InsertPoint(After,Added);
                 if (bAdded) Selected = After;
                 Report(bAdded);
                 ClickTime = -1.;

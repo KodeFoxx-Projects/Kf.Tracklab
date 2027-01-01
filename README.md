@@ -1,6 +1,23 @@
+# TrackLab · Unreal Engine development
+
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.1)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+
+Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
+
+## What changed in the 0.8 source since Preview 1
+
+- **Local drivers** · Press Up from Start driving. Pick one of eight passwordless slots. Use **F2** or gamepad **X** to name it. A new name leaves your tracks, finishes, settings and benchmark folder in place. [#355](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/355)
+- **Workshop** · Test a change from the driver's seat and return to your design. Set kerbs per corner and keep elevation, banking and paving when splitting a raised straight. [#337](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/337)
+- **Paint** · Browse 216 designs, change the colours, choose a sponsor and add a race number. Wing, roof and nose markings vary by vehicle. [See the comparison](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/325#issuecomment-8289153592)
+- **Driving in rain** · A car ahead clears a narrow path through water. The following tyres react to it until rain refills the track. [Wet lap and measurements](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/329#issuecomment-8289289629)
+
+The preview download predates these source changes. The port is in development. Windows is the first test platform, and the Mac build and full editor parity are pending.
+
+---
+
 ![TrackLab 0.7 in motion. Fun Cup cars share a sweeping corner, a Stadium Truck takes flight and rain rolls over the circuit.](docs/media/07-hero.gif)
 
-# TrackLab 0.7 · Draw a corner. Find the limit.
+## Stable TrackLab 0.7 · Draw a corner. Find the limit.
 
 Development has moved to [Unreal Engine](docs/Release-0.8.md). [Build the desktop project and inspect the GT tyre](docs/Unreal-Desktop.md). The downloads below are the stable Godot release.
 
