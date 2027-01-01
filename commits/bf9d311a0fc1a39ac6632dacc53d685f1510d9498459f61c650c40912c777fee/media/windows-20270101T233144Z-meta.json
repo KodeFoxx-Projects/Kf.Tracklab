@@ -1,0 +1,16 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T233144Z",
+  "caption": "Windows x64 Preview 5 Shipping DX12 1440x900 muted. GT Indy windscreen and wet lap.",
+  "files": [
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Dry-Range-GT-0010.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-0010.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-0020.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-0040.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-02.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-03.png",
+    "commits/bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee/media/windows-20270101T233144Z-Rain5-Range-GT-08.png"
+  ]
+}
