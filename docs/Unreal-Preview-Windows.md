@@ -93,7 +93,7 @@ From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayo
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 
-For a second car, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
+In source builds after Preview 3, use left or right on the first Quick drive row at Brands Hatch to choose **Solo** or **Rival**. The command-line flag locks the choice. For a second car in the published Preview 3, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 

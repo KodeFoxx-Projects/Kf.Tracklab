@@ -6,6 +6,8 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 3
 
+- **Grid and flags** · Before starting at Brands Hatch, switch **Solo** to **Rival** with left or right on the first row. Watch for sector warnings, slow cars and return-to-pits instructions. The GT now has a seated driver in a fixed pose. [#336](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/336)
+
 - **Review a run** · From results, replay up to 20 seconds. Press **Space** or gamepad **A** to pause, left or right to seek and **C** or **RB** to switch cameras. The review stays in memory and is silent. [#339](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/339)
 - **Driver records** · A clean manual lap can set a personal best. Guided attempts stay in the session results. [Driving feature comparison](docs/Unreal-Driving-Parity.md)
 - **Recovery** · Transport straps connect to the wheel clamps and deck sockets. [#335](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/335)

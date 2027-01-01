@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RaceOpponent.h"
 #include "RaceLapClock.h"
+#include "RaceSignals.h"
 #include "LocalProfile.h"
 #include "RaceRumble.h"
 #include "RacePad.h"
@@ -109,6 +110,8 @@ public:
     const ATrackLabDrive* RivalDriver() const { return Rival.Get(); }
     TrackLab::FRaceProgress LapProgress;
     TrackLab::FRaceLapClock Timing;
+    TrackLab::FRaceSignals Signals;
+    TrackLab::FRaceNotice RaceSignal() const;
     TrackLab::FDriverBests DriverBests;
     int32 CompletedLaps = 0;
     double LapStart = -1.;

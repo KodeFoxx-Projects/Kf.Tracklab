@@ -3,6 +3,7 @@
 Requires a development TrackLabEditor build, prepared Indy and GT assets,
 UE_ROOT and Pillow. Use --size 1440x900 for the larger desktop check.
 Use --profiles for a separate driver naming, settings and paint round trip.
+Use --review to compare wet live and recorded cameras either side of a cut.
 """
 import argparse
 import configparser
@@ -12,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import socket
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -61,6 +63,16 @@ STEERING = (
     (68, "Gamepad_FaceButton_Top"), (84, "Gamepad_LeftX axis -1 32"), (111, "shot"), (144, "shot"),
     (150, "Gamepad_FaceButton_Top"), (166, "Gamepad_LeftX axis 1 32"), (193, "shot"), (226, "shot"),
     (236, "Quit"),
+)
+# Watch Indy at 30 Hz, switch from front to TV, end the run and review it.
+# The first recorded pose follows Enter by one frame, so the two playback
+# captures are offset by 79 - 17 - 1 frames from the live captures.
+REVIEW = (
+    (5, "Down"), (8, "Down"), (11, "Down"), (14, "Down"), (17, "Enter"),
+    (22, "C"), (35, "shot"), (38, "C"), (49, "shot"), (52, "Escape"),
+    (55, "Down"), (58, "Down"), (61, "Down"), (64, "Down"), (67, "Enter"),
+    (70, "Down"), (73, "Enter"), (76, "Up"), (79, "Enter"),
+    (96, "shot"), (110, "shot"), (115, "Quit"),
 )
 # F2 used to force the unlit view even while renaming. Save A by keyboard
 # and I by pad, then cancel a second edit of each before restarting.
@@ -126,6 +138,27 @@ def difference(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3.
 
 
+def verify_review(frames):
+    # Exclude HUDs on both views. Select quiet midtones on the live image
+    # only, so clipping in playback cannot exclude a washed-out patch.
+    scene = [image.crop((42, 18, 142, 72)) for image in frames]
+    for i, name in enumerate(("front", "TV")):
+        live, replay = scene[i], scene[i+2]
+        a, b = live.convert("L"), replay.convert("L")
+        shifts = []
+        for y in range(0, 54, 9):
+            for x in range(0, 100, 10):
+                box = x, y, x+10, y+9
+                patch = ImageStat.Stat(a.crop(box))
+                if 18 <= patch.mean[0] <= 225 and patch.stddev[0] <= 28:
+                    shifts.append(ImageStat.Stat(b.crop(box)).mean[0]-patch.mean[0])
+        check(len(shifts) >= 12, f"Insufficient midtones in {name} view")
+        bias = median(shifts)
+        print(f"{name} replay minus live luma {bias:+.2f}/255 over {len(shifts)} patches")
+        check(abs(bias) <= 16, f"{name} replay exposure differs by more than 16/255")
+        check(difference(live, replay) < difference(scene[1-i], replay), f"Missing {name} camera cut")
+
+
 def verify_steering(output, rows):
     results = re.findall(r"InputProbe key=shot [^\r\n]*?stick=([-\d.]+) rack=([-\d.]+) "
                          r"limit=([-\d.]+) yaw=([-\d.]+)", output)
@@ -164,6 +197,10 @@ def verify(profile, log, sequence, size):
     count = sum(event[1] == "shot" for event in sequence)
     check(len(rows) == count, f"Expected {count} gated shot records, found {len(rows)}")
     frames = read_frames(sorted(profile.rglob("*.png")), count, size)
+    if sequence == REVIEW:
+        check([row[0] for row in rows] == ["0", "0", "1", "1"] and all(row[4] == "1" for row in rows)
+              and rows[2][1:4] == rows[3][1:4], "Expected two live views followed by frozen simulation")
+        return verify_review(frames)
     copies = list(profile.rglob("*.tracklab"))
     gamepad = sequence in (PAD_EDIT, PAD_DRIVE, STEERING)
     for i, (blocked, speed, x, y, lit, theme, pad, forward) in enumerate(rows):
@@ -235,7 +272,9 @@ def launch(editor, profile, log, sequence, size, persist=False):
                "-ForceRes", "-windowed", f"-ResX={size[0]}", f"-ResY={size[1]}",
                "-NoScreenMessages", "-NoSound", "-NoSplash", "-NoP4", "-Multiprocess",
                "-NoLiveCoding", "-NoAnalytics", f"-ModelContextProtocolPort={port}", f"-UserDir={profile}", f"-Abslog={log}",
-               "-usefixedtimestep", "-fps=60", "-ExecCmds=" + commands(sequence)]
+               "-usefixedtimestep", "-fps=30" if sequence == REVIEW else "-fps=60", "-ExecCmds=" + commands(sequence)]
+    if sequence == REVIEW:
+        command.extend(("-TrackLabRain", "-TrackLabRival", "-TrackLabHideFPS"))
     if persist:
         # UE suppresses INI writes under -Multiprocess unless explicitly enabled.
         command.append("-MultiprocessSaveConfig")
@@ -311,6 +350,7 @@ def main():
     parser.add_argument("--size", choices=("960x600", "1440x900"), default="960x600")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
+    mode.add_argument("--review", action="store_true", help="compare live and replay exposure across a wet TV cut")
     mode.add_argument("--profiles", action="store_true", help="check driver isolation and livery reload across restarts")
     args = parser.parse_args()
     size = tuple(map(int, args.size.split("x")))
@@ -330,6 +370,8 @@ def main():
         sessions.extend((("PadEdit", PAD_EDIT), ("PadDrive", PAD_DRIVE)))
     if args.input in ("all", "steering"):
         sessions.append(("Steering", STEERING))
+    if args.review:
+        sessions = [("Review", REVIEW)]
     for label, sequence in sessions:
         profile = Path(tempfile.mkdtemp(prefix=f"TrackLab-Desktop-{label}-"))
         print("Isolated profile", profile, flush=True)

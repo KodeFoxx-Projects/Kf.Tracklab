@@ -815,6 +815,68 @@ void ATrackLabHUD::DrawHUD()
                     Type(Rank,32*S,196*S,14*S,Detail,58*S,0,true);
                     Type(Gap,214*S,196*S,16*S,T.Text,120*S,1,true);
                 }
+                const auto Notice=Run->RaceSignal();
+                using EFlag=TrackLab::ERaceFlag;
+                if (Notice.Flag!=EFlag::None)
+                {
+                    const float Top=(bPair ? 215.f : 195.f)*S;
+                    const FLinearColor Yellow(1.f,.67f,.025f);
+                    FLinearColor Colour=Yellow;
+                    const TCHAR* Title=TEXT("Yellow");
+                    const TCHAR* Action=TEXT("Slow down");
+                    switch (Notice.Flag)
+                    {
+                    case EFlag::White:
+                        Colour=FLinearColor::White;
+                        Title=TEXT("White");
+                        Action=Notice.bRival ? TEXT("Slow car ahead") : TEXT("Slow on track");
+                        break;
+                    case EFlag::DoubleYellow:
+                        Title=TEXT("Double yellow");
+                        Action=TEXT("Prepare to stop");
+                        break;
+                    case EFlag::Green:
+                        Colour=FLinearColor(.06f,.93f,.34f);
+                        Title=TEXT("Green");
+                        Action=TEXT("Track clear");
+                        break;
+                    case EFlag::Warning:
+                        Title=TEXT("Track limits");
+                        Action=TEXT("Stay inside the lines");
+                        break;
+                    case EFlag::Mechanical:
+                        Colour=FLinearColor(1.f,.3f,.03f);
+                        Title=TEXT("Damage");
+                        Action=TEXT("Pit for inspection");
+                        break;
+                    case EFlag::Black:
+                        Colour=FLinearColor::Black;
+                        Title=TEXT("Black flag");
+                        Action=TEXT("Return to pits");
+                        break;
+                    case EFlag::Red:
+                        Colour=FLinearColor(1.f,.01f,.025f);
+                        Title=TEXT("Stop safely");
+                        Action=bUsingPad ? TEXT("Menu   Call flatbed") : TEXT("G   Call flatbed");
+                        break;
+                    case EFlag::Chequered:
+                        Colour=FLinearColor::White;
+                        Title=TEXT("Finish");
+                        Action=TEXT("Lap complete");
+                        break;
+                    default:
+                        if (Run->Signals.bWrongWay) Action=TEXT("Wrong way");
+                        else if (Notice.bRival) Action=TEXT("Car in trouble");
+                        break;
+                    }
+                    const FString Heading=Notice.Sector ?
+                        FString::Printf(TEXT("%s   /   S%d"),Title,Notice.Sector) : FString(Title);
+                    RoundPanel(20*S,Top,206*S,55*S,8*S,Glass);
+                    RoundPanel(30*S,Top+10*S,9*S,35*S,4*S,T.Text);
+                    RoundPanel(31*S,Top+11*S,7*S,33*S,3*S,Colour);
+                    Type(Heading,49*S,Top+16*S,17*S,T.Text,167*S,0,true);
+                    Type(Action,49*S,Top+38*S,16*S,Detail,167*S);
+                }
             }
             const float Readout=Run->bCircuit ? 243.f : 400.f;
             RoundPanel(20*S,Y,Readout*S,74*S,12*S,Glass);

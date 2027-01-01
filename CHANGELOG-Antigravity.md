@@ -4,6 +4,8 @@ Separate record of changes implemented, verified and published from Antigravity 
 
 ## TrackLab 0.8 · Development handover
 
+Codex handover. Quick drive offers Solo or Rival before a Brands start. Sector flags warn of slow cars, blocked track and wrong-way driving. The GT cabin has a fixed driver. Windows Development passed 29 Unreal checks, four grid cases, two flag scenarios and the review probe. The return probe measures arrival separately from neutral roll. Driver steering and manual pad checks remain open. (#325, #328, #334, #336, #339)
+
 Codex handover. Added a 20-second instant review with seek and three views, isolated clean manual bests and a driving parity audit (#328, #336, #339, #355). Strengthened the low GT contact shadow and routed truck restraints through clamps (#332, #335). Passed 28 Unreal checks and 49 replay captures. Across six wet views median brightness error fell from 40-47 levels to under 5. Review is silent and omits loose debris and transient spray.
 
 Codex handover. Restored aerial driving, four circuit TV looks, three tape settings and reduced motion per driver (#339, #338, #356). Verified 26 Unreal checks, 12 matched GT camera captures and eight menu captures across restart. Clean replay and remaining director views still need work.

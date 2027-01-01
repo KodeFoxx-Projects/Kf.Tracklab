@@ -12,6 +12,8 @@
 #include "InputCoreTypes.h"
 #include "Misc/App.h"
 #include "Misc/CoreMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -71,6 +73,14 @@ constexpr TCHAR Letters[] = TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.'_");
 constexpr int32 LetterCount = UE_ARRAY_COUNT(Letters)-1;
 constexpr int32 CaseKey = FirstLetter+LetterCount, SpaceKey=CaseKey+1, EraseKey=CaseKey+2;
 constexpr int32 SaveName=CaseKey+3, LeaveName=CaseKey+4;
+constexpr int32 GridButton=LeaveName+1;
+
+// Keep the existing command-line fixture and pause/resume paths intact.
+bool CanChooseGrid(const ATrackLabDrive& Run)
+{
+    static const bool bForced = FParse::Param(FCommandLine::Get(),TEXT("TrackLabRival"));
+    return Run.bCircuit && Run.bSelecting && !Run.bTelemetry && !Run.bScriptedBenchmark && !bForced;
+}
 constexpr int32 Main[] = {0,1,2,3,4,5,TrackLab::PaintMenu,9,8,ProfileMenu};
 constexpr int32 TowRows[] = {0,6,11,8};
 constexpr int32 Settings[] = {10,6,11,7,13,14,TrackLab::CameraMenu,12};
@@ -200,6 +210,13 @@ void ATrackLabHUD::EditDriverName(int32 Key)
 
 void ATrackLabHUD::SelectAction(ATrackLabDrive& Run,int32 Direction)
 {
+    if (MenuRow==GridButton)
+    {
+        if (bMenu && !bStarted && !bMenuSettings && !bGraphicsTest && CanChooseGrid(Run))
+            Run.bRivalEnabled = !Run.bRivalEnabled;
+        MenuRow=0;
+        return;
+    }
     // The top-right menu button serves the driver list at home and recovery on pause.
     if (bStarted && MenuRow==ProfileMenu)
     {
@@ -697,6 +714,11 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
             if (bMenuSettings || bStarted) Back();
             else { bMenuSettings = true; MenuRow = 10; }
         }
+        else if (!bStarted && MenuRow==0 && (bLess || bMore) && CanChooseGrid(Run))
+        {
+            MenuRow=GridButton;
+            SelectAction(Run,1);
+        }
         else if (Adjustable(MenuRow) && (bLess || bMore)) SelectAction(Run,bLess ? -1 : 1);
         else if (!bTow && (MenuRow==8 || MenuRow==9) && (bLess || bMore)) MenuRow = bLess ? 9 : 8;
         else if ((MenuRow==14 || MenuRow==TrackLab::CameraMenu) && (bLess || bMore))
@@ -1017,7 +1039,18 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
     }
     else
     {
-        Row(0,21,139,334,62,true);
+        if (!bStarted && CanChooseGrid(Run))
+        {
+            // Separate hit targets. Only the left tile can start the drive.
+            Row(0,21,139,202,62,true);
+            Tile(GridButton,235,139,120,62,false);
+            const auto Ink=(!bPointer && MenuRow==0) ? T.Primary : T.Text;
+            Label(Run.bRivalEnabled ? TEXT("Rival") : TEXT("Solo"),295,170,21,Ink,72,.5f,true);
+            for (int D : {-1,1})
+                for (int YSign : {-1,1})
+                    DrawLine(X+(295+37*D)*S,Y+(170+6*YSign)*S,X+(295+43*D)*S,Y+170*S,Ink,2*S);
+        }
+        else Row(0,21,139,334,62,true);
         Row(1,21,225,334,53);
         Row(2,21,289,334,53);
         Row(3,21,353,334,53);

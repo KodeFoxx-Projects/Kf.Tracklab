@@ -624,6 +624,7 @@ void ATrackLabDrive::ResetRival()
     if (IsValid(Rival))
     {
         Rival->Route = Route;
+        Rival->bScriptedBenchmark = bScriptedBenchmark;
         Rival->bRaining = bRaining;
         Rival->Wetness = Wetness;
         Rival->SetActorHiddenInGame(bSelecting);
@@ -665,6 +666,7 @@ void ATrackLabDrive::ResetRun()
     Paint.Reset();
     Brain = {};
     TrackWater = {};
+    Signals = {};
     SweptM = 0.;
     ServiceTime = -1.;
     if (Crew) Crew->Hide();
@@ -1411,6 +1413,13 @@ void ATrackLabDrive::PositionCamera()
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
 }
 
+TrackLab::FRaceNotice ATrackLabDrive::RaceSignal() const
+{
+    if (!bCircuit || bScriptedBenchmark || Workshop || Review.bActive || bSelecting ||
+        Recovery.Committed() || ServiceTime>=0.) return {};
+    return Signals.Notice(IsValid(Rival) ? &Rival->Signals : nullptr,Timing.bFinished);
+}
+
 void ATrackLabDrive::InterruptLap()
 {
     Timing.Invalidate();
@@ -1583,7 +1592,7 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
 bool ATrackLabDrive::CanRequestRecovery() const
 {
     // Permit a missing wheel in the service lane: ordinary service cannot refit it.
-    return bReady && bCircuit && !bIsRival && !bDemo && !bTelemetry && !bScriptedBenchmark &&
+    return bReady && bCircuit && !bIsRival && (!bDemo || Signals.bPitRequested) && !bTelemetry && !bScriptedBenchmark &&
         !Workshop && !bPadLost && ServiceTime<0. && !Recovery.Committed() && !CanService();
 }
 
@@ -1599,6 +1608,9 @@ bool ATrackLabDrive::DecideRecovery(bool bAccept)
     if (Recovery.Stage!=ERecoveryStage::Confirm) return false;
     ArmControls();
     if (!Recovery.Decide(bAccept,CanRequestRecovery())) return false;
+    // A guide can request a tow. Only confirmation transfers control, so
+    // both solo and paired driving now use the same recovery brake input.
+    bDemo = false;
     // End only the current lap. A finish-line crossing under braking never counts.
     InterruptLap();
     StartDelay = 0.;
@@ -1649,6 +1661,7 @@ void ATrackLabDrive::ClearRecovery()
 void ATrackLabDrive::ReturnToPit()
 {
     CutReview();
+    Signals = {};
     ClearRecovery();
     ClearDebris();
     Paint.Reset();
@@ -1706,7 +1719,7 @@ bool ATrackLabDrive::CanService() const
     if (!bCircuit || Car.SpeedMps>.3 || Road.OffsetM<10. || Road.OffsetM>12.) return false;
     const double At = std::remainder(Road.DistanceM,Route.LengthM());
     if (At < -88. || At > 48. || FMath::Abs(FMath::UnwindRadians(Car.YawRad-Road.YawRad))>.18) return false;
-    for (const auto& W : Car.Wheels) if (W.bWheelReleased) return false;
+    if (Car.HasUnsafeWheel()) return false;
     return true;
 }
 
@@ -1715,6 +1728,7 @@ void ATrackLabDrive::StartService()
     if (!Crew || !CanService() || !Crew->Start()) return;
     InterruptLap();
     CutReview();
+    Signals = {};
     ServiceTime = 0.;
     Car.SetSpeed(0.);
     bDemo = false;
@@ -1967,7 +1981,12 @@ void ATrackLabDrive::FinishStep(double Dt)
         const double PreviousM = Road.DistanceM;
         Road = Route.Project(Car.X,Car.Y);
         if (Venue && FMath::Abs(Road.OffsetM)>Road.HalfWidth+2.25) Road.Z = Venue->SurfaceZMetres(Car.X,Car.Y);
-        if (!Recovery.Committed()) UpdateLap(PreviousM,Dt);
+        if (!Recovery.Committed())
+        {
+            if (!bScriptedBenchmark) Signals.Step(Route,Road,Car,Dt);
+            if (Signals.BlockTiming()) InterruptLap();
+            else UpdateLap(PreviousM,Dt);
+        }
     }
     PositionVehicle();
     if (!Car.Impacts.empty())
