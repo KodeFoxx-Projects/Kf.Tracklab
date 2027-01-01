@@ -124,6 +124,7 @@ bool FTrackLabTyreContacts::RunTest(const FString&)
     TestTrue(TEXT("Rear lock heats and marks the rear tyre"),
              Car.Wheels[2].LockDamage > 0. && Car.Wheels[2].TemperatureC > Car.Wheels[0].TemperatureC);
     TestTrue(TEXT("Front tyre stays unlocked"), Car.Wheels[0].LockDamage == 0.);
+    TestFalse(TEXT("No compound swaps in motion"),Car.ServiceTyres(ERaceTyre::Wet));
     const double Wear = Car.Wheels[2].Wear;
     Car.Wheels[2].bWheelReleased = true;
     Car.Advance(.1, {.8});
@@ -201,6 +202,46 @@ bool FTrackLabPairContact::RunTest(const FString&)
     return !HasAnyErrors();
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabTyreService, "TrackLab.Driving.TyreService",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabTyreService::RunTest(const FString&)
+{
+    using namespace TrackLab;
+    using T=ERaceTyre;
+    FRaceDynamics Car;
+    Car.Reset(ERaceModel::Vela);
+    TestTrue(TEXT("Formula recommendations use standing water"),Car.RecommendedTyre(.18)==T::Intermediate &&
+        Car.RecommendedTyre(.75)==T::Wet && Car.ServiceTyres(T::Intermediate));
+    Car.Reset();
+    TestTrue(TEXT("No Formula tyres on GT"),!Car.ServiceTyres(T::Intermediate) && Car.RecommendedTyre(.4)==T::Wet);
+    Car.Wheels[2].Wear=.7;
+    Car.Wheels[1].ToeRad=.02;
+    TestTrue(TEXT("Service renews all four tyres without repairing steering"),Car.ServiceTyres(T::Wet) &&
+        Car.Wheels[2].Wear==0. && Car.Wheels[1].ToeRad==.02 && Car.Wheels[3].Compound==T::Wet);
+    TestTrue(TEXT("Draining track keeps wets until four percent without automatically changing tyres"),
+        Car.RecommendedTyre(.041)==T::Wet && Car.RecommendedTyre(.04)==T::Baseline &&
+        Car.Wheels[0].Compound==T::Wet);
+    Car.Reset(ERaceModel::Ironvale);
+    TestTrue(TEXT("Reset restores standard truck tyres and only offers Wet"),
+        Car.Wheels[0].Compound==T::Baseline && Car.NextTyre(T::Baseline)==T::Wet &&
+        Car.NextTyre(T::Wet)==T::Baseline && !Car.ServiceTyres(T::Soft));
+    const auto Stop = [](T Set,double Water)
+    {
+        FRaceDynamics GT;
+        GT.Reset();
+        GT.ServiceTyres(Set);
+        for (auto& W : GT.Wheels) W.Wetness=Water;
+        GT.SetSpeed(100./3.6);
+        for (int I=0; I<1200 && GT.SpeedMps>.3; ++I) GT.Advance(GT.StepSeconds,{0.,1.});
+        return GT.SpeedMps<=.3 ? GT.DistanceM : -1.;
+    };
+    const double WetStop=Stop(T::Wet,1.), DryStop=Stop(T::Baseline,0.);
+    TestTrue(TEXT("Wet tyres shorten flooded stops and lengthen dry stops"),
+        WetStop>0. && DryStop>0. && WetStop<Stop(T::Baseline,1.) && DryStop<Stop(T::Wet,0.));
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabWetLine, "TrackLab.Driving.WetLine",
     EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
 
@@ -209,6 +250,20 @@ bool FTrackLabWetLine::RunTest(const FString&)
     using namespace TrackLab;
     FRaceRoute Route;
     FRaceWater Water;
+    auto Coast = [](double Speed, double Depth, ERaceSurface Surface = ERaceSurface::Asphalt)
+    {
+        FRaceDynamics Car;
+        Car.Reset(ERaceModel::Vela);
+        Car.SetSpeed(Speed);
+        for (auto& W : Car.Wheels) { W.Wetness=Depth; W.Surface=Surface; }
+        Car.Advance(Car.StepSeconds,{});
+        return (Speed-Car.ForwardMps)/Car.StepSeconds;
+    };
+    TestEqual(TEXT("Water drag caps independently of aero load"),Coast(45.,1.)-Coast(45.,0.),.035,1.e-8);
+    TestEqual(TEXT("Half depth, reverse: quarter resistance and opposite sign"),
+              Coast(-25.,.5)-Coast(-25.,0.),-.00875,1.e-8);
+    TestEqual(TEXT("No film resistance on grass"),Coast(25.,1.,ERaceSurface::Grass),
+              Coast(25.,0.,ERaceSurface::Grass),1.e-8);
     Water.Advance(Route.LengthM(),1.,true,0.);
     const auto Grid = Route.Sample(-12.);
     FRaceDynamics Lead;

@@ -166,7 +166,7 @@ def _glass(scene,m,car,rails,label):
            m.ink,closed=False,caps=False)
     p.text(label,m.white,lambda u,v:visor(u*1.17,.878+.129*v)+Vector((.01,0,.006)))
     for s in (-1,1):
-        p.hose([Vector(screen(1,.782*s-.776*s*u,.089+.066*u))+Vector((.018,0,.014))
+        p.wipers().hose([Vector(screen(1,.782*s-.776*s*u,.089+.066*u))+Vector((.018,0,.014))
                 for u in steps(16)],.008,m.ink)
     p.link(scene)
 

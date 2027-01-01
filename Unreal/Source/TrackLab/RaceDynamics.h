@@ -84,8 +84,17 @@ struct FRaceFloorContact
     double WorkJ = 0., SparkJ = 0.; // SparkJ is the eligible fraction of WorkJ
 };
 
+// Baseline is Medium on Formula, Standard on trucks and Hard elsewhere.
+enum class ERaceTyre { Baseline, Soft, FormulaHard, Intermediate, Wet };
+struct FRaceRubber
+{
+    double Grip, Heating, Wear, OptimumC;
+};
+
 struct FRaceWheel
 {
+    ERaceTyre Compound = ERaceTyre::Baseline;
+    FRaceRubber TyreRates() const;
     double SpinRad = 0., SteerRad = 0., TravelM = 0., LoadN = 0., SlipRatio = 0., SlipAngleRad = 0.;
     double ToeRad = 0., CamberRad = 0., RimMps = 0., DriveScale = 1., SurfaceGrip = 1.;
     double LongitudinalN = 0., LateralN = 0., DriveN = 0., BrakeN = 0.;
@@ -103,6 +112,7 @@ struct FRaceWheel
     FCrashParts Parts;
     FCrashZone Zone, PanelMount;
 
+    double WaterDragMps2(double AlongMps) const;
     double TreadFactor() const;
     double WaterFactor() const;
 };
@@ -166,6 +176,9 @@ struct FRaceDynamics
                ERaceBody Body = ERaceBody::Default);
     void SetSpeed(double Mps);
     void Repair();
+    ERaceTyre NextTyre(ERaceTyre Current) const;
+    ERaceTyre RecommendedTyre(double TrackWater) const;
+    bool ServiceTyres(ERaceTyre Set);
     double SteeringLimitRad() const;
     void Advance(double FrameSeconds, const FRaceInput& Input, const FRaceBarrier* Barriers = nullptr, int Count = 0,
                  FRaceContacts Contacts = {});

@@ -82,8 +82,8 @@ def _cab(scene, m):
         def blade(u,v):
             x,y,z = screen(s*u,v)
             return x+.023,y,z
-        cab.rod(blade(.804,.014),blade(.427,.101),.008,m.black)
-        cab.hose([blade(.095+i*.043,.081+.003*i) for i in range(18)],.009,m.ink)
+        cab.wipers().rod(blade(.804,.014),blade(.427,.101),.008,m.black)
+        cab.wipers().hose([blade(.095+i*.043,.081+.003*i) for i in range(18)],.009,m.ink)
     cab.link(scene)
 
     cockpit = Part('Harness, frame and instrument binnacle')

@@ -88,8 +88,8 @@ def _windows(scene,m):
     p.hose(rows[42],.031,m.ink,12)
     p.hose(rows[3],.019,m.ink)
     blade=[(x+.009,y,z+.013) for x,y,z in rows[12][10:27]]
-    p.hose(blade,.008,m.ink)
-    p.rod((1.106,-.246,.531),blade[8],.009,m.black)
+    p.wipers().hose(blade,.008,m.ink)
+    p.wipers().rod((1.106,-.246,.531),blade[8],.009,m.black)
     p.link(scene)
 
 

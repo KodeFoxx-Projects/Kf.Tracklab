@@ -106,7 +106,7 @@ def glass(scene,m,front,top,back,belt,height,model):
            m.black,closed=False,caps=False)
     p.text(model,m.white,lambda u,v:wind(1.12*u,.84+.093*v,.015))
     for s in (-1,1):
-        p.hose([wind(.854*s-.802*s*t,.122+.062*t,.037) for t in steps(16)],.011,m.ink)
+        p.wipers().hose([wind(.854*s-.802*s*t,.122+.062*t,.037) for t in steps(16)],.011,m.ink)
         p.rod(wind(s,0),wind(s,1),.072,m.paint,14)
         p.rod(wind(.936*s,0),wind(.936*s,1),.021,m.black)
         def side(u,t):

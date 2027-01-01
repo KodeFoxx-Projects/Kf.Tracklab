@@ -67,6 +67,12 @@ STEERING = (
 # Watch Indy at 30 Hz, switch from front to TV, end the run and review it.
 # The first recorded pose follows Enter by one frame, so the two playback
 # captures are offset by 79 - 17 - 1 frames from the live captures.
+# First rain on a fresh material map used to replace the GT with a checkerboard.
+WET_PAINT = (
+    (4, "SpaceBar", 146), (24, "shot"), (27, "V"), (83, "shot"),
+    (86, "V"), (144, "shot"), (149, "Quit"),
+)
+
 REVIEW = (
     (5, "Down"), (8, "Down"), (11, "Down"), (14, "Down"), (17, "Enter"),
     (22, "C"), (35, "shot"), (38, "C"), (49, "shot"), (52, "Escape"),
@@ -138,6 +144,16 @@ def difference(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3.
 
 
+def verify_wet_paint(frames):
+    # A patch of stock indigo bonnet in the fixed front three-quarter view.
+    # Grey fallback tiles lose the blue channel advantage even under rain fog.
+    colours = [ImageStat.Stat(frame.crop((46, 50, 66, 56))).median for frame in frames]
+    dry, wet, restored = [b - r for r, _, b in colours]
+    print("Bonnet median RGB (dry, rain, drained)", colours)
+    check(wet > 4 and min(dry, restored) > wet + 12,
+          "Expected stock paint through first rain and recovery after drying")
+
+
 def verify_review(frames):
     # Exclude HUDs on both views. Select quiet midtones on the live image
     # only, so clipping in playback cannot exclude a washed-out patch.
@@ -198,6 +214,10 @@ def verify(profile, log, sequence, size):
     count = sum(event[1] == "shot" for event in sequence)
     check(len(rows) == count, f"Expected {count} gated shot records, found {len(rows)}")
     frames = read_frames(sorted(profile.rglob("*.png")), count, size)
+    if sequence == WET_PAINT:
+        check(all(row[0] == "0" and row[4] == "1" and abs(float(row[1])) < .1 for row in rows),
+              "Wet paint comparison requires the stationary, lit GT")
+        return verify_wet_paint(frames)
     if sequence == REVIEW:
         check([row[0] for row in rows] == ["0", "0", "1", "1"] and all(row[4] == "1" for row in rows)
               and rows[2][1:4] == rows[3][1:4], "Expected two live views followed by frozen simulation")
@@ -274,6 +294,10 @@ def launch(editor, profile, log, sequence, size, persist=False):
                "-NoScreenMessages", "-NoSound", "-NoSplash", "-NoP4", "-Multiprocess",
                "-NoLiveCoding", "-NoAnalytics", f"-ModelContextProtocolPort={port}", f"-UserDir={profile}", f"-Abslog={log}",
                "-usefixedtimestep", "-fps=30" if sequence == REVIEW else "-fps=60", "-ExecCmds=" + commands(sequence)]
+    if sequence == WET_PAINT:
+        command.remove("-TrackLabMenu")
+        command[command.index("-fps=60")] = "-fps=12"
+        command.extend(("-TrackLabCamera=1", "-TrackLabHideFPS", "-TrackLabWildlifeSeed=-50"))
     if sequence == REVIEW:
         command.extend(("-TrackLabRain", "-TrackLabRival", "-TrackLabHideFPS"))
     if persist:
@@ -352,6 +376,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
     mode.add_argument("--review", action="store_true", help="compare live and replay exposure across a wet TV cut")
+    mode.add_argument("--wet-paint", action="store_true", help="check the first dry to wet GT material swap and back")
     mode.add_argument("--profiles", action="store_true", help="check driver isolation and livery reload across restarts")
     args = parser.parse_args()
     size = tuple(map(int, args.size.split("x")))
@@ -373,6 +398,8 @@ def main():
         sessions.append(("Steering", STEERING))
     if args.review:
         sessions = [("Review", REVIEW)]
+    if args.wet_paint:
+        sessions = [("WetPaint", WET_PAINT)]
     for label, sequence in sessions:
         profile = Path(tempfile.mkdtemp(prefix=f"TrackLab-Desktop-{label}-"))
         print("Isolated profile", profile, flush=True)

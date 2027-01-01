@@ -1050,7 +1050,7 @@ void ATrackLabHUD::DrawSelection(ATrackLabDrive& Run)
         Label(TEXT("and film grain on TV cameras."),188,395,16,T.Muted,330,.5f);
         Row(LensRow,21,417,334,50);
         Label(TEXT("Rain on the lens above Low effects."),188,486,16,T.Muted,326,.5f);
-        Label(bUsingPad ? TEXT("Cycle views with RB while driving.") : TEXT("Press C to cycle views while driving."),
+        Label(bUsingPad ? TEXT("RB   Cycle views, including cockpit") : TEXT("C   Cycle views, including cockpit"),
               188,510,17,T.Text,326,.5f,true);
         Row(ReturnRow,21,535,334,51,true);
     }

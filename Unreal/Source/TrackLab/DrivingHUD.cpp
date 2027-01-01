@@ -320,11 +320,12 @@ void ATrackLabHUD::DrawDriving(const ATrackLabDrive& Run)
         const bool Lost=Tire.bWheelReleased, Worn=Tire.Wear>.75;
         const bool Broken=Tire.Parts.Suspension==TrackLab::ESuspensionStage::Broken;
         const bool Bent=Tire.Parts.Suspension==TrackLab::ESuspensionStage::Bent;
+        const double Window=Tire.TemperatureC+(89.-Tire.TyreRates().OptimumC);
         const TCHAR* Health=Lost ? TEXT("Lost") : Broken ? TEXT("Broken") : Bent ? TEXT("Bent") :
             Tire.LockDamage>.1 ? TEXT("Flat spot") :
-            Worn ? TEXT("Worn") : Tire.TemperatureC<65 ? TEXT("Cold") : Tire.TemperatureC>110 ? TEXT("Hot") : TEXT("Ready");
-        const auto Colour=Lost || Broken ? T.Highlight : Bent || Worn || Tire.TemperatureC>110 || Tire.LockDamage>.1 ?
-            Orange : Tire.TemperatureC<65 ? Cyan : Green;
+            Worn ? TEXT("Worn") : Window<65 ? TEXT("Cold") : Window>110 ? TEXT("Hot") : TEXT("Ready");
+        const auto Colour=Lost || Broken ? T.Highlight : Bent || Worn || Window>110 || Tire.LockDamage>.1 ?
+            Orange : Window<65 ? Cyan : Green;
         RoundPanel((X+((I&1) ? 123 : 75))*S,(Top+10)*S,10*S,32*S,4*S,Colour);
         Ink(WheelNames[I],L,Top+6,13,20,Dim,0,true);
         if (!Lost)
@@ -335,10 +336,37 @@ void ATrackLabHUD::DrawDriving(const ATrackLabDrive& Run)
         Ink(Health,L,Top+44,14,61,Colour,0,true);
     }
     DrawRect(Rule,(X+10)*S,(Y+178)*S,188*S,S);
+    const auto Label=[&](TrackLab::ERaceTyre Set)
+    {
+        using TSet=TrackLab::ERaceTyre;
+        switch (Set)
+        {
+        case TSet::Soft: return TEXT("Soft");
+        case TSet::FormulaHard: return TEXT("Hard");
+        case TSet::Intermediate: return TEXT("Inter");
+        case TSet::Wet: return TEXT("Wet");
+        default: return Car.Chassis==TrackLab::ERaceModel::Vela ? TEXT("Medium") :
+            Car.NextTyre(Set)==TSet::Wet ? TEXT("Standard") : TEXT("Hard");
+        }
+    };
+    if (Run.ServiceTime>=0. || Run.CanService())
+    {
+        if (Run.ServiceTime>=0.)
+        {
+            Ink(FString::Printf(TEXT("In service   %.1f s"),Run.ServiceTime),X+12,Y+194,14,184,Text,0,true);
+            Ink(FString::Printf(TEXT("Fitting   %s"),Label(Run.PitTyre)),X+12,Y+216,14,184,Cyan);
+        }
+        else
+        {
+            Ink(FString::Printf(TEXT("%s   %s"),bUsingPad ? TEXT("L3") : TEXT("U / wheel"),Label(Run.PitTyre)),
+                X+12,Y+194,14,184,Cyan,0,true);
+            Ink(FString::Printf(TEXT("Suggested   %s"),Label(Car.RecommendedTyre(Run.Wetness))),
+                X+12,Y+216,14,184,Text);
+        }
+        return;
+    }
     Ink(FString::Printf(TEXT("%d RPM"),FMath::RoundToInt32(Car.EngineRpm)),X+12,Y+194,14,103,Dim,0,true);
     Ink(Run.bDemo ? TEXT("GUIDE") : TEXT("MANUAL"),X+196,Y+194,13,78,Dim,1,true);
-    Ink(Run.ServiceTime>=0. ? FString::Printf(TEXT("In service   %.1f s"),Run.ServiceTime) :
-        Run.CanService() ? FString(bUsingPad ? TEXT("D-pad right   Service") : TEXT("P   Service tyres")) :
-        Run.PartsReleased>0 ? FString::Printf(TEXT("Parts lost   %d"),Run.PartsReleased) :
-        FString(TEXT("Tyres   •   life remaining")),X+12,Y+216,14,184,Text);
+    Ink(Run.PartsReleased>0 ? FString::Printf(TEXT("Parts lost   %d"),Run.PartsReleased) :
+        FString::Printf(TEXT("%s   •   life remaining"),Label(Car.Wheels[0].Compound)),X+12,Y+216,14,184,Text);
 }

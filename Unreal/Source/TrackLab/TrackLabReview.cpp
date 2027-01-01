@@ -22,7 +22,7 @@ struct ATrackLabDrive::FReviewData
         FTransform3f Lens;
         FVector3f Origin;
         float Spin[8]{};
-        float Yaw, Fov, Width, Speed, Film;
+        float Yaw, Fov, Width, Speed, Film, BodyFilm;
         int32 Mode, Grade;
         bool bOrtho, bCut, bRaining;
         int8 WindX, WindY;
@@ -60,7 +60,7 @@ struct ATrackLabDrive::FReviewData
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Overlays;
     bool bRivalHidden = false, bCut = true;
     int32 Last = INDEX_NONE, Grade = INDEX_NONE;
-    float AppliedFilm = -1.f;
+    float AppliedFilm = -1.f, AppliedBody = -1.f;
 
     void Bind(ATrackLabDrive& Run, int32 FirstWheel)
     {
@@ -76,15 +76,15 @@ struct ATrackLabDrive::FReviewData
         if (Run.PlateFrame.IsValid()) Slots.Add(FSlot{Run.PlateFrame,INDEX_NONE});
     }
 
-    void GatherSpray(double Radius, double OtherRadius)
+    void GatherSpray(double Radius, double OtherRadius, double At)
     {
         // At most 17 batches of eight drops. Sample real recorded times even
         // at low frame rates and across a wrapped buffer, never a future pose.
         Spray.Reset(136);
-        for (int32 Tick=int32(Clock.Cursor*Clock.Hz); Tick>=0; --Tick)
+        for (int32 Tick=int32(At*Clock.Hz); Tick>=0; --Tick)
         {
             const double Born = double(Tick)/Clock.Hz;
-            const double Age = Clock.Cursor-Born;
+            const double Age = At-Born;
             if (Age>=.55) break;
             const auto Pair = Clock.Sample(Born);
             if (Frames[Pair.B].bCut && Pair.A!=Pair.B)
@@ -187,6 +187,7 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Width = CameraLens->OrthoWidth;
     Frame.Speed = float(Car.SpeedMps);
     Frame.Film = Wetness;
+    Frame.BodyFilm = BodyWater;
     Frame.bRaining = bRaining;
     D.bWet |= bRaining || Wetness>0.f;
     const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
@@ -290,7 +291,7 @@ void ATrackLabDrive::EndReview()
     D.Weather.Reset();
     if (D.Lens.IsValid()) D.Lens->Destroy();
     D.Lens.Reset();
-    D.AppliedFilm=-1.f;
+    D.AppliedFilm=D.AppliedBody=-1.f;
     if (GetWorld() && !GetWorld()->bIsTearingDown && (!Rival || IsValid(Rival))) RefreshWeather();
 }
 
@@ -333,7 +334,16 @@ void ATrackLabDrive::DrawReview(bool bSeek)
     const auto Pair = D.Clock.Sample();
     const auto& A = D.Frames[Pair.A];
     const auto& B = D.Frames[Pair.B];
-    const float T = B.bCut ? 0.f : float(Pair.Alpha);
+    // A recorded camera cut holds the whole frame. Advancing the car,
+    // wheels or blade under a stationary cockpit lens moves the eye out
+    // of its seat. Chase and overhead ignore cuts in the recorded lens.
+    const auto Cut = [this](const auto& X,const auto& Y)
+    {
+        return Y.bCut || (Review.Camera==0 && (X.Mode!=Y.Mode || X.bOrtho!=Y.bOrtho ||
+            FVector3f::DistSquared(X.Lens.GetLocation(),Y.Lens.GetLocation())>4000000.f));
+    };
+    const bool bHold = Cut(A,B);
+    const float T = bHold ? 0.f : float(Pair.Alpha);
     Review.SpeedMps = FMath::Lerp(A.Speed,B.Speed,T);
     for (int32 I=0; I<D.Slots.Num(); ++I)
     {
@@ -350,10 +360,11 @@ void ATrackLabDrive::DrawReview(bool bSeek)
             Pose.SetRotation(Pose.GetRotation()*FQuat4f(FVector3f::RightVector,FMath::Lerp(A.Spin[W],B.Spin[W],D.Visible[K] ? T : 0.f)));
         Mesh->SetWorldTransform(FTransform(Pose));
     }
-    if (D.AppliedFilm!=A.Film)
+    if (D.AppliedFilm!=A.Film || D.AppliedBody!=A.BodyFilm)
     {
         D.AppliedFilm=A.Film;
-        RefreshWeather(A.Film);
+        D.AppliedBody=A.BodyFilm;
+        RefreshWeather(A.Film,A.BodyFilm);
     }
     auto* Lens = D.Lens->GetCameraComponent();
     // Match the driving exposure even when the recorded camera changes
@@ -377,22 +388,16 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         Lens->SetOrthoNearClipPlane(80.f);
         Lens->SetOrthoFarClipPlane(180000.f);
     }
-    const auto Cut = [](const auto& X,const auto& Y)
-    {
-        return X.Mode!=Y.Mode || X.bOrtho!=Y.bOrtho || Y.bCut ||
-            FVector3f::DistSquared(X.Lens.GetLocation(),Y.Lens.GetLocation())>4000000.f;
-    };
     if ((bSeek || (D.Last!=INDEX_NONE && Pair.A!=D.Last && Cut(D.Frames[D.Last],A))) &&
         IsValid(Driver) && Driver->PlayerCameraManager) Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
     D.Last=Pair.A;
     if (Review.Camera==0)
     {
-        const float Blend = Cut(A,B) ? 0.f : T;
         FTransform3f Pose;
-        Pose.Blend(A.Lens,B.Lens,Blend);
+        Pose.Blend(A.Lens,B.Lens,T);
         D.Lens->SetActorTransform(FTransform(Pose));
-        Lens->SetFieldOfView(FMath::Lerp(A.Fov,B.Fov,Blend));
-        if (bMap) Lens->SetOrthoWidth(FMath::Lerp(A.Width,B.Width,Blend));
+        Lens->SetFieldOfView(FMath::Lerp(A.Fov,B.Fov,T));
+        if (bMap) Lens->SetOrthoWidth(FMath::Lerp(A.Width,B.Width,T));
     }
     else
     {
@@ -418,7 +423,7 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         const FTransform View = D.Lens->GetActorTransform();
         const double Dt = D.Clock.Span(Pair);
         FVector Motion = FVector::ZeroVector;
-        if (Dt>0. && !Cut(A,B))
+        if (Dt>0. && !bHold)
         {
             const FVector3f Delta = Review.Camera==0 ? B.Lens.GetLocation()-A.Lens.GetLocation() : B.Origin-A.Origin;
             Motion = (FVector(Delta)*(.01/Dt)).GetClampedToMaxSize(125.);
@@ -429,8 +434,9 @@ void ATrackLabDrive::DrawReview(bool bSeek)
             const double Facing = FVector::DotProduct(View.GetUnitAxis(EAxis::X),-Sun->GetForwardVector());
             Backlight = float(FMath::SmoothStep(.55,1.,Facing))*(1.f-.74f*A.Film);
         }
-        D.GatherSpray(Car.Spec.WheelRadius,IsValid(Rival) ? Rival->Car.Spec.WheelRadius : 0.);
+        const double WeatherTime = bHold ? FMath::Max(0.,Review.Seconds-Pair.Alpha*Dt) : Review.Seconds;
+        D.GatherSpray(Car.Spec.WheelRadius,IsValid(Rival) ? Rival->Car.Spec.WheelRadius : 0.,WeatherTime);
         Weather->DrawReviewWeather(View,Motion,FVector(A.WindX,A.WindY,0.)/16.,A.Origin.Z*.01,
-                                   Review.Seconds,A.bRaining ? 1.f : 0.f,Backlight,D.Spray);
+                                   WeatherTime,A.bRaining ? 1.f : 0.f,Backlight,D.Spray);
     }
 }

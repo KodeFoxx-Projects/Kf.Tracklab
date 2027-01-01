@@ -281,6 +281,14 @@ FRaceInput FRaceRoute::Guide(const FRaceDynamics& Car, double TargetMps, double 
         Desired = (std::min)(Desired, Limit);
     }
     double Request = 1.45 * (Desired - Speed) + .16 + 9.80665 * Road.Grade;
+    // Feed forward only the water resistance on the current loaded patches.
+    double LoadedN = 0., WaterDrag = 0.;
+    for (const auto& W : Car.Wheels)
+    {
+        LoadedN += W.LoadN + W.Ground.LoadN;
+        WaterDrag += W.LoadN * W.WaterDragMps2(Speed);
+    }
+    if (LoadedN>0.) Request += WaterDrag / LoadedN;
     if (Traction < 1.)
     {
         // Reserve lateral force on the driven axle when accelerating out of a bend.

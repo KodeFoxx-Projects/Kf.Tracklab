@@ -26,7 +26,7 @@ if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
 $content = Join-Path $root 'Unreal\Content\Inspection'
 foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
                    'Range\zwartkops_curve_afternoon_2k.uasset', 'Range\farmland_overcast_2k.uasset',
-                   'Effects\Livery.uasset', 'Effects\RacePlate.uasset', 'Effects\LensRain.uasset', 'Range\WorkshopRoad.uasset',
+                   'Effects\Livery.uasset', 'Effects\RacePlate.uasset', 'Effects\LensRain.uasset', 'Effects\WetPaint.uasset', 'Effects\WetGlass.uasset', 'Range\WorkshopRoad.uasset',
                    'Racers\Flatbed\StaticMeshes\Chassis.uasset', 'Racers\Flatbed\StaticMeshes\RatchetStrap.uasset',
                    'Racers\GT\pivots.csv', 'Racers\FunCup\pivots.csv', 'Racers\Brands\StaticMeshes\Tree.uasset')) {
     $inputPath = Join-Path $content $key

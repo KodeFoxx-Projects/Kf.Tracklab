@@ -89,6 +89,41 @@ ERaceBody BodyVariant(const FString& Id)
     return ERaceBody::Default;
 }
 
+// Centimetres in the intact shell's local frame (+X forward, -Y left).
+// Each eye clears its helmet/seat and looks below the windscreen banner.
+// Open formula cars use a high centre mount with a clear view over the hoop.
+FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id)
+{
+    switch (Model)
+    {
+    case ERaceModel::GT:
+        if (Body==ERaceBody::Volante) return {14.,-33.,111.7};
+        if (Body==ERaceBody::Mirage) return {15.5,0.,95.5};
+        return {7.,-31.7,100.5};
+    case ERaceModel::Ironvale:
+        if (Body==ERaceBody::Kessel) return {159.,-47.9,193.};
+        if (Body==ERaceBody::Boreal) return {126.,-47.9,192.5};
+        return {24.5,-47.7,218.5};
+    case ERaceModel::Vela:
+        if (Body==ERaceBody::Aster) return {11.8,0.,80.1};
+        if (Body==ERaceBody::Montier) return {7.,0.,100.};
+        return {7.5,0.,110.4};
+    case ERaceModel::FunCup: return {1.5,-26.8,113.4};
+    case ERaceModel::Clio: return {20.,-29.5,115.};
+    case ERaceModel::M2: return {14.5,-29.5,110.7};
+    case ERaceModel::Apex: return {8.,-35.8,181.5};
+    case ERaceModel::Ridgeback:
+        // The lower roofs need a forward mount clear of the steering rim.
+        if (Id==TEXT("Ridgeback")) return {9.5,0.,298.5};
+        if (Id==TEXT("Copperhead")) return {27.,0.,290.3};
+        if (Id==TEXT("Breakwater") || Id==TEXT("Thunderhead") || Id==TEXT("WildComet"))
+            return {35.,0.,280.};
+        if (Id==TEXT("Nightjar") || Id==TEXT("Sandcat")) return {7.5,0.,291.2};
+        return {8.5,0.,293.2};
+    }
+    return FVector::ZeroVector;
+}
+
 FString RacerPath(const FString& Model, const FString& Part)
 {
     return FString::Printf(TEXT("/Game/Inspection/Racers/%s/StaticMeshes/%s.%s"), *Model, *Part, *Part);
@@ -229,7 +264,7 @@ void ATrackLabDrive::BeginPlay()
     }
     bRaining = Destination.IsEmpty() ? FParse::Param(Args,TEXT("TrackLabRain")) :
         UGameplayStatics::HasOption(Options,TEXT("Wet"));
-    Wetness = bRaining ? 1.f : 0.f;
+    BodyWater = Wetness = bRaining ? 1.f : 0.f;
     bCircuit = Layout == TEXT("Indy") || Layout == TEXT("GP");
     bRivalEnabled = bCircuit && !bCrestTrial && FParse::Param(Args,TEXT("TrackLabRival"));
     Route.bGP = Layout == TEXT("GP");
@@ -490,7 +525,7 @@ void ATrackLabDrive::SelectLayout(int32 Direction)
 void ATrackLabDrive::StartTrial(bool bGuided)
 {
     // A new run starts in the chosen weather. Resume keeps the existing film.
-    if (bSelecting) Wetness = bRaining ? 1.f : 0.f;
+    if (bSelecting) BodyWater = Wetness = bRaining ? 1.f : 0.f;
     bDemo = bGuided;
     if (bGuided && !bCircuit) bBarrier = true;
     CameraMode = bGuided && !bCircuit ? 2 : 0;
@@ -507,6 +542,7 @@ void ATrackLabDrive::ShowSelection(bool bVisible)
         DriverBests.Flush();
     }
     bSelecting = bVisible;
+    if (bReady) PositionWiper();
     if (Effects) Effects->SetActorHiddenInGame(bVisible);
     RefreshWeather();
     if (Rival) Rival->SetActorHiddenInGame(bVisible);
@@ -644,6 +680,7 @@ void ATrackLabDrive::ResetRival()
         Rival->bScriptedBenchmark = bScriptedBenchmark;
         Rival->bRaining = bRaining;
         Rival->Wetness = Wetness;
+        Rival->BodyWater = BodyWater;
         Rival->SetActorHiddenInGame(bSelecting);
         // Reuse loaded geometry on ordinary restarts. LoadModel includes a reset.
         if (Rival->bReady && Rival->ModelIndex==ModelIndex) Rival->ResetRun();
@@ -687,6 +724,8 @@ void ATrackLabDrive::ResetRun()
     Signals = {};
     SweptM = 0.;
     ServiceTime = -1.;
+    PitTyre = ERaceTyre::Baseline;
+    bTyreOnRelease = false;
     if (Crew) Crew->Hide();
     WildlifeEye = FVector::ZeroVector;
     AerialTime = -1.;
@@ -912,6 +951,24 @@ FRaceInput ATrackLabDrive::Controls()
                               bSpace || (bPad && bHandbrake));
 }
 
+FQuat ATrackLabDrive::BladeRotation(double Sweep)
+{
+    // GT spindle normal and spring angle fitted to gt_body.py's bowed pane.
+    // The full stroke is 45 degrees. The pressure arm leans in by 4.61 degrees.
+    const double Lean = -Sweep*(1.42+Sweep*(1.53+1.66*Sweep));
+    return FQuat(FVector(.5,0.,.866025403784439),FMath::DegreesToRadians(45.*Sweep))*
+           FQuat(FVector::RightVector,FMath::DegreesToRadians(Lean));
+}
+
+void ATrackLabDrive::PositionWiper()
+{
+    if (const auto* Blade = Visuals.Find(TEXT("Wiper")))
+    {
+        const FQuat Rotation = ChassisFrame.GetRotation()*BladeRotation(WiperSweep());
+        Blade->Mesh->SetWorldLocationAndRotation(ChassisFrame.TransformPosition(Blade->Centre),Rotation);
+    }
+}
+
 void ATrackLabDrive::PositionVehicle()
 {
     if (bCircuit || Workshop)
@@ -930,8 +987,9 @@ void ATrackLabDrive::PositionVehicle()
     const double Pitch = Car.PitchRad+(Workshop ? Workshop->JointPitchRad : 0.);
     const FRotator Attitude(RoadPitch+Degrees(Pitch),Heading.Yaw,RoadRoll+Degrees(Car.RollRad));
     const FVector Chassis = Origin + FVector(0,0,100.*Car.HeaveM);
-    Paint.Position(FTransform(Attitude,Chassis),Workshop!=nullptr);
-    PositionGraphics(FTransform(Attitude,Chassis));
+    ChassisFrame = FTransform(Attitude,Chassis);
+    Paint.Position(ChassisFrame,Workshop!=nullptr);
+    PositionGraphics(ChassisFrame);
     const FQuat Down(FVector::RightVector,UE_DOUBLE_HALF_PI);
     if (AmbientShadows.Num()==5)
     {
@@ -977,6 +1035,8 @@ void ATrackLabDrive::PositionVehicle()
     Pose(TEXT("HurtBody"),!bSplit && Front==EBodySkin::Dented,bRight);
     Pose(TEXT("WreckBody"),!bSplit && Front==EBodySkin::Torn,bRight);
     const bool bScreen = Front==EBodySkin::Torn && Visuals.Contains(TEXT("WreckGlass"));
+    PositionWiper();
+    Pose(TEXT("ParkedWipers"),true);
     Pose(TEXT("Glass"),!bScreen);
     Pose(TEXT("WreckGlass"),bScreen,bRight);
     const auto LampL = Car.Wheels[0].Parts.Lamp, LampR = Car.Wheels[1].Parts.Lamp;
@@ -1257,12 +1317,23 @@ void ATrackLabDrive::PositionCamera()
     UCameraComponent* Lens = Camera->GetCameraComponent();
     const bool bAerial = CameraMode==4 && !Workshop && !bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked();
     const bool bWasAerial = Lens->ProjectionMode==ECameraProjectionMode::Orthographic;
+    const bool bPreviousCockpit = bCockpit;
+    bCockpit = CameraMode==CockpitMode && !bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked();
+    if ((bAerial!=bWasAerial || bCockpit!=bPreviousCockpit) && Driver && Driver->PlayerCameraManager)
+        Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
     if (bAerial!=bWasAerial)
     {
-        if (Driver && Driver->PlayerCameraManager)
-            Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
         Lens->SetProjectionMode(bAerial ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
         Lens->bOverrideAspectRatioAxisConstraint = bAerial;
+    }
+    if (bCockpit)
+    {
+        RefreshBroadcast();
+        const FVector Eye = ChassisFrame.TransformPosition(CockpitEye(Model,Car.BodyVariant,CarId));
+        const FQuat Look = ChassisFrame.GetRotation()*FRotator(-3.,0.,0.).Quaternion();
+        Camera->SetActorLocationAndRotation(Eye,Look);
+        Lens->SetFieldOfView(90.f);
+        return;
     }
     if (bAerial)
     {
@@ -1600,7 +1671,7 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     if (Driver->WasInputKeyJustPressed(EKeys::R) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top))
         WorkshopDrive(Workshop);
     if (Driver->WasInputKeyJustPressed(EKeys::C) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder))
-        CameraMode = CameraMode == 0 ? 1 : CameraMode == 1 ? 3 : 0;
+        CameraMode = CameraMode == 0 ? 1 : CameraMode == 1 ? 3 : CameraMode == 3 ? CockpitMode : 0;
     if (Driver->WasInputKeyJustPressed(EKeys::V) || Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Up))
         Workshop->SetTestWater(Workshop->TestWater==0.f);
     Workshop->ApplySurface(Car,FMath::Min(double(DeltaSeconds),.1));
@@ -1704,6 +1775,8 @@ void ATrackLabDrive::ReturnToPit()
     Road = Route.Sample(5.,11.);
     LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
+    PitTyre = ERaceTyre::Baseline;
+    bTyreOnRelease = false;
     Car.FrontPanels = Mounts;
     for (auto& Panel : Car.FrontPanels) Panel.Reset();
     Route.ApplySurface(Car,&TrackWater);
@@ -1763,6 +1836,10 @@ void ATrackLabDrive::StartService()
     Signals = {};
     ServiceTime = 0.;
     Car.SetSpeed(0.);
+    // The drivetrain is suspended until pit exit. Release the incoming torque
+    // and throttle blip so the tachometer and engine mix settle at idle.
+    Car.EngineRpm = Car.Spec.IdleRpm;
+    for (auto& Wheel : Car.Wheels) Wheel.DriveN = 0.;
     bDemo = false;
     LastInput = {};
     Status = TEXT("Pit stop");
@@ -1779,12 +1856,7 @@ void ATrackLabDrive::Service(float DeltaSeconds)
     Crew->Sample(Pose,Car,FMath::Min(1.,ServiceTime/Duration),CarId);
     if (Previous < .65*Duration && ServiceTime >= .65*Duration)
     {
-        for (auto& W : Car.Wheels)
-        {
-            W.Pickup = {};
-            W.Wear = W.LockDamage = W.FlatSpotRad = W.SlipWorkJ = 0.;
-            W.TemperatureC = 80.;
-        }
+        Car.ServiceTyres(PitTyre);
         UE_LOG(LogTemp,Display,TEXT("TrackLabService fitted=4 wear=%.3f pickup=%.3f"),Car.Wheels[0].Wear,Car.Wheels[0].Pickup.Total());
         PositionVehicle();
     }
@@ -1828,19 +1900,38 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     }
     else if (!bSelecting && (FApp::HasFocus() || FApp::IsUnattended()) &&
              Driver->WasInputKeyJustPressed(EKeys::G) && RequestRecovery()) return;
-    if (!bTow && !bScriptedBenchmark && ServiceTime<0. && (Driver->WasInputKeyJustPressed(EKeys::P) ||
-        Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) StartService();
+    if (!bTow && !bScriptedBenchmark && ServiceTime<0. && !bSelecting && CanService())
+    {
+        // Wait for a solitary L3 release. Either press order of L3+R3
+        // belongs to diagnostics. P still starts service in one action.
+        const auto& Left = EKeys::Gamepad_LeftThumbstick;
+        const auto& Right = EKeys::Gamepad_RightThumbstick;
+        if (Driver->WasInputKeyJustPressed(Left)) bTyreOnRelease = true;
+        if (Driver->IsInputKeyDown(Right) || Driver->WasInputKeyJustPressed(Right)) bTyreOnRelease = false;
+        if (Driver->WasInputKeyJustPressed(EKeys::U) || Driver->WasInputKeyJustPressed(EKeys::MouseScrollUp) ||
+            Driver->WasInputKeyJustPressed(EKeys::MouseScrollDown) ||
+            (bTyreOnRelease && Driver->WasInputKeyJustReleased(Left))) PitTyre = Car.NextTyre(PitTyre);
+        if (!Driver->IsInputKeyDown(Left)) bTyreOnRelease = false;
+        if (Driver->WasInputKeyJustPressed(EKeys::P) ||
+            Driver->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) StartService();
+    }
+    else if (ServiceTime<0.)
+    {
+        bTyreOnRelease = false;
+        PitTyre = Car.Wheels[0].Compound;
+    }
     if (ServiceTime>=0.)
     {
         StopRumble();
-        if (Rival) AdvanceSession(FMath::Min(double(DeltaSeconds),.1),true);
+        // A service stop freezes the player chassis, not the rain or road.
+        AdvanceSession(FMath::Min(double(DeltaSeconds),.1),true);
         Service(DeltaSeconds);
         return;
     }
     if (!bTow && !bScriptedBenchmark && (Driver->WasInputKeyJustPressed(EKeys::C) ||
         Driver->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder)))
     {
-        CameraMode = (CameraMode+1)%5;
+        CameraMode = (CameraMode+1)%(CockpitMode+1);
         PositionCamera();
     }
     if (!bTow && !bScriptedBenchmark && Driver->WasInputKeyJustPressed(EKeys::H)) bGuide = !bGuide;
@@ -1931,14 +2022,20 @@ float ATrackLabDrive::DisplayWetness() const
     return Wetness;
 }
 
-void ATrackLabDrive::RefreshWeather(float OverrideFilm)
+float ATrackLabDrive::DisplayBodyWater() const
+{
+    return Workshop || bSelecting ? DisplayWetness() : BodyWater;
+}
+
+void ATrackLabDrive::RefreshWeather(float OverrideFilm, float OverrideBody)
 {
     const float Film = OverrideFilm>=0.f ? OverrideFilm : DisplayWetness();
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Film);
     if (!bCircuit) return;
     UpdateCircuitSun(Film);
-    UpdateRainFinish(Film);
-    if (Rival) Rival->UpdateRainFinish(Film);
+    const float Water=OverrideBody>=0.f ? OverrideBody : DisplayBodyWater();
+    UpdateRainFinish(Water);
+    if (Rival) Rival->UpdateRainFinish(Water);
 }
 
 void ATrackLabDrive::UpdateCircuitSun(float Film)
@@ -1971,7 +2068,17 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
         Venue ? Venue->Contacts() : FRaceContacts{};
     const float PreviousWetness = Wetness;
     Wetness = FMath::FInterpConstantTo(Wetness,bRaining ? 1.f : 0.f,float(Dt),.28f);
+    // A passing shower coats the panels quickly. Airflow clears the beads
+    // faster at speed, while the tyre-contact film follows its own model.
+    const float PreviousBody = BodyWater;
+    const float Drain = .24f+.23f*FMath::SmoothStep(4.f,74.f,float(Car.SpeedMps));
+    BodyWater = FMath::FInterpConstantTo(BodyWater,bRaining ? 1.f : 0.f,float(Dt),bRaining ? .87f : Drain);
     if (Wetness != PreviousWetness) RefreshWeather();
+    else if (bCircuit && BodyWater!=PreviousBody)
+    {
+        UpdateRainFinish(BodyWater);
+        if (Rival) Rival->UpdateRainFinish(BodyWater);
+    }
     if (bCircuit)
     {
         TrackWater.Advance(Route.LengthM(),Wetness,bRaining,Dt);
@@ -1979,6 +2086,7 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
         SweptM = Car.DistanceM;
     }
     else for (auto& W : Car.Wheels) W.Wetness = Wetness;
+    if (bInService && !Rival) return;
     if (bCircuit && Venue) Venue->NearbyBarriers(Car,Barriers);
     if (!Rival)
     {
@@ -1989,6 +2097,7 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     Route.ApplySurface(Rival->Car,&TrackWater,Rival->Car.DistanceM-Rival->SweptM);
     Rival->SweptM = Rival->Car.DistanceM;
     Rival->Wetness = Wetness;
+    Rival->BodyWater = BodyWater;
     Rival->bRaining = bRaining;
     Venue->NearbyBarriers(Rival->Car,Rival->Barriers);
     const FRaceInput Other = Rival->Brain.Controls(Route,Rival->Car,Rival->Road,Car,Road,Dt);

@@ -5,6 +5,24 @@ import unreal as u
 # UV1 the XY radius in view fractions, vertex RGB the ageing, tail and shape.
 # Colourless water deflects the image and concentrates light on one edge.
 BEND = """
+// Reserved negative radius identifies the swept blade. Coordinates run
+// from the spindle out along the shoe, in units of glass height.
+if (RadiusUV.x < 0.)
+{
+    float along = BeadXY.x;
+    float crosswise = BeadXY.y;
+    float aa = max(.0012,fwidth(crosswise)*.7);
+    float arch = .012*sin(3.14159*saturate((along-.17)/.93));
+    float rubber = max(max(.17-along,along-1.10),abs(crosswise)-.006);
+    float steel = max(max(.21-along,along-1.07),abs(crosswise-arch)-.005);
+    float arm = max(along-.64,abs(crosswise-.027+.023*along)-.009);
+    float joint = length(float2((along-.62)*.56,crosswise-.010))-.015;
+    float d = min(min(rubber,steel),min(arm,joint));
+    float edge = smoothstep(-aa*1.7,-aa*.4,d);
+    float gloss = smoothstep(-.003,.003,crosswise-arch);
+    float value = .002+.008*gloss+.022*edge;
+    return float4(0.,0.,-1.-value,1.-smoothstep(-aa,aa,d));
+}
 float2 p = BeadXY;
 float tail = max(0.,-p.y);
 float trail = Frame.g*8.;
@@ -25,6 +43,7 @@ return float4(displacement,response,Frame.r*max(dome*.80,film*.45));
 """
 
 SHADE = """
+if (Optics.z < -1.) return float3(.82,.92,1.)*(-1.-Optics.z);
 float gain = max(0.,Optics.z);
 float loss = min(0.,Optics.z);
 float3 reflected = float3(.84,.93,1.) * gain;

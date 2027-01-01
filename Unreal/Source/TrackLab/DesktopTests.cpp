@@ -11,6 +11,38 @@
 #include "InputCoreTypes.h"
 #include "UnrealClient.h"
 #include "TimerManager.h"
+#include "GlassWiper.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrackLabWiper, "TrackLab.Driving.GlassWiper",
+    EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FTrackLabWiper::RunTest(const FString&)
+{
+    using TrackLab::Glass::FWiper;
+    TestTrue(TEXT("Aster has a canopy despite its shared Formula chassis"),
+        ATrackLabDrive::HasScreen(TEXT("GT")) && ATrackLabDrive::HasScreen(TEXT("Aster")) &&
+        !ATrackLabDrive::HasScreen(TEXT("Vela")) && !ATrackLabDrive::HasScreen(TEXT("Montier")));
+    FWiper Blade, Hitch;
+    Blade.Step(.34f,true);
+    TestTrue(TEXT("First pass clears only the swept blade span"),
+        Blade.Amount(.7f*std::cos(Blade.Angle),.7f*std::sin(Blade.Angle))==0.f &&
+        Blade.Amount(-.6f,.2f)==1.f && Blade.Amount(0.f,.1f)==1.f && Blade.Refill(-1.)==1.f);
+    Blade.Step(.34f,true);
+    TestTrue(TEXT("Rain refills the wiped glass"),Blade.Refill(.5)>.2f && Blade.Refill(.5)<.22f);
+    Blade.Step(.68f,true);
+    Hitch.Step(float(FWiper::Period),true);
+    TestEqual(TEXT("One long frame includes the return stroke"),Hitch.Refill(.5),Blade.Refill(.5),1.e-5f);
+    Hitch.Step(.02f,false);
+    TestTrue(TEXT("Switching off at park never starts another stroke"),Hitch.IsParked());
+    Blade.Step(.4f,true);
+    Blade.Step(.2f,false);
+    TestFalse(TEXT("Switching off mid-pass never teleports the blade"),Blade.IsParked());
+    Blade.Step(2.f,false);
+    TestTrue(TEXT("Dry return parks and remains clear"),Blade.IsParked() &&
+        Blade.Angle==FWiper::ParkAngle && Blade.Refill(.5)==0.f);
+    return !HasAnyErrors();
+}
 
 // S and pad B request reverse, but neither should shift during forward braking.
 static_assert(!TrackLab::FRaceInput::Driver(2.894,0.,true,0.,0.,false).bReverse);

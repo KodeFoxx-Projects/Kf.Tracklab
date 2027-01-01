@@ -81,6 +81,10 @@ public:
     FString CarId;
     FString Status;
     int32 CameraMode = 0;
+    static constexpr int32 CockpitMode = 5;
+    bool CockpitActive() const { return bCockpit; }
+    static bool HasScreen(const FString& Id) { return Id!=TEXT("Vela") && Id!=TEXT("Montier"); }
+    bool CabinActive() const { return bCockpit && HasScreen(CarId); }
     int32 BroadcastEra = 0; // Clean, 80s, 90s, 2000s
     int32 TapeStrength = 1; // Subtle, Classic, Worn
     bool bReduceMotion = false;
@@ -123,8 +127,11 @@ public:
     TrackLab::FRaceWater TrackWater;
     double SweptM = 0.;
     bool bRaining = false;
+    bool RainOnVehicle() const { return bRaining && !Workshop; }
     bool bSelecting = false;
     double ServiceTime = -1.;
+    TrackLab::ERaceTyre PitTyre = TrackLab::ERaceTyre::Baseline;
+    bool bTyreOnRelease = false;
     const ATrackLabPitCrew* ActiveCrew() const { return ServiceTime>=0. && !Workshop ? Crew.Get() : nullptr; }
     bool CanService() const;
 
@@ -177,6 +184,8 @@ private:
     UPROPERTY() TArray<TObjectPtr<UDecalComponent>> AmbientShadows;
     FVector WildlifeEye = FVector::ZeroVector;
     bool bWatchWildlife = false;
+    bool bCockpit = false;
+    FTransform ChassisFrame = FTransform::Identity;
     bool bGroundCheck = false;
     UPROPERTY() TObjectPtr<ATrackLabRecoveryRig> RecoveryRig;
     bool bAwaitRecoveryRelease = false;
@@ -206,7 +215,9 @@ private:
     TObjectPtr<UTextureCube> RainSky;
     float DryScattering = 0.f, DryAnisotropy = 0.f;
     float DisplayWetness() const;
-    void RefreshWeather(float OverrideFilm = -1.f);
+    float BodyWater = 0.f;
+    float DisplayBodyWater() const;
+    void RefreshWeather(float OverrideFilm = -1.f, float OverrideBody = -1.f);
     void UpdateCircuitSun(float Film);
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;
@@ -239,6 +250,12 @@ private:
         float Base, Coat;
     };
     TArray<FRainFinish> RainFinishes;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> WetPaintMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> WetGlassMaterial;
+    UPROPERTY(Transient) TMap<TObjectPtr<UMaterialInterface>,TObjectPtr<UMaterialInstanceDynamic>> WetSurfaces;
+    bool bWetSurfaces = false;
+    void LoadWetMaterials();
+    void UseWetSurfaces(bool bWet);
     void UpdateRainFinish(float Film);
     void LoadPaint();
     void RestoreGraphics();
@@ -268,6 +285,9 @@ private:
     void PositionCamera();
     struct FLensState;
     TSharedPtr<FLensState> LensState;
+    float WiperSweep() const;
+    static FQuat BladeRotation(double Sweep);
+    void PositionWiper();
     void UpdateLensDrops(float Seconds);
     void HideLensDrops(bool bClear=false);
     void Contact(const TrackLab::FRaceImpact& Hit);

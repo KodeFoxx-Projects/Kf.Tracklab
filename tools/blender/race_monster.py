@@ -218,7 +218,7 @@ def _cab(scene,m,name,front,rear,h,cap):
     p.box((.612,0,2.55),(.483,1.713,.138),m.black,.034)
     for s in (-1,1):
         p.rod(wind(s,0),wind(s,1),.064,m.paint,14)
-        p.hose([wind((.856-.799*u)*s,.118+.046*u,.026) for u in steps(10)],.011,m.black)
+        p.wipers().hose([wind((.856-.799*u)*s,.118+.046*u,.026) for u in steps(10)],.011,m.black)
         def side(t,u):
             return back+(wind(s,t)[0]-back)*u,wind(s,t)[1],z0+(z1-z0)*t
         p.loft([[side(t,u) for u in steps(12)] for t in steps(9)],

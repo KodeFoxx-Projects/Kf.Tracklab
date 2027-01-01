@@ -104,7 +104,7 @@ def _screen(scene,m):
                  ((-1.799+1.089*t,.771-.155*t,.836+.427*t),
                   (-.859+.22*t,.771-.155*t,.836+.427*t))] for t in steps(12)],
                m.paint,closed=False,caps=False,flip=s>0)
-        p.hose([glass(1,s*(.893-.882*t),.112+.049*t,.022) for t in steps(12)],.009,m.ink)
+        p.wipers().hose([glass(1,s*(.893-.882*t),.112+.049*t,.022) for t in steps(12)],.009,m.ink)
     p.loft([[glass(1,1.89*u-.945,t,.011) for u in steps(26)] for t in (.744,.981)],
            m.black,closed=False,caps=False)
     p.text('VOLANTE RS',m.white,lambda u,v:glass(1,u*1.194,.855+.131*v,.019))

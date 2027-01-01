@@ -110,7 +110,6 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         const auto& W = Car.Wheels[I];
         // Follow the current fade-in and the dry Workshop override. Falling
         // rain can stop before the tyres dry, so Tick gates the patter separately.
-        C.Rain += .25 * Unit(W.Wetness);
         const int32 S = I % 2;
         const bool bPaved = W.Surface == ERaceSurface::Asphalt || W.Surface == ERaceSurface::Kerb;
         if (W.bWheelReleased)
@@ -644,11 +643,11 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     const bool bSix = Id == TEXT("Vela") || Id == TEXT("Ironvale") || Id == TEXT("M2") ||
                       Id == TEXT("Kessel") || Id == TEXT("Boreal") || Id == TEXT("Montier") || Id == TEXT("Aster");
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
-    // All four cameras are exterior, including the hood view.
-    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, false, Volume * .01);
-    // Vela and Montier have no roof. Aster shares their chassis but has a canopy.
-    if (!Source->bRaining) Mix.Rain = 0.; // Wet tyre spray continues independently.
-    else if (Id == TEXT("Vela") || Id == TEXT("Montier")) Mix.Rain *= .45;
+    // Keep the hood and open single-seaters on the exterior microphone.
+    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CabinActive(), Volume * .01);
+    // Falling rain follows the weather. Tyre spray follows each contact patch,
+    // including the Workshop's water film and wet patches after the rain.
+    if (Source->RainOnVehicle()) Mix.Rain = Source->HasScreen(Id) ? 1. : .45;
     if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
     {
         for (int32 S=0; S<2; ++S)

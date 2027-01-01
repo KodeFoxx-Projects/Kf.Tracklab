@@ -689,7 +689,12 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
         }
         if (auto* Material=LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/Inspection/Range/WorkshopRoad.WorkshopRoad"),nullptr,LOAD_Quiet|LOAD_NoWarn))
+        {
+#if WITH_EDITOR
+            Material->EnsureIsComplete();
+#endif
             Surface->SetMaterial(1,Material);
+        }
         Surface->CreateDynamicMaterialInstance(1);
         if (auto* Paint = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Inspection/Effects/Tread.Tread"),
                                                        nullptr,LOAD_Quiet|LOAD_NoWarn))

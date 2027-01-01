@@ -28,7 +28,8 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Switch car | LB | Tab |
 | Switch Indy / GP and restart | D-pad down | L |
 | Toggle rain | D-pad up | V |
-| Pit service when stopped in the lane | D-pad right | P |
+| Cycle tyres at a service stop (newer builds) | Press and release L3 alone | U or mouse wheel |
+| Start service when stopped by the garages | D-pad right | P |
 | Request recovery while driving a circuit manually | Menu → Call flatbed | G |
 | Skip recovery once the car stops | A | Space |
 | Pause | Menu | Esc |
@@ -36,6 +37,18 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 | Start or end a workshop test | Menu | F5 |
 | Diagnostics | Press both sticks | F6 |
 | Switch diagnostics between overview and impact data | Press and release R3 alone | I |
+
+## Cameras, rain and pit service
+
+In **Windows Preview 4 (`2791931`) and later**, start in chase view at Brands Hatch. Press **C** or **RB** to cycle through front three-quarter, trackside TV, bonnet and aerial views. Choose **Sunshine** or **Rain** before starting. During a drive, **V** or **D-pad up** starts or stops the rain. The road takes time to dry.
+
+Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80s TV. Reduced motion removes driving blur and TV grain.
+
+On Indy or GP, enter the pit lane to the right of the start straight. Stop parallel to the track beside the garages near the timing line. Press **P** or **D-pad right** for a seven-second tyre change. The stop interrupts the current lap. Wait for your driving view to return before switching camera or weather. For a missing wheel or broken suspension, call the flatbed instead.
+
+In **newer builds**, press **C** or **RB** once more after aerial for the sixth view, **cockpit**. Under **Settings → Cameras → Drops**, each driver can turn lens beads on or off. Low effects quality, aerial view and pit service hide the beads. Neither setting changes road water, spray or automatic wipers. Open cars without a windscreen have no wiper.
+
+Before requesting service, look for the tyre choice on the right. Close diagnostics or frame-rate options if they cover it. Press **U**, scroll the wheel or press and release **L3** alone to cycle the available compounds. The crew fits the selected compound even if **Suggested** lists a different one. Check your choice before pressing **P** or **D-pad right**. Moving out of the service area cancels the selection.
 
 ## Read the driving display
 
@@ -50,8 +63,6 @@ On Indy or GP, pause and choose **Finish or restart**. **Finish this lap** waits
 Select **Review** to watch the last 20 seconds of driving, or the available portion of a shorter run. **A** or **Space** pauses or resumes. Left and right step two seconds and pause. **RB** or **C** switches between the recorded view, chase and overhead. **B** or **Esc** returns to results. Retry starts a fresh session. Review reconstructs rain and tyre spray from recorded conditions. It is silent, omits loose debris and is discarded when the run resets.
 
 Your manual best is separate from session times. A valid lap must be under your control from line to line in stable dry or wet conditions. Changing control or going through the pits breaks that attempt. Records are separate for each driver, vehicle, layout revision, weather and traffic setting. The game saves improvements when you pause, reset or exit normally. If you see **Unsaved**, check the driver folder is writable before changing cars or exiting.
-
-Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80s TV. Reduced motion removes driving blur and TV grain.
 
 ## Drivers and paint
 
@@ -73,8 +84,6 @@ While driving Indy or GP yourself, press **G** or pause and choose **Call flatbe
 
 While driving, **M** toggles mute and `[` and `]` change the volume in five-point steps. **Settings** keeps **Volume** and **Sound** separate. Raising the volume leaves mute engaged. The active driver keeps these settings across cars.
 
-Select **Settings → Cameras → Drops** to enable or disable rain beads on the lens for the current driver. Low effects hides them. This choice leaves road water and spray unchanged.
-
 Select **Settings** to change the theme or FPS counter. Choose **Controller** to set **Rumble** (off by default), then choose **Axis** to tune steering, LT or RT. **Dead zone** ignores movement near rest. **Full at** sets the travel needed for maximum input. A **Curve** above 1 softens small inputs. Use **Measure drift** with the control released for two seconds, then review and apply the suggestion or press Back. **Reset this axis** leaves the other two controls alone. This local profile applies across pads.
 
 If the controller disconnects while driving, reconnect it, centre the stick and release the triggers and buttons before resuming. The keyboard can take over.
@@ -87,7 +96,7 @@ Choose **Track**, enlarge a layout, then press **E** or gamepad **X** to open a 
 
 Open **Road** and focus **Timing line** on a closed layout with a grid. Click the road or use Left/Right for 10 m steps. Hold Shift or LT for 1 m. Space or X sets the line at the selected point. Delete or Y returns to automatic placement. Turn numbers start after the line. Straight control points remain selectable.
 
-In a test drive, **V** or D-pad Up switches between dry and a fixed water film and restarts timing. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
+Preview 4 workshop tests are dry. In newer builds, **V** or **D-pad up** switches the test road between dry and a fixed water film without falling rain. Changing the surface restarts timing. Complete a warm-up before the first timed crossing. A reverse or shortcut invalidates the run. Test times stay in the current drive.
 
 The corner markers select the control points of the current design. Use **Draw** to place new points. Click the first point to close a loop. Right-drag to pan and use the wheel to zoom. **Fit** or **Home** brings the whole circuit back. **Position** edits the coordinates, **Road** edits the shared width and **Move** offers radius, elevation, banking and local width. Hold **Shift** or **LT** for fine adjustment.
 

@@ -191,8 +191,8 @@ def _greenhouse(scene, m):
     p.loft([[screen(1.87*u-.935,t,.006) for u in steps(36)] for t in (.742,.973)],
            m.black,closed=False,caps=False)
     p.text('TRACKLAB',m.white,lambda u,v:screen(1.07*u,.861+.148*v,.011))
-    p.hose([screen(-.624+u*1.082,.139+.13*u,.014) for u in steps(18)],.008,m.ink)
-    p.rod(screen(.662,.05,.024),screen(-.131,.207,.026),.008,m.black)
+    p.wipers().hose([screen(-.624+u*1.082,.139+.13*u,.014) for u in steps(18)],.008,m.ink)
+    p.wipers().rod(screen(.662,.05,.024),screen(-.131,.207,.026),.008,m.black)
     p.link(scene)
 
 

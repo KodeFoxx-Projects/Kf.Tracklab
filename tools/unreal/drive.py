@@ -55,7 +55,7 @@ def prepare(editor, cars, flags, profile):
     materials = (profile / "Effects.log").read_text(encoding="utf-8-sig", errors="replace")
     if "Failed to compile Material" in output + materials:
         raise SystemExit("Material compilation failed. Inspect Prepare.log and Effects.log.")
-    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer", "Livery", "RacePlate", "LensRain"):
+    for effect in ("Rain", "Spark", "Mist", "Chip", "Tread", "Skid", "Transfer", "Livery", "RacePlate", "LensRain", "WetPaint", "WetGlass"):
         if f"TrackLabEffects material /Game/Inspection/Effects/{effect}.{effect}" not in materials:
             raise SystemExit(f"Missing generated effect {effect}. See Effects.log.")
     if "TrackLabRange ready" not in output:
@@ -104,7 +104,7 @@ def main():
     parser.add_argument("--car", choices=CARS, default="GT")
     parser.add_argument("--prepare", action="store_true", help="generate GT, selected car, scene and the required CC0 materials")
     parser.add_argument("--all-cars", action="store_true", help="prepare the entire available fleet")
-    parser.add_argument("--camera", choices=("chase", "front", "tv", "hood", "aerial"), default="chase")
+    parser.add_argument("--camera", choices=("chase", "front", "tv", "hood", "aerial", "cockpit"), default="chase")
     parser.add_argument("--clean", action="store_true", help="hide instruments and FPS for photography")
     parser.add_argument("--diagnostics", action="store_true")
     parser.add_argument("--rain", action="store_true", help="start with wet tyres, spray and a wet surface")
@@ -172,7 +172,7 @@ def main():
             (content / "Racers" / name / "pivots.csv").is_file() for name in ("GT",args.car)):
         parser.error("Generate content first with --prepare or --all-cars.")
     log = profile / "Drive.log"
-    camera = ("chase", "front", "tv", "hood", "aerial").index(args.camera)
+    camera = ("chase", "front", "tv", "hood", "aerial", "cockpit").index(args.camera)
     flags.extend([f"-abslog={log}", f"-TrackLabCar={args.car}", f"-TrackLabCamera={camera}"])
     if args.clean or (automatic and not args.benchmark):
         flags.append("-TrackLabHideFPS")

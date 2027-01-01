@@ -97,6 +97,90 @@ return lerp(lerp(Coat,Stripe,masks.x),Accent,masks.y);
 """
 
 
+# Static local centimetres keep droplets attached through steering, impacts and TV cuts.
+# Evaluate only one jittered 3D cell. Maximum radius + jitter < .5, so no tile clips.
+# Compute derivatives before the branch. Suppress distant and unresolved highlights.
+BEADS = """
+float3 p = Panel * float3(.72,.72,.56);
+float3 dx = ddx(p), dy = ddy(p);
+[branch] if (RainBeads <= 0. || DepthCM >= 1350.) return float4(0.,0.,0.,0.);
+// Tilt the cells so a flat roof or door never rides a dry grid boundary.
+const float3 axis = float3(.76321770,-.32289437,.55967667);
+const float3x3 tilt = float3x3(axis,axis.zxy,axis.yzx);
+p = mul(tilt,p);
+float3 cell = floor(p);
+float3 h = frac(cell*float3(.1031,.1030,.0973));
+h += dot(h,h.yzx+33.33);
+h = frac((h.xxy+h.yzz)*h.zyx);
+float size = frac(dot(h,float3(9.17,5.87,3.71)));
+float radius = .112+.182*size*size;
+float3 q = (p-cell-.5-(h-.5)*.394)/radius;
+float r2 = dot(q,q);
+float width = sqrt(min(dot(dx,dx),dot(dy,dy))) / radius;
+float amount = saturate(RainBeads);
+float density = smoothstep(0.,.20,amount-saturate(.90-size)*.80);
+float weight = density * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
+float fringe = clamp(width*.45,.09,.65);
+float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
+return float4(mul(q,tilt)*float3(.67,.67,.52)*wet, wet);
+"""
+
+
+def car_finish(name,node,link,output,local,colour):
+    # Project the local water slope into the existing mesh tangents. Outside
+    # a bead the normal remains (0,0,1), preserving smooth authored surfaces.
+    pins = []
+    for key in ('Panel','RainBeads','DepthCM'):
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name',key)
+        pins.append(pin)
+    field = node(u.MaterialExpressionCustom,-370,940,inputs=pins,code=BEADS,
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT4)
+    link(local,field,'Panel')
+    link(node(u.MaterialExpressionScalarParameter,-805,940,
+              parameter_name='RainBeads',default_value=0.),field,'RainBeads')
+    link(node(u.MaterialExpressionPixelDepth,-820,1120),field,'DepthCM')
+    slope = node(u.MaterialExpressionComponentMask,-80,930,r=True,g=True,b=True,a=False)
+    wet = node(u.MaterialExpressionComponentMask,200,730,r=False,g=False,b=False,a=True)
+    link(field,slope)
+    link(field,wet)
+    tangent = node(u.MaterialExpressionTransform,150,920,
+                   transform_source_type=u.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                   transform_type=u.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+    link(slope,tangent)
+    xy = node(u.MaterialExpressionComponentMask,400,940,r=True,g=True,b=False,a=False)
+    link(tangent,xy)
+    vector = node(u.MaterialExpressionAppendVector,590,950)
+    link(xy,vector,'A')
+    link(node(u.MaterialExpressionConstant,400,1120,r=1.),vector,'B')
+    normal = node(u.MaterialExpressionNormalize,800,950)
+    link(vector,normal)
+    output(normal,props.MP_NORMAL)
+    output(colour,props.MP_BASE_COLOR)
+    glass = name=='WetGlass'
+    if glass:
+        # Keep the cabin legible. The pane retains its authored alpha, with
+        # only a small increase at droplets and no extra scene colour lookup.
+        alpha = node(u.MaterialExpressionLinearInterpolate,490,-90,const_b=.54)
+        link(colour,alpha,'A','A')
+        link(wet,alpha,'Alpha')
+        output(alpha,props.MP_OPACITY)
+    factors = [('MetallicFactor',.11 if glass else .55,props.MP_METALLIC),
+               ('RoughnessFactor',.064 if glass else .235,props.MP_ROUGHNESS)]
+    if not glass:
+        factors.extend([('ClearCoatFactor',.89,props.MP_CUSTOM_DATA0),
+                        ('ClearCoatRoughnessFactor',.105,props.MP_CUSTOM_DATA1)])
+    for i,(parameter,default,output_pin) in enumerate(factors):
+        value = node(u.MaterialExpressionScalarParameter,-320,60+150*i,
+                     parameter_name=parameter,default_value=default)
+        if parameter in ('RoughnessFactor','ClearCoatRoughnessFactor'):
+            gloss = node(u.MaterialExpressionLinearInterpolate,490,60+150*i,const_b=.042)
+            link(value,gloss,'A')
+            link(wet,gloss,'Alpha')
+            value = gloss
+        output(value,output_pin)
+
+
 def build(name, intensity, mode):
     key = TARGET+'/'+name
     material = assets.load_asset(key) if assets.does_asset_exist(key) else (
@@ -109,8 +193,11 @@ def build(name, intensity, mode):
     material.set_editor_property('two_sided',not tread)
     material.set_editor_property('blend_mode',mode)
     shading = u.MaterialShadingModel.MSM_UNLIT
-    if name=='Livery':
+    if name in ('Livery','WetPaint'):
         shading = u.MaterialShadingModel.MSM_CLEAR_COAT
+    elif name=='WetGlass':
+        shading = u.MaterialShadingModel.MSM_DEFAULT_LIT
+        material.set_editor_property('translucency_lighting_mode',u.TranslucencyLightingMode.TLM_SURFACE)
     elif tread or skid or name in ('Transfer','RacePlate'):
         shading = u.MaterialShadingModel.MSM_DEFAULT_LIT
     material.set_editor_property('shading_model',shading)
@@ -129,7 +216,7 @@ def build(name, intensity, mode):
         if not edit.connect_material_property(expr,'',prop):
             raise RuntimeError(f'{name} cannot connect {prop}')
 
-    vertex = None if name in ('Livery','RacePlate') else node(u.MaterialExpressionVertexColor,-910,-330)
+    vertex = None if name in ('Livery','WetGlass','WetPaint','RacePlate') else node(u.MaterialExpressionVertexColor,-910,-330)
     if name=='Livery':
         pins = []
         for field in ('Local','Scale','Coat','Stripe','Accent','Scheme'):
@@ -138,23 +225,20 @@ def build(name, intensity, mode):
             pins.append(pin)
         paint = node(u.MaterialExpressionCustom,-380,-220,inputs=pins,
                      output_type=u.CustomMaterialOutputType.CMOT_FLOAT3,code=LIVERY)
-        link(node(u.MaterialExpressionLocalPosition,-840,-480),paint,'Local')
+        local = node(u.MaterialExpressionLocalPosition,-840,-480)
+        link(local,paint,'Local')
         for i,field in enumerate(('Scale','Coat','Stripe','Accent')):
             value = .01 if i==0 else .3
             link(node(u.MaterialExpressionVectorParameter,-840,-290+185*i,
                       parameter_name=field,default_value=u.LinearColor(value,value,value,1.)),paint,field)
         link(node(u.MaterialExpressionScalarParameter,-840,450,
                   parameter_name='Scheme',default_value=0.),paint,'Scheme')
-        output(paint,props.MP_BASE_COLOR)
-        # Mirror the Interchange clear-coat channels on the authored racing paint.
-        for i,(parameter,default,output_pin) in enumerate((
-            ('MetallicFactor',.55,props.MP_METALLIC),
-            ('RoughnessFactor',.235,props.MP_ROUGHNESS),
-            ('ClearCoatFactor',.89,props.MP_CUSTOM_DATA0),
-            ('ClearCoatRoughnessFactor',.105,props.MP_CUSTOM_DATA1),
-        )):
-            output(node(u.MaterialExpressionScalarParameter,-320,60+120*i,
-                        parameter_name=parameter,default_value=default),output_pin)
+        car_finish(name,node,link,output,local,paint)
+    elif name in ('WetPaint','WetGlass'):
+        tint = u.LinearColor(.025,.056,.075,.44) if name=='WetGlass' else u.LinearColor(.3,.3,.3,1.)
+        colour = node(u.MaterialExpressionVectorParameter,-320,-260,
+                      parameter_name='BaseColorFactor',default_value=tint)
+        car_finish(name,node,link,output,node(u.MaterialExpressionLocalPosition,-820,760),colour)
     elif name=='RacePlate':
         material.set_editor_property('material_domain',u.MaterialDomain.MD_DEFERRED_DECAL)
         ink = node(u.MaterialExpressionTextureSampleParameter2D,-620,-250,
@@ -249,7 +333,7 @@ return saturate(residue * shoulder * lerp(.67,1.,channels) * scrub);
         tint = node(u.MaterialExpressionMultiply,-290,-330,const_b=intensity)
         link(vertex,tint,'A')
         output(tint,props.MP_EMISSIVE_COLOR)
-    if not skid and name not in ('Transfer','RacePlate') and mode!=u.BlendMode.BLEND_OPAQUE:
+    if not skid and name not in ('Transfer','RacePlate','WetGlass') and mode!=u.BlendMode.BLEND_OPAQUE:
         # Procedural soft particles. Radius and opacity are controlled separately
         # so a hot short spark can share the same quad topology as a rain streak.
         uv = node(u.MaterialExpressionTextureCoordinate,-1630,70)
@@ -297,13 +381,17 @@ return saturate(.68 + .26*wave + .19*detail*grain);
     print('TrackLabEffects material',material.get_path_name(),flush=True)
 
 
-build('Rain',1.72,u.BlendMode.BLEND_ADDITIVE)
-build('Spark',28.,u.BlendMode.BLEND_ADDITIVE)
-build('Mist',1.28,u.BlendMode.BLEND_TRANSLUCENT)
-build('Chip',.66,u.BlendMode.BLEND_OPAQUE)
-build('Tread',1.,u.BlendMode.BLEND_OPAQUE)
-build('Skid',1.,u.BlendMode.BLEND_TRANSLUCENT)
-build('Transfer',1.,u.BlendMode.BLEND_TRANSLUCENT)
+# Add -TrackLabWetPaintOnly to regenerate just the car finishes after an edit.
 build('Livery',1.,u.BlendMode.BLEND_OPAQUE)
-build('RacePlate',1.,u.BlendMode.BLEND_TRANSLUCENT)
-runpy.run_path(str(Path(__file__).with_name('lens_material.py')))
+build('WetPaint',1.,u.BlendMode.BLEND_OPAQUE)
+build('WetGlass',1.,u.BlendMode.BLEND_TRANSLUCENT)
+if '-TrackLabWetPaintOnly' not in u.SystemLibrary.get_command_line().split():
+    build('Rain',1.72,u.BlendMode.BLEND_ADDITIVE)
+    build('Spark',28.,u.BlendMode.BLEND_ADDITIVE)
+    build('Mist',1.28,u.BlendMode.BLEND_TRANSLUCENT)
+    build('Chip',.66,u.BlendMode.BLEND_OPAQUE)
+    build('Tread',1.,u.BlendMode.BLEND_OPAQUE)
+    build('Skid',1.,u.BlendMode.BLEND_TRANSLUCENT)
+    build('Transfer',1.,u.BlendMode.BLEND_TRANSLUCENT)
+    build('RacePlate',1.,u.BlendMode.BLEND_TRANSLUCENT)
+    runpy.run_path(str(Path(__file__).with_name('lens_material.py')))

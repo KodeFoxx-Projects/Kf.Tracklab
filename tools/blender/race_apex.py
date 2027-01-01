@@ -88,7 +88,7 @@ def _cab(scene,m):
                    m.ink,closed=False,caps=False)
             p.text('APEX RUNNER',m.white,lambda u,v:screen(1.242*u,.865+.12*v,.013))
             for s in (-1,1):
-                p.hose([screen(.836*s-.754*s*u,.077+.093*u,.027) for u in steps(10)],.011,m.ink)
+                p.wipers().hose([screen(.836*s-.754*s*u,.077+.093*u,.027) for u in steps(10)],.011,m.ink)
     for s in (-1,1):
         def side(t,u):
             return (-.765+.19*t+u*(1.611-.638*t),s*(.884-.169*t),1.457+.599*t)

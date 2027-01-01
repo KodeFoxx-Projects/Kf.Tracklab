@@ -74,6 +74,14 @@ def gt_setup(crush,quadrants=None,right=False):
             obj['race_part'] = 'Brake'+corner if obj.name.startswith(corner+'_Caliper') else key
             if obj.name==corner+'_SidewallInk':
                 obj.scale.x *= -1  # Readable from outside after handedness conversion.
+    if quadrants:
+        # Keep the original three tubes in one rigid unit. The first and
+        # opposite vertices of the arm's octagon straddle the spindle.
+        arm = scene.objects['GT | Wiper arm']
+        ring = arm.data.vertices
+        pivots['Wiper'] = tuple(arm.matrix_world @ ((ring[0].co+ring[4].co)*.5))
+        for obj in (arm,scene.objects['GT | Wiper edge'],scene.objects['GT | Wiper bow']):
+            obj['race_part'] = 'Wiper'
     for obj in scene.objects:
         if obj.name.startswith('Chipped laminate'):
             obj.hide_render = True  # ground debris must not travel with the car
@@ -86,6 +94,7 @@ def components(model,crush,quadrants=None,right=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene['race_ue_text'] = True
+    scene['race_split_wipers'] = bool(quadrants)
     if model in MONSTERS:
         result = script('race_monster')['build'](scene,model)
     else:
@@ -867,6 +876,10 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
+            if 'ParkedWipers' in grouped:
+                asset.add('ParkedWipers',grouped['ParkedWipers'],pivots['Body'],deps)
+            if 'Wiper' in pivots:
+                asset.add('Wiper',grouped['Wiper'],pivots['Wiper'],deps)
             for mount in ('LampL','LampR','CornerL','CornerR','Lip'):
                 asset.add('Loose'+mount,grouped[mount],pivots[mount],deps)
             for corner in ('FL','FR','RL','RR'):

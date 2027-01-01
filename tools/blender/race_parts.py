@@ -64,6 +64,15 @@ class Part:
         self.name, self.group = name, group
         self.points, self.faces, self.indices, self.smooth = [], [], [], []
         self.slots = {}
+        self._wipers = None
+
+    def wipers(self):
+        """Keep arms and blades out of every damage skin in the split export."""
+        if not bpy.context.scene.get('race_split_wipers',False):
+            return self
+        if self._wipers is None:
+            self._wipers = Part('Parked wiper assembly','ParkedWipers')
+        return self._wipers
 
     def _face(self, indices, mat, smooth=True):
         self.faces.append(indices)
@@ -156,6 +165,8 @@ class Part:
         obj = bpy.data.objects.new(self.name,mesh)
         obj['race_part'] = self.group
         scene.collection.objects.link(obj)
+        if self._wipers is not None:
+            self._wipers.link(scene)
         return obj
 
 

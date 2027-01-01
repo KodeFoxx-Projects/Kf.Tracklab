@@ -32,16 +32,95 @@ FRaceSpec FRaceSpec::For(ERaceModel Model)
     }
 }
 
+static bool StandardTruck(ERaceModel Model)
+{
+    return Model==ERaceModel::Ironvale || Model==ERaceModel::Ridgeback || Model==ERaceModel::Apex;
+}
+
+ERaceTyre FRaceDynamics::NextTyre(ERaceTyre Current) const
+{
+    using T=ERaceTyre;
+    switch (Current)
+    {
+    case T::Baseline: return StandardTruck(Chassis) ? T::Wet : T::Soft;
+    case T::Soft: return Chassis==ERaceModel::Vela ? T::FormulaHard : T::Wet;
+    case T::FormulaHard: return Chassis==ERaceModel::Vela ? T::Intermediate : T::Wet;
+    case T::Intermediate: return T::Wet;
+    default: return T::Baseline;
+    }
+}
+
+ERaceTyre FRaceDynamics::RecommendedTyre(double TrackWater) const
+{
+    using T=ERaceTyre;
+    if (TrackWater>=.75) return T::Wet;
+    if (Chassis==ERaceModel::Vela && TrackWater>=.18) return T::Intermediate;
+    if (TrackWater>=.4) return T::Wet;
+    // Keep a treaded tyre on a draining surface until the dry threshold.
+    const auto Current = Wheels[0].Compound;
+    if (TrackWater>.04 && (Current==T::Wet || Current==T::Intermediate)) return Current;
+    return T::Baseline;
+}
+
+bool FRaceDynamics::ServiceTyres(ERaceTyre Set)
+{
+    if (HasUnsafeWheel() || SpeedMps>.3) return false;
+    auto Choice=ERaceTyre::Baseline;
+    while (Choice!=Set)
+    {
+        Choice=NextTyre(Choice);
+        if (Choice==ERaceTyre::Baseline) return false;
+    }
+    for (auto& W : Wheels)
+    {
+        W.Compound = Set;
+        W.Pickup = {};
+        W.Wear = W.LockDamage = W.FlatSpotRad = W.SlipWorkJ = 0.;
+        W.TemperatureC = 80.;
+    }
+    return true;
+}
+
+// v0.7 Racing/TyreOptions.cs. Grip, heat and abrasion are functions
+// of the actual contact patch, independent of the forecast or the HUD.
+FRaceRubber FRaceWheel::TyreRates() const
+{
+    const double Water=std::clamp(Wetness,0.,1.);
+    const double Slick=1. - Water * (.62 - .10 * Water);
+    const auto Above=[](double V){return (std::max)(0.,V);};
+    switch (Compound)
+    {
+    case ERaceTyre::Soft: return {1.045*Slick,1.075,1.56,86.};
+    case ERaceTyre::FormulaHard: return {.963*Slick,.94,.72,92.};
+    case ERaceTyre::Intermediate:
+        return {.95-.31*Above(Water-.2)-.55*Above(.2-Water)-.15*Above(Water-.55),
+                1.02+.21*Above(.45-Water),1.1+1.7*Above(.45-Water),78.};
+    case ERaceTyre::Wet:
+        return {.78+.13*(1.-Water)-.42*Above(.45-Water),
+                1.+.18*Above(.7-Water),.93+2.4*Above(.7-Water),71.};
+    default: return {Slick,1.,1.,89.};
+    }
+}
+
 double FRaceWheel::TreadFactor() const
 {
-    const double Rubber = std::clamp(1. - .0032 * std::abs(TemperatureC - 89.) - .19 * Wear, .58, 1.);
+    const double Rubber = std::clamp(1. - .0032 * std::abs(TemperatureC - TyreRates().OptimumC) - .19 * Wear, .58, 1.);
     return Rubber * (1. - .13 * Pickup.Total() - .08 * LockDamage);
 }
 
 double FRaceWheel::WaterFactor() const
 {
-    const double Water = std::clamp(Wetness,0.,1.);
-    return 1. - Water * (.62 - .10 * Water);
+    return TyreRates().Grip;
+}
+
+// v0.7 Vehicle.WetContactDrag. Only loaded rubber displaces standing
+// water. The wheel solver supplies the load share and the opposing sign.
+double FRaceWheel::WaterDragMps2(double AlongMps) const
+{
+    if (Wetness<=0. || Surface!=ERaceSurface::Asphalt || bWheelReleased || LoadN<=0. || GapM>0.) return 0.;
+    const double Water = (std::min)(Wetness,1.);
+    const double V = (std::min)(1.,std::abs(AlongMps)*.045);
+    return .035*V*(2.-V)*Water*Water;
 }
 
 namespace RacePhysics
@@ -153,11 +232,12 @@ static void WorkTyre(FRaceWheel& W, EPickupSurface Surface, double Distance, dou
 {
     // Slip work divided by static normal load is an equivalent sliding distance.
     // The heat and abrasion coefficients are game tuning, not measured compounds.
+    const auto Set = W.TyreRates();
     const double ScrubM = W.SlipWorkJ / StaticN;
     const double Cooling = (W.TemperatureC - 26.) * (.009 * H + .00035 * Water * Distance);
-    W.TemperatureC = std::clamp(W.TemperatureC + .014 * Distance + .22 * ScrubM - Cooling, 0., 220.);
+    W.TemperatureC = std::clamp(W.TemperatureC + Set.Heating * .014 * Distance + Set.Heating * .22 * ScrubM - Cooling, 0., 220.);
     const double Weight = std::clamp(W.LoadN / StaticN, 0., 2.);
-    W.Wear = (std::min)(1., W.Wear + .000003 * Distance * (.55 + .45 * Weight) + .000035 * ScrubM);
+    W.Wear = (std::min)(1., W.Wear + Set.Wear * .000003 * Distance * (.55 + .45 * Weight) + Set.Wear * .000035 * ScrubM);
     if (bLocked)
     {
         W.FlatSpotRad = std::remainder(W.SpinRad, 6.283185307179586);
@@ -1075,7 +1155,10 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input, FRaceContacts Conta
         {
             WorkTyre(W, Surface.Pickup, PatchSpeed * H, Water, StaticN, bLocked);
         }
-        const double Rolling = W.LoadN * (Surface.DragMps2 / Gravity + .50 * std::abs(W.ToeRad)) * std::tanh(Along * 3.);
+        // Divide by total normal load so downforce cannot amplify water drag.
+        const double WaterN = Mass * (W.LoadN / Total) * W.WaterDragMps2(Along);
+        const double Rolling = (W.LoadN * (Surface.DragMps2 / Gravity + .50 * std::abs(W.ToeRad)) + WaterN)
+                             * std::tanh(Along * 3.);
         const V2 Local = WheelAxis * (W.LongitudinalN - Rolling) + WheelAxis.Right() * W.LateralN;
         Force = Force + Local;
         Torque += Arm.Cross(Local);
