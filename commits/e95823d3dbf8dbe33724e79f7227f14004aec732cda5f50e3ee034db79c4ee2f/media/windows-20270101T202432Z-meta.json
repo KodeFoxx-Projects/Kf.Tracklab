@@ -1,0 +1,20 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f",
+  "platform": "windows",
+  "recordedAtUtc": "20270101T202432Z",
+  "caption": "Windows UE Development, offscreen, sizes in filenames. Compact driving HUD in rain 30 Hz, dry workshop 60 Hz. Preview weather 960 x 600. Isolated controls.",
+  "files": [
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact960-1-01-manual.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact960-1-02-overview.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact960-1-03-impact.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact960-2-01-test.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact960-2-02-pad.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact1440-1-01-manual.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact1440-1-02-overview.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact1440-2-01-test.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Compact1440-2-02-pad.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Preview-2-01-preview.png",
+    "commits/e95823d3dbf8dbe33724e79f7227f14004aec732cda5f50e3ee034db79c4ee2f/media/windows-20270101T202432Z-Preview-2-04-start.png"
+  ]
+}
