@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "bf9d311a0fc1a39ac6632dacc53d685f1510d9498459f61c650c40912c777fee",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270101T231915Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows DX12 Development: 33 of 33 Unreal checks, two import regressions, 23 paint profiles, 147 fleet frames, GT and Fun Cup matched wet high speed footage. Shipping verification pending."
+}
