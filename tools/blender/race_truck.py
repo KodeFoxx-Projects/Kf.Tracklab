@@ -91,11 +91,6 @@ def chassis(scene,m,streamlined):
                                      (2.841,1.018),(2.918,.893))],m.paint,flip=s<0)
                 for j in range(4):
                     a.box((2.554,s*1.164,.417+.092*j),(.181,.032,.054),m.black,.014)
-            elif x>0:
-                a.box((2.674,s*.934,.66),(.489,.457,.992),m.paint,.046,axis=2,radius=.087)
-                a.box((2.793,s*.854,1.007),(.23,.619,.209),m.paint,.037)
-                for j in range(3):
-                    a.box((2.534,s*1.163,.495+.091*j),(.127,.023,.042),m.black,.008)
             elif streamlined:
                 a.box((-2.66,s*.922,.597),(.461,.487,.851),m.paint,.046)
             a.link(scene)

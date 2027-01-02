@@ -96,7 +96,7 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     scene['race_ue_text'] = True
     scene['race_split_wipers'] = bool(quadrants)
     scene['race_seated'] = bool(quadrants)
-    scene['race_moving_hands'] = bool(quadrants) and model in TRUCKS
+    scene['race_moving_hands'] = bool(quadrants) and model in (*TRUCKS,*OFFROAD)
     if model in MONSTERS:
         result = script('race_monster')['build'](scene,model)
     else:
@@ -104,8 +104,8 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     bpy.context.view_layer.update()
     if quadrants and not crush and model not in ('Vela','Montier'):
         result['pivots'].update(script('race_wipers')['build'](scene,model,blade_rows))
-    if quadrants and not crush and model in ('FunCup','Vela','Montier',*TRUCKS):
-        script('race_driver')['build'](model,articulated=True)
+    if quadrants and not crush and model in ('FunCup','Vela','Montier',*TRUCKS,*OFFROAD):
+        script('race_driver')['build']('Ridgeback' if model in OFFROAD else model,articulated=True)
     if right:
         quadrants['reverse_jig'](scene)
     if crush and quadrants:
@@ -891,13 +891,13 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
-            if quadrants and model in ('GT','FunCup','Vela','Montier',*TRUCKS):
+            if quadrants and model in ('GT','FunCup','Vela','Montier',*TRUCKS,*OFFROAD):
                 for name in ('Driver','DriverHead'):
                     asset.add(name,grouped[name],(0,0,0),deps)
                 if model in ('Vela','Montier'):
                     hub = script('race_open')['HUB'][model]
-                elif model in TRUCKS:
-                    hub = script('race_driver')['truck_hub'](model)
+                elif model in (*TRUCKS,*OFFROAD):
+                    hub = script('race_driver')['truck_hub']('Ridgeback' if model in OFFROAD else model)
                 else:
                     hub = (.115,-.343,.699) if model=='GT' else (.294,-.268,.926)
                 asset.add('Steering',grouped['Steering'],hub,deps)

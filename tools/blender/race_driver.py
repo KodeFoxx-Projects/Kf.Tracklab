@@ -6,6 +6,8 @@
 TRUCK_SEATS = {
     'Ironvale': ((.390,-.134,1.222), .578,1.910,.192,27, .826,1.696, (.81,.401,.052)),
     'Kessel': ((1.770,-.136,.967), 1.955,1.652,.193,28, 2.329,1.362, (.20,.425,.791)),
+    # All ten off-road cabs share a centre seat and the same column.
+    'Ridgeback': ((.211,.343,1.888), .396,2.573,.193,28, .656,2.434, (.86,.397,.042)),
     'Boreal': ((1.440,-.136,.962), 1.675,1.643,.191,32, 1.984,1.356, (.045,.595,.604)),
 }
 
@@ -14,6 +16,7 @@ TRUCK_SEATS = {
 TRUCK_DASH = {
     'Ironvale': (.880,-.477,1.893,.086,.027),
     'Kessel': (2.225,-.479,1.645,.086,.027),
+    'Ridgeback': (.615,0.,2.591,.086,.027),
     'Boreal': (1.895,-.479,1.651,.086,.027),
 }
 
@@ -29,10 +32,12 @@ def seat_well(p, m, model):
     p.smooth.pop(i)
     cx,cy = [(min(values)+max(values))*.5 for values in list(zip(*rim))[:2]]
     rx,ry = [(.5*(max(values)-min(values))) for values in list(zip(*rim))[:2]]
+    # Give a central driver room to open both elbows at full lock.
+    half_width = .455 if model=='Ridgeback' else .335
     def seat(z,t):
-        return [(dx-.125+t*.515*(x-cx)/rx,-.343+dy+t*.335*(y-cy)/ry,z) for x,y,_ in rim]
+        return [(dx-.125+t*.515*(x-cx)/rx,-.343+dy+t*half_width*(y-cy)/ry,z) for x,y,_ in rim]
     lip = seat(top,1.)
-    p.loft([rim,lip],m.paint,caps=False,smooth=False)
+    p.loft([rim,lip],m.ink if model=='Ridgeback' else m.paint,caps=False,smooth=False)
     base = seat(dz+.171,.944)
     p.loft([lip,seat(top-.01,.987),base],m.ink,caps=False,smooth=False)
     p._face(tuple(range(len(p.points)-len(base),len(p.points))),m.ink,False)
@@ -624,7 +629,7 @@ def build(model,articulated=False):
                 tube(metal,[(.358,y+sign*.066,.811),(.365,y+sign*.066,.811)],.0037,8)
         if truck:
             # Glass-fibre pedestal rising from each cab's dash shelf.
-            base = {'Ironvale':1.764, 'Kessel':1.4115, 'Boreal':1.3735}[model]
+            base = {'Ironvale':1.764, 'Kessel':1.4115, 'Boreal':1.3735, 'Ridgeback':2.498}[model]
             loft(suede,[(base-.022,x+.033,y,.076,.173),
                         (base+.014,x+.034,y,.072,.161),
                         (z-.063,x+.028,y,.044,.116),

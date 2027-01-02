@@ -70,7 +70,9 @@ def verify_skins(racers):
         # A previous export can have valid paint and blades but an empty
         # cockpit, or a helmet baked into the body that blocks the driver view.
         required = expected_blades.copy()
-        if car in ('GT', 'FunCup', 'Kessel', 'Ironvale', 'Boreal', 'Vela', 'Montier'):
+        if car in ('GT', 'FunCup', 'Kessel', 'Ironvale', 'Boreal', 'Vela', 'Montier',
+                   'Ridgeback', 'Nightjar', 'Breakwater', 'Firewatch', 'Copperhead',
+                   'Icebreaker', 'Sandcat', 'Thunderhead', 'Sawtooth', 'WildComet'):
             required.update(('Driver', 'DriverHead', 'Steering', 'UpperL', 'UpperR', 'ForeL', 'ForeR'))
         for part in sorted(required):
             if part not in parts or not (pivots.parent / 'StaticMeshes' / (part + '.uasset')).is_file():

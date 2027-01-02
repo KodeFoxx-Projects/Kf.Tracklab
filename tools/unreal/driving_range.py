@@ -640,8 +640,9 @@ return float4(n,.12+.12*chop+.015*Rain+.09*(1.-nearWave));
 def circuit_sky():
     """Blend the visible hemisphere with the same CC0 HDRI used by the skylight."""
     sky = assets.load_asset(TARGET+'/farmland_overcast_2k')
-    if not sky:
-        raise RuntimeError('Prepare the shared overcast light probe first.')
+    afternoon = assets.load_asset(TARGET+'/zwartkops_curve_afternoon_2k')
+    if not sky or not afternoon:
+        raise RuntimeError('Prepare the shared overcast and afternoon light probes first.')
     m = material('WeatherSky')
     m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property('two_sided', True)
@@ -658,11 +659,34 @@ def circuit_sky():
     wire(direction,sample,'UVs')
     radiance = node(m,u.MaterialExpressionMultiply,-390,110,const_b=.48)
     wire(sample,radiance,'A')
+    # The Range has no SkyAtmosphere. Use its photographed backdrop as
+    # the clear endpoint only while the borrowed dome is transitioning.
+    cover = node(m,u.MaterialExpressionScalarParameter,-970,380,
+                 parameter_name='CloudCover',default_value=0.)
+    pins = []
+    for key in ('ToEye','SkyLightValue','Afternoon','RangeView','Cover'):
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name',key)
+        pins.append(pin)
+    clear = node(m,u.MaterialExpressionCustom,-440,-220,inputs=pins,
+        output_type=u.CustomMaterialOutputType.CMOT_FLOAT3,code="""
+float3 d = -ToEye;
+float3 dx = ddx(d), dy = ddy(d);
+[branch] if (RangeView > .5 && Cover < 1.)
+    return TextureCubeSampleGrad(Afternoon,AfternoonSampler,d,dx,dy).rgb;
+return SkyLightValue;
+""")
+    wire(node(m,u.MaterialExpressionCameraVectorWS,-1080,-650),clear,'ToEye')
+    wire(node(m,u.MaterialExpressionSkyAtmosphereViewLuminance,-1080,-510),clear,'SkyLightValue')
+    wire(node(m,u.MaterialExpressionTextureObject,-1080,-390,texture=afternoon,
+              sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),clear,'Afternoon')
+    wire(node(m,u.MaterialExpressionScalarParameter,-1080,-215,
+              parameter_name='RangeView',default_value=0.),clear,'RangeView')
+    wire(cover,clear,'Cover')
     mix = node(m,u.MaterialExpressionLinearInterpolate,-180,0)
-    wire(node(m,u.MaterialExpressionSkyAtmosphereViewLuminance,-540,-150),mix,'A')
+    wire(clear,mix,'A')
     wire(radiance,mix,'B')
-    wire(node(m,u.MaterialExpressionScalarParameter,-530,370,
-              parameter_name='CloudCover',default_value=0.),mix,'Alpha')
+    wire(cover,mix,'Alpha')
     output(mix,MP.MP_EMISSIVE_COLOR)
     return save(m)
 

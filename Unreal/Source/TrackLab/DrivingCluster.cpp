@@ -14,6 +14,7 @@ bool ATrackLabHUD::DrawInstruments(const ATrackLabDrive& Run)
     double U=8.6, V=2.7;
     if (Run.CarId==TEXT("GT")) { Centre={36.5,-34.3,84.8}; U=9.; V=2.3; }
     else if (Run.CarId==TEXT("FunCup")) { Centre={36.5,-26.8,96.7}; U=4.65; V=1.55; }
+    else if (Run.Car.Chassis==TrackLab::ERaceModel::Ridgeback) Centre={61.5,0.,259.1};
     else if (Run.CarId==TEXT("Ironvale")) Centre={88.,-47.7,189.3};
     else if (Run.CarId==TEXT("Kessel")) Centre={222.5,-47.9,164.5};
     else if (Run.CarId==TEXT("Boreal")) Centre={189.5,-47.9,165.1};

@@ -205,6 +205,7 @@ public:
     void LoadMenuCues();
     void SetMenu(TrackLab::EMenuCue Cue, double Level);
     void Announce(TrackLab::ERecoveryCue Cue);
+    void ClearImpacts();
     void Strike(const TrackLab::FRaceImpact& Impact);
     void Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact);
     void Bounce(TrackLab::MotorAudio::EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM);
@@ -219,7 +220,7 @@ private:
     TrackLab::MotorAudio::FControls Target;
     TrackLab::MotorAudio::FPassBy Nearby;
     TrackLab::MotorAudio::FStrikes Pending;
-    bool bReview = false, bRestart = false;
+    bool bReview = false, bRestart = false, bClearImpacts = false;
     TrackLab::MotorAudio::FGenerator Generator;
 };
 
@@ -233,6 +234,7 @@ public:
     void Follow(ATrackLabDrive* Source);
     static TrackLab::MotorAudio::FControls DrivingMix(const ATrackLabDrive* Source, double Gain);
     void Announce(TrackLab::ERecoveryCue Cue);
+    void ClearImpacts();
     void Contact(const TrackLab::FRaceImpact& Hit);
     void WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit);
     virtual void Tick(float DeltaSeconds) override;

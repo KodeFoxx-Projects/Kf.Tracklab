@@ -35,6 +35,8 @@ _liveries={
 def _sides(scene,m,name,number,drop,lift):
     p=Part(name+' | Tub, rocker rails and tailgate')
     p.box((0,0,1.959),(1.593,2.218,.989),m.paint,.072,axis=1,radius=.112,n=5)
+    if scene.get('race_seated',False):
+        _ridge['_seat'](p,m)
     for s in (-1,1):
         for f in (-1,1):
             tag='L' if s<0 else 'R'
@@ -212,14 +214,18 @@ def _cab(scene,m,name,front,rear,h,cap):
     back=max(-.739,x1-.011)
     p.box((back,0,(z1+z0)/2),(.104,1.769,z1-z0+.056),m.black,.031)
     p.box((back-.056,0,(z1+z0)/2),(.024,1.429,z1-z0-.124),m.ink,.01,radius=.064)
-    p.box((0,0,2.426),(1.524,1.746,.093),m.ink,.036)
-    p.box((-.177,0,2.673),(.191,.511,.487),m.black,.071)
-    # Trim the hidden dash return on steeply raked windscreens so it
-    # cannot pierce the glazing or foul the pressure rail at mid stroke.
-    dash = .8535
-    if scene.get('race_split_wipers',False):
-        dash = min(dash,wind(1,(2.619-z0)/(z1-z0))[0]-.008)
-    p.box(((dash+.3705)/2,0,2.55),(dash-.3705,1.713,.138),m.black,.034)
+    seated=scene.get('race_seated',False)
+    if seated:
+        p.box((.722,0,2.466),(.258,1.702,.064),m.black,.019)
+    else:
+        p.box((0,0,2.426),(1.524,1.746,.093),m.ink,.036)
+        p.box((-.177,0,2.673),(.191,.511,.487),m.black,.071)
+        # Trim the hidden dash return on steeply raked windscreens so it
+        # cannot pierce the glazing or foul the pressure rail at mid stroke.
+        dash = .8535
+        if scene.get('race_split_wipers',False):
+            dash = min(dash,wind(1,(2.619-z0)/(z1-z0))[0]-.008)
+        p.box(((dash+.3705)/2,0,2.55),(dash-.3705,1.713,.138),m.black,.034)
     for s in (-1,1):
         p.rod(wind(s,0),wind(s,1),.064,m.paint,14)
         p.wipers().hose([wind((.856-.799*u)*s,.118+.046*u,.026) for u in steps(10)],.011,m.black)
@@ -233,13 +239,15 @@ def _cab(scene,m,name,front,rear,h,cap):
         p.rod(side(.191,.856),(.767,s*1.231,2.678),.026,m.black)
         p.box((.776,s*1.236,2.682),(.143,.243,.162),m.accent,.032,radius=.068,n=4)
         p.box((.703,s*1.236,2.682),(.02,.208,.136),m.rim,.008,radius=.041)
-        p.box((-.067,s*.104,2.676),(.049,.079,.411),m.accent,.017)
+        if not seated:
+            p.box((-.067,s*.104,2.676),(.049,.079,.411),m.accent,.017)
         p.rod((back+.065,s*.776,z0),(back+.077,-s*(cap-.071),z1-.041),.037,m.alloy)
         p.rod((back+.077,s*(cap-.071),z1-.041),(x0-.041,s*(cap-.096),z1-.041),.032,m.alloy)
         p.rod((x0-.041,s*(cap-.096),z1-.041),(.819,s*.797,2.434),.031,m.alloy)
-    p.rod((.523,0,2.521),(.226,0,2.686),.041,m.black)
-    p.hose([(.226+.062*sin(tau*t),.181*cos(tau*t),2.686+.162*sin(tau*t))
-            for t in steps(32)],.019,m.ink,10)
+    if not seated:
+        p.rod((.523,0,2.521),(.226,0,2.686),.041,m.black)
+        p.hose([(.226+.062*sin(tau*t),.181*cos(tau*t),2.686+.162*sin(tau*t))
+                for t in steps(32)],.019,m.ink,10)
     p.link(scene)
 
 
@@ -328,14 +336,16 @@ def build(scene,model):
 
 
 def _copperhead(p,m,h):
-    p.box((1.669,0,2.526),(.763,.617,.195),m.black,.041)
+    # Twin low-profile ram-air mouths. Keep the rear of the plenum
+    # below the driver's sight line to the next braking marker.
+    p.box((1.664,0,2.469),(.773,.608,.097),m.black,.021)
     for s in (-1,1):
-        p.box((1.709,s*.138,2.622),(.682,.275,.205),m.alloy,.043,radius=.063,n=4)
-        p.box((2.051,s*.14,2.651),(.031,.234,.122),m.ink,.011,radius=.048)
+        p.box((1.704,s*.14,2.531),(.692,.273,.094),m.alloy,.019,radius=.035,n=4)
+        p.box((2.051,s*.14,2.537),(.031,.234,.068),m.ink,.007,radius=.025)
         for j in range(5):
-            p.rod((2.067,s*(.064+.037*j),2.599),(2.067,s*(.064+.037*j),2.686),.008,m.rim,6)
+            p.rod((2.067,s*(.064+.037*j),2.511),(2.067,s*(.064+.037*j),2.565),.006,m.rim,6)
         for i in range(6):
-            p.rod((1.413+.092*i,s*.283,2.569),(1.428+.092*i,s*.283,2.684),.012,m.rim)
+            p.rod((1.413+.092*i,s*.277,2.504),(1.428+.092*i,s*.277,2.558),.008,m.rim)
         p.hose([(-.69,s*.781,2.262),(-.921,s*.931,2.513),(-.921,s*.931,h+.216),
                 (-.953,s*.931,h+.279),(-1.073,s*.931,h+.331)],.095,m.alloy,28)
         p.turn((-1.046,s*.931,h+.326),(-1,0,.243),[(0,.098),(.082,.106),(.097,.107),

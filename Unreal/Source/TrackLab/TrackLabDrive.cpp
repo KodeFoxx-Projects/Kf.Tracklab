@@ -123,6 +123,7 @@ FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id, bool bSe
     case ERaceModel::M2: return {14.5,-29.5,110.7};
     case ERaceModel::Apex: return {8.,-35.8,181.5};
     case ERaceModel::Ridgeback:
+        if (bSeparateHelmet) return {6.6,0.,284.1};
         // The lower roofs need a forward mount clear of the steering rim.
         if (Id==TEXT("Ridgeback")) return {9.5,0.,298.5};
         if (Id==TEXT("Copperhead")) return {27.,0.,290.3};
@@ -132,6 +133,17 @@ FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id, bool bSe
         return {8.5,0.,293.2};
     }
     return FVector::ZeroVector;
+}
+
+UMaterialInterface* LoadWeatherSky()
+{
+    auto* Sky = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/Inspection/Range/WeatherSky.WeatherSky"));
+#if WITH_EDITOR
+    // A cold shader map leaves the dome black until compilation finishes.
+    if (Sky && FApp::CanEverRender()) Sky->EnsureIsComplete();
+#endif
+    return Sky;
 }
 
 FString RacerPath(const FString& Model, const FString& Part)
@@ -316,43 +328,20 @@ void ATrackLabDrive::BeginPlay()
             UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
             if (Mesh && Mesh->GetMaterial(0) && Mesh->GetMaterial(0)->GetFName()==TEXT("AfternoonSky"))
             {
-                // Reuse the range dome in wet circuit sessions. A dry circuit
-                // still uses the engine sky and the range retains AfternoonSky.
-                if (auto* Sky = LoadObject<UMaterialInterface>(nullptr,
-                    TEXT("/Game/Inspection/Range/WeatherSky.WeatherSky")))
+                // Dry circuits use the engine sky behind this hidden dome.
+                if (auto* Sky = LoadWeatherSky())
                 {
                     CloudMaterial = Mesh->CreateDynamicMaterialInstance(0,Sky);
                     SkyDome = *It;
                 }
             }
         }
-        for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
-        {
-            if (auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>())
-            {
-                Sun->SetAtmosphereSunLight(true);
-                CircuitSun = Sun;
-                DryIntensity = Sun->Intensity;
-                DrySpecular = Sun->SpecularScale;
-                DrySoftAngle = Sun->LightSourceSoftAngle;
-            }
-        }
+        PrepareWeatherLights();
         if (auto* Sky = GetWorld()->SpawnActor<ASkyAtmosphere>())
         {
             Atmosphere = Sky->GetComponent();
             DryScattering = Atmosphere->MieScatteringScale;
             DryAnisotropy = Atmosphere->MieAnisotropy;
-        }
-        // The dry light probe contains a photographed sun. Blend it out as
-        // cloud builds, including when a session begins in full rain.
-        for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
-        {
-            auto* Light = It->FindComponentByClass<USkyLightComponent>();
-            if (!Light || !Light->Cubemap || Light->SourceType != SLS_SpecifiedCubemap) continue;
-            CircuitSky = Light;
-            RainSky = LoadObject<UTextureCube>(nullptr, TEXT("/Game/Inspection/Range/farmland_overcast_2k.farmland_overcast_2k"));
-            if (RainSky) Light->SetCubemapBlend(Light->Cubemap, RainSky, 0.f);
-            break;
         }
         auto* Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
         Fog->GetComponent()->SetFogDensity(.008f);
@@ -382,11 +371,11 @@ void ATrackLabDrive::BeginPlay()
         for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
         {
             auto* Tile = It->GetStaticMeshComponent();
-            if (Tile->GetMaterial(0) && Tile->GetMaterial(0)->GetName() == TEXT("TrackSurface"))
-            {
-                Surface = Tile->CreateDynamicMaterialInstance(0);
-                break;
-            }
+            if (!Tile || !Tile->GetMaterial(0)) continue;
+            const FName Name = Tile->GetMaterial(0)->GetFName();
+            if (!Surface && Name==TEXT("TrackSurface")) Surface = Tile->CreateDynamicMaterialInstance(0);
+            if (Name==TEXT("AfternoonSky") && It->ActorHasTag(TEXT("RangeGenerated"))) SkyDome = *It;
+            if (Surface && SkyDome.IsValid()) break;
         }
     }
     // The starting countdown renders before the first physics step.
@@ -639,6 +628,7 @@ void ATrackLabDrive::ClearDebris()
         if (IsValid(Actor)) Actor->Destroy();
     }
     Debris.Reset();
+    if (IsValid(Audio)) Audio->ClearImpacts();
     Released.Reset();
     PartsReleased = 0;
 }
@@ -655,6 +645,9 @@ void ATrackLabDrive::EndPlay(const EEndPlayReason::Type Reason)
     }
     if (IsValid(Rival)) Rival->Destroy();
     ClearDebris();
+    for (AActor* Loose : ParkedDebris)
+        if (IsValid(Loose)) Loose->Destroy();
+    ParkedDebris.Reset();
     if (IsValid(Camera)) Camera->Destroy();
     if (IsValid(Wildlife)) Wildlife->Destroy();
     if (IsValid(Crew)) Crew->Destroy();
@@ -1306,11 +1299,11 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
     if (Audio) Audio->Contact(Hit);
     const FRaceWheel& Wheel = Car.Wheels[Hit.Corner];
     UE_LOG(LogTemp, Display, TEXT("TrackLabImpact t=%.4f barrier=%d corner=%d speed_mps=%.4f impulse_ns=%.2f work_j=%.2f crush_mm=%.2f toe_deg=%.3f panel=%d lamp=%d grille=%d wheel=%d role=%s vehicle=%d loss_j=%.2f normal_j=%.2f slide_j=%.2f hinge_j=%.2f residual_j=%.2f"),
-        Elapsed,Hit.BarrierId,Hit.Corner,Hit.ClosingMps,Hit.ImpulseNs,Hit.AbsorbedJ,Hit.CrushM*1000.,Degrees(Wheel.ToeRad),
+        Workshop ? TestElapsed : Elapsed,Hit.BarrierId,Hit.Corner,Hit.ClosingMps,Hit.ImpulseNs,Hit.AbsorbedJ,Hit.CrushM*1000.,Degrees(Wheel.ToeRad),
         int32(Hit.bPanelReleased),int32(Hit.bLampReleased),int32(Hit.bGrilleReleased),int32(Hit.bWheelReleased),
         bIsRival ? TEXT("rival") : TEXT("player"),int32(Hit.bVehicle),Hit.LostJ,Hit.NormalJ,
         Hit.LostJ-Hit.NormalJ,Hit.HingeJ,Hit.NormalJ-Hit.AbsorbedJ-Hit.HingeJ);
-    if (FirstHit < 0.) FirstHit = Elapsed;
+    if (!Workshop && FirstHit < 0.) FirstHit = Elapsed;
     const int32 FirstPiece = Debris.Num();
     if (Hit.Corner < 2)
     {
@@ -1330,6 +1323,7 @@ void ATrackLabDrive::Contact(const FRaceImpact& Hit)
     if (Hit.bWheelReleased) ReleasePart(Wheels[Hit.Corner],Hit,24.f);
     if (Audio)
         for (int32 I=FirstPiece; I<Debris.Num(); ++I) Audio->WatchDebris(Debris[I],Hit);
+    if (Workshop) return; // Leave parked race status and replay untouched.
     // A centred impact can generate two events in the same step. Summarise
     // the persistent damage instead of reporting only the last event.
     const FDamagePose Damage(Car);
@@ -1817,6 +1811,11 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Workshop->TestClock = {};
         Workshop->RestoreGantry();
         Workshop->FollowDeck(-1.);
+        Workshop->SetDebrisCollision(false);
+        ClearDebris();
+        Debris = MoveTemp(ParkedDebris);
+        Released = MoveTemp(ParkedReleased);
+        PartsReleased = ParkedPartCount;
         Workshop = nullptr;
         UpdateRainFinish(DisplayBodyWater());
         Car = MoveTemp(Parked);
@@ -1835,6 +1834,10 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Parked = MoveTemp(Car);
         ParkedRoad = Road;
         ParkedView = CameraMode;
+        ParkedDebris = MoveTemp(Debris);
+        ParkedReleased = MoveTemp(Released);
+        ParkedPartCount = PartsReleased;
+        Site->SetDebrisCollision(true);
         // Freeze the race motor and its film. The test uses its own mesh
         // on the same camera and its own emitter in the venue's local frame.
         HideLensDrops();
@@ -1844,11 +1847,13 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
             TestEffects = GetWorld()->SpawnActor<ATrackLabEffects>(Site->GetActorLocation(),FRotator::ZeroRotator);
         }
     }
+    ClearDebris();
     Workshop = Site;
     UpdateRainFinish(TestBodyWater);
     if (TestEffects) TestEffects->ResetEffects();
     CameraMode = 0;
     Road = Workshop->LaunchPoint(FRaceSpec::For(Model).HalfLength);
+    TestElapsed = 0.;
     Workshop->TestClock.Begin(Workshop->bGridPlaced,Workshop->LengthM(),Workshop->StartDistanceM);
     LastInput = {};
     Car.Reset(Model,Road.X,Road.Y,Road.YawRad,BodyVariant(CarId));
@@ -1881,16 +1886,24 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     {
         const auto Nearby=Workshop->NearbyBarriers(Car);
         Car.Advance(Dt,Input,Nearby.Data,Nearby.Count,Contacts);
-        // Keep race debris, summary and parked damage independent of the test car.
-        if (Audio) for (const auto& Hit : Car.Impacts) Audio->Contact(Hit);
     }
     UpdateRumble(Dt);
     Road = Workshop->Project(Car.X,Car.Y);
+    TestElapsed += Dt;
     Workshop->TestClock.Step(Road.DistanceM,Car.SpeedMps,Dt,
         std::abs(Road.OffsetM)<=Workshop->PaintedHalf(Road)-.05 && Car.ForwardMps>=-.1);
     if (Skids) Skids->Step(Car,nullptr,Workshop,Dt);
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
     PositionVehicle();
+    // Attachment poses are now current. The solver works in local metres,
+    // but detached parts compute their lever arms in world space.
+    const FVector Offset = Workshop->GetActorLocation()*.01;
+    for (auto Hit : Car.Impacts)
+    {
+        Hit.X += Offset.X;
+        Hit.Y += Offset.Y;
+        Contact(Hit);
+    }
     PositionCamera();
     // Independent of the launch hold and the road's fixed grip comparison.
     const float Water=PanelWater(TestBodyWater,bTestRain,float(Car.SpeedMps),float(Dt));
@@ -2269,10 +2282,51 @@ void ATrackLabDrive::RefreshWeather(float OverrideFilm, float OverrideBody)
 {
     const float Film = OverrideFilm>=0.f ? OverrideFilm : DisplayWetness();
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Film);
-    if (bCircuit) UpdateCircuitSun(Film);
+    // A dry Range uses its original dome and light probe. Warm the shared
+    // overcast probe once, on the first shower, including garage previews.
+    if (!bCircuit && Film>0.f && !RangeClearSky && SkyDome.IsValid())
+    {
+        auto* Dome = SkyDome->GetStaticMeshComponent();
+        RangeClearSky = Dome->GetMaterial(0);
+        auto* Sky = LoadWeatherSky();
+        float RangeView;
+        if (Sky && Sky->GetScalarParameterValue(FName(TEXT("RangeView")),RangeView))
+        {
+            CloudMaterial = UMaterialInstanceDynamic::Create(Sky,this);
+            if (CloudMaterial) CloudMaterial->SetScalarParameterValue(TEXT("RangeView"),1.f);
+        }
+        PrepareWeatherLights();
+    }
+    if (bCircuit || RangeClearSky) UpdateCircuitSun(Film);
     const float Water=OverrideBody>=0.f ? OverrideBody : DisplayBodyWater();
     UpdateRainFinish(Water);
     if (Rival) Rival->UpdateRainFinish(Water);
+}
+
+void ATrackLabDrive::PrepareWeatherLights()
+{
+    for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+    {
+        if (auto* Sun = It->FindComponentByClass<UDirectionalLightComponent>())
+        {
+            if (bCircuit) Sun->SetAtmosphereSunLight(true);
+            CircuitSun = Sun;
+            DryIntensity = Sun->Intensity;
+            DrySpecular = Sun->SpecularScale;
+            DrySoftAngle = Sun->LightSourceSoftAngle;
+        }
+    }
+    // The dry light probe contains a photographed sun. Blend it out as
+    // cloud builds, including when a session begins in full rain.
+    for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+    {
+        auto* Light = It->FindComponentByClass<USkyLightComponent>();
+        if (!Light || !Light->Cubemap || Light->SourceType != SLS_SpecifiedCubemap) continue;
+        CircuitSky = Light;
+        RainSky = LoadObject<UTextureCube>(nullptr, TEXT("/Game/Inspection/Range/farmland_overcast_2k.farmland_overcast_2k"));
+        if (RainSky) Light->SetCubemapBlend(Light->Cubemap, RainSky, 0.f);
+        break;
+    }
 }
 
 void ATrackLabDrive::UpdateCircuitSun(float Film)
@@ -2282,7 +2336,13 @@ void ATrackLabDrive::UpdateCircuitSun(float Film)
     {
         const bool bHideDome = Cloud <= 0.f;
         if (!bHideDome) CloudMaterial->SetScalarParameterValue(TEXT("CloudCover"),Cloud);
-        if (SkyDome->IsHidden()!=bHideDome) SkyDome->SetActorHiddenInGame(bHideDome);
+        if (RangeClearSky)
+        {
+            auto* Dome = SkyDome->GetStaticMeshComponent();
+            UMaterialInterface* Sky = bHideDome ? RangeClearSky.Get() : CloudMaterial.Get();
+            if (Dome->GetMaterial(0)!=Sky) Dome->SetMaterial(0,Sky);
+        }
+        else if (SkyDome->IsHidden()!=bHideDome) SkyDome->SetActorHiddenInGame(bHideDome);
     }
     if (auto* Fog=CircuitFog.Get())
     {

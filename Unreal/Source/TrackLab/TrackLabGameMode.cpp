@@ -797,22 +797,25 @@ void ATrackLabHUD::DrawHUD()
                 FString::Printf(TEXT("Sound %d%%"),Run->Audio->VolumePercent());
             Type(bUsingPad ? Level : TEXT("M   ")+Level,566*S,40*S,15*S,T.Text,108*S,.5f,true);
 
-            const float Readout=400.f;
+            // Leave the projected dash and pedal bars clear in a narrow cockpit view.
+            const float SideRoom = bInstrumentsVisible ?
+                FMath::Max(330.f,(.5f*Canvas->SizeX-.18f*Canvas->SizeY)/S-20.f) : 400.f;
+            const float Readout = FMath::Min(400.f,SideRoom);
             RoundPanel(20*S,Y,Readout*S,74*S,12*S,Glass);
             Type(FString::FromInt(FMath::RoundToInt32(Run->Car.SpeedMps*3.6)),68*S,Y+27*S,41*S,T.Text,82*S,.5f,true);
             Type(TEXT("KM/H"),68*S,Y+56*S,14*S,Detail,75*S,.5f,true);
             RoundPanel(115*S,Y+14*S,39*S,46*S,9*S,T.Primary);
             const FString Gear=Run->Car.Gear<0 ? FString(TEXT("R")) : FString::FromInt(Run->Car.Gear);
             Type(Gear,134.5f*S,Y+37*S,28*S,T.OnPrimary,34*S,.5f,true);
-            Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,238*S,0,true);
+            Type(Run->CarId+TEXT("   /   ")+Run->Status,168*S,Y+23*S,19*S,T.Text,(Readout-162.f)*S,0,true);
             Type(FString::Printf(TEXT("FL toe %+.1f deg     Loose %d"),
                 FMath::RadiansToDegrees(Run->Car.Wheels[0].ToeRad),Run->PartsReleased),
-                168*S,Y+51*S,17*S,Detail,238*S);
+                168*S,Y+51*S,17*S,Detail,(Readout-162.f)*S);
             const TCHAR* DriveKeys = bUsingPad ? TEXT("RT / LT   Drive / brake    B   Reverse    A   Handbrake") :
                 TEXT("WASD   Drive    S   Reverse    Space   Handbrake    C   Camera");
             const TCHAR* SessionKeys = bUsingPad ? TEXT("RB   Camera    LB   Car    Y   Reset    X   Impact") :
                 TEXT("T   Impact    R   Reset    Tab   Car    B   Barrier");
-            const float Help=395.f;
+            const float Help = FMath::Min(395.f,SideRoom);
             const float Left=Canvas->SizeX-(20+Help)*S;
             RoundPanel(Left,Y+9*S,Help*S,65*S,11*S,Hint);
             Type(DriveKeys,Left+13*S,Y+28*S,16*S,T.Text,(Help-26)*S);

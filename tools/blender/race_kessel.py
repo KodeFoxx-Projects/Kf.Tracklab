@@ -94,6 +94,53 @@ def _cab(scene,m):
     p.link(scene)
 
 
+def _corner(q,m,s):
+    """Bolt-on cab cheek. Keep the lamp seat, duct and returns on the wing."""
+    q.box((2.674,s*.934,.474),(.489,.457,.62),m.paint,.046,axis=2,radius=.087)
+    q.box((2.668,s*.905,.776),(.393,.416,.049),m.black,.014,axis=2,radius=.069)
+    # The upper moulding curls towards the door on its outboard side.
+    # Roll the lip back inside the opening to expose the dark duct wall.
+    def ring(x,w,h,z,r,sweep=0):
+        return [(x-sweep*(u/(w*.5)+1)**2*.25,s*(.933+u),z+v)
+                for u,v in _parts['rounded'](w,h,r,4)]
+    rim=[ring(*spec) for spec in (
+        (2.441,.381,.306,.963,.068),(2.464,.434,.359,.961,.079),
+        (2.541,.455,.374,.961,.084),(2.729,.459,.37,.966,.083),
+        (2.851,.455,.36,.971,.08,.019),(2.915,.445,.34,.977,.083,.061),
+        (2.94,.426,.318,.977,.087,.064),(2.945,.389,.286,.974,.083,.061),
+        (2.943,.351,.231,.957,.071,.058),(2.939,.32,.201,.949,.062,.054),
+        (2.925,.307,.183,.947,.055,.049),(2.899,.31,.176,.947,.053,.04))]
+    q.loft(rim,m.paint,caps=False,flip=s<0)
+    q.loft([rim[-1],ring(2.84,.297,.165,.946,.05,.024),
+            ring(2.692,.255,.143,.945,.044),ring(2.486,.214,.122,.941,.039),
+            ring(2.443,.216,.121,.94,.037),rim[0]],m.black,caps=False,flip=s<0)
+    # A recessed cooling screen behind two turned-down alloy blades.
+    for i in range(-5,6):
+        y=s*(.933+i*.021)
+        q.rod((2.703,y,.869),(2.703,y,1.02),.004,m.black,5)
+    for z in (.911,.978):
+        def vane(u):
+            x=2.921-.056*u*u
+            return [(x+d,s*(.755+.356*u),z+h) for d,h in
+                    ((-.073,.03),(-.024,.016),(-.005,.004),(0,-.013),
+                     (-.008,-.015),(-.015,-.004),(-.031,.006),(-.073,.022))]
+        q.loft([vane(t) for t in steps(8)],m.alloy,flip=s<0)
+    # The two seats follow the curved cheek rather than a flat fascia.
+    for y,x,k in ((.81,2.942,.07),(1.056,2.902,.29)):
+        base=(x,y*s,1.085)
+        axis=(1,k*s,0)
+        q.turn(base,axis,[(-.021,.016),(.005,.017),(.007,.015)],m.black,12)
+        q.turn(base,axis,[(.002,.01),(.011,.01)],m.rim,6,smooth=False)
+    # The wheelhouse vents sit aft of the detachable projector housing.
+    for j in range(3):
+        z=.466+.094*j
+        q.loft([[(x,s*(1.145+t*w),z+h) for t,h in
+                 ((0,.034),(.027,.031),(.047,.004),(.048,-.009),
+                  (.037,-.012),(.021,.017),(0,.018))]
+                for x,w in ((2.499,.36),(2.528,1.),(2.68,1.),(2.719,.36))],
+               m.black,flip=s>0)
+
+
 def _front(scene,m):
     p=Part('Horizontal grille, cooling core and front support')
     p.box((2.824,0,.706),(.209,1.436,1.074),m.paint,.051,radius=.104,n=4)
@@ -110,9 +157,7 @@ def _front(scene,m):
     for s in (-1,1):
         corner='CornerL' if s<0 else 'CornerR'
         q=Part('Cab outlet '+corner,corner)
-        q.box((2.932,s*.934,.882),(.038,.332,.136),m.black,.015,radius=.045)
-        for j in (-1,0,1):
-            q.rod((2.953,s*.808,.884+.036*j),(2.953,s*1.06,.884+.036*j),.007,m.alloy,6)
+        _corner(q,m,s)
         q.link(scene)
         key='LampL' if s<0 else 'LampR'
         a=Part(key+' rectangular optics',key)

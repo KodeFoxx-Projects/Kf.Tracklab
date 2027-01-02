@@ -220,6 +220,68 @@ def _front(scene, m):
     nose.link(scene)
 
 
+def _induction(scene,m):
+    """Twin air cleaners with clamped supports and pressed bonnet outlets."""
+    import bpy
+    bpy.context.view_layer.update()
+    shell=scene.objects['Bonnet'].evaluated_get(bpy.context.evaluated_depsgraph_get())
+    p=Part('Cab air cleaners and engine bay outlets')
+    for s in (-1,1):
+        # The can is cab-mounted. Lift its drain bowl clear of the separate
+        # wheel brow so the complete duct stays with the truck after a hit.
+        x,y=1.269,s*.936
+        def can(profile,mat,n=24):
+            p.turn((x,y,0),(0,0,1),profile,mat,n,caps=False)
+        can([(1.218,.026),(1.224,.075),(1.235,.097),(1.249,.108),
+             (1.266,.11),(1.669,.11),(1.686,.116),(1.694,.114),
+             (1.701,.097)],m.alloy,32)
+        p.rod((x,y,1.204),(x,y,1.228),.028,m.black,10)
+        # Rubber neck and ferrule entering the side of the bonnet.
+        p.rod((x,s*.695,1.362),(x,s*.861,1.362),.064,m.ink,16)
+        p.rod((x,s*.768,1.362),(x,s*.799,1.362),.069,m.alloy,16)
+        for z in (1.284,1.595):
+            p.box((1.117,s*.906,z),(.149,.111,.056),m.black,.008)
+            can([(z-.022,.109),(z-.019,.115),(z+.019,.115),(z+.022,.109)],m.ink)
+            can([(z-.014,.115),(z-.012,.119),(z+.012,.119),(z+.014,.115)],m.rim)
+            p.box((x,y+s*.117,z),(.048,.019,.036),m.black,.004)
+            p.rod((x,y+s*.124,z),(x,y+s*.134,z),.01,m.alloy,6)
+        # Screen under a rolled rain cap. Each bridge spans the lower bead
+        # and the underside of the overhang, leaving the air slots open.
+        p.rod((x,y,1.694),(x,y,1.834),.092,m.ink,24)
+        can([(1.695,.096),(1.706,.117),(1.719,.117),(1.725,.108)],m.black)
+        for j in range(18):
+            def arc(r,z):
+                return [(x+r*cos(a),y+r*sin(a),z) for a in
+                        (tau*j/18-.052,tau*j/18,tau*j/18+.052)]
+            p.loft([arc(.113,1.714),arc(.108,1.732),arc(.108,1.806),arc(.116,1.831)],
+                   m.alloy,closed=False,caps=False)
+        can([(1.827,.087),(1.814,.122),(1.814,.129),(1.831,.131),
+             (1.855,.124),(1.875,.101),(1.885,.057),(1.886,.012)],m.black,32)
+        p.rod((x,y,1.881),(x,y,1.894),.016,m.rim,8)
+
+        # Form a rearward opening over each slit using the evaluated bonnet
+        # as the datum. A 6.5 mm return keeps the edges seated as the side
+        # deflects with the front corner in either impact pose.
+        def skin(a,z,offset):
+            ok,hit,_,_=shell.ray_cast((a,s*1.52,z),(0,-s,0))
+            if not ok:
+                raise ValueError('Ironvale bonnet outlet outside the moulding')
+            return a,hit.y+s*offset,z
+        for j in range(7):
+            base=1.466+.069*j
+            rows=[]
+            for t,h in ((0,0),(.04,.44),(.10,.82),(.18,1.),(.5,1.),
+                        (.82,1.),(.90,.82),(.96,.44),(1.,0)):
+                a=base-.038*t
+                z=1.305+.157*t-.018*j/6
+                rows.append([skin(a+dx,z,h*lift-.0065*(1.-h)) for dx,lift in
+                             ((-.004,-.0065),(0,.018),(.004,.022),(.018,.021),
+                              (.042,.012),(.053,.003),(.057,-.0065))])
+            p.loft([row[:2] for row in rows],m.ink,closed=False,caps=False,flip=s>0)
+            p.loft([row[1:] for row in rows],m.paint,closed=False,caps=False,flip=s>0)
+    p.link(scene)
+
+
 def _running_gear(scene, m):
     p = Part('Ladder frame and differential')
     for s in (-1,1):
@@ -273,10 +335,6 @@ def _running_gear(scene, m):
         # Filler necks follow the outside of the barrel and clear both cab sills.
         q.turn((-.422,s*1.092,.670),(0,s*.8,.6),
                [(0,.061),(.04,.061),(.053,.056)],m.rim,18)
-        q.turn((1.269,s*.936,1.10),(0,0,1),[(0,.087),(.029,.11),(.658,.11),
-                                             (.724,.119),(.735,.105)],m.alloy,32)
-        q.turn((1.269,s*.936,1.82),(0,0,1),[(0,.126),(.058,.126),(.074,.112)],m.black,36)
-
         # The downpipe bends over the tank strap. Seat the muffler on the
         # swept elbow, with a clamped, slotted heat guard on the outboard arc.
         y=s*.901
@@ -405,6 +463,7 @@ def build(scene):
     _panels(scene,m)
     _cab(scene,m)
     _running_gear(scene,m)
+    _induction(scene,m)
     _front(scene,m)
     pivots = dict(CornerL=(1.926,-.897,.882), CornerR=(1.926,.897,.882), LampL=(2.84,-.875,.729),
                   LampR=(2.84,.875,.729), Lip=(2.985,0,.17))

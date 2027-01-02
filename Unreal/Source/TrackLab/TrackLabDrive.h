@@ -170,10 +170,14 @@ private:
     UPROPERTY() TObjectPtr<AWorkshopTerrain> Workshop;
     UPROPERTY() TObjectPtr<ATrackLabEffects> TestEffects;
     bool bTestRain = false;
+    double TestElapsed = 0.;
     float TestBodyWater = 0.f;
     TrackLab::FRaceDynamics Parked;
     TrackLab::FRacePoint ParkedRoad;
     int32 ParkedView = 0;
+    int32 ParkedPartCount = 0;
+    TSet<FName> ParkedReleased;
+    UPROPERTY() TArray<TObjectPtr<AActor>> ParkedDebris;
     void DrivePrototype(float DeltaSeconds);
     UPROPERTY() TObjectPtr<ACameraActor> Camera;
     UPROPERTY() TObjectPtr<APlayerController> Driver;
@@ -229,7 +233,8 @@ private:
     float DryIntensity = 0.f, DrySoftAngle = 0.f, DrySpecular = 1.f;
     TWeakObjectPtr<USkyLightComponent> CircuitSky;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
-    TWeakObjectPtr<AActor> SkyDome;
+    TWeakObjectPtr<class AStaticMeshActor> SkyDome;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> RangeClearSky;
     TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
     UPROPERTY(Transient)
     TObjectPtr<UTextureCube> RainSky;
@@ -238,6 +243,7 @@ private:
     float BodyWater = 0.f;
     float DisplayBodyWater() const;
     void RefreshWeather(float OverrideFilm = -1.f, float OverrideBody = -1.f);
+    void PrepareWeatherLights();
     void UpdateCircuitSun(float Film);
     TrackLab::ERaceModel Model = TrackLab::ERaceModel::GT;
     TArray<TrackLab::FRaceBarrier> Barriers;

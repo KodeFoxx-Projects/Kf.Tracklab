@@ -11,7 +11,9 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 - **Inspect the hardware.** Look into the GT’s open vents, check the Fun Cup bonnet clips and compare the Boreal truck’s recessed grille before and after a collision. In the TV view, listen to the tyre squeal change pitch as the car passes.
 
 - **Set barriers by side.** Choose **Road → Barriers** and select a section. Compare the length protected on each side before applying changes. Undo restores the previous pair.
-- **Check the crossings.** The car follows its own road at a bridge. Test the upper and lower roads separately at Suzuka. Stay on the road for this check. Driving into a bridge support from the grass can still put the car on the wrong level.
+- **Drive under the bridge.** In a Suzuka Workshop test, both the tyres and camera follow the selected road. A car that slides into a concrete support hits it on the lower level. Banked shoulders now meet the grass without a sudden drop.
+- **Test a damaged car.** In a Workshop drive, a heavy impact can tear off a wheel, lamp or panel. Press **R** to clear the debris and try again. **Esc** returns to the drawing without carrying the test crash into the parked session.
+- **Take a monster truck onto the Test Range.** Switch to the cockpit to watch the driver steer. The compact HUD leaves the dashboard clear. Copperhead’s lower intakes reveal more of the road. Compare the ducts on Ironvale and Kessel and switch between sunshine and rain to see the sky and paint change together.
 - **Try the bonnet view in rain.** Watch beads and running water on painted surfaces with lens drops turned off. The Fun Cup camera now shows more of the bonnet.
 - **Compare gravel grip.** Wide tyres on Apex and the monster trucks lose less speed in a gravel trap. Listen for changes in the rolling sound over distance.
 - **Inspect the revised bodywork.** Compare the GT sill, Clio and M2 wheel openings, and the rear details on Apex, Aster and all ten monster trucks.

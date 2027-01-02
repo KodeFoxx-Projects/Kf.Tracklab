@@ -251,9 +251,18 @@ def _gate(p,m,name,top):
                     p.rod((-2.85,cy-.092,cz+i*.048),(-2.85,cy+.092,cz+i*.048),.008,m.black,8)
 
 
+def _seat(p,m):
+    """Cut the occupied centre tub before adding the external equipment."""
+    driver=run_path(str(Path(__file__).with_name('race_driver.py')))
+    driver['seat_well'](p,m,'Ridgeback')
+    driver['truck_seat'](p,m,'Ridgeback')
+
+
 def _panels(scene,m):
     p = Part('Ridgeback | Tub and open bed')
     p.box((0,0,1.963),(1.575,2.214,.979),m.paint,.072,axis=1,radius=.088,n=5)
+    if scene.get('race_seated',False):
+        _seat(p,m)
     p.box((-.789,0,2.106),(.129,1.915,.714),m.black,.041)
     # Keep generous space over the tyres for the compression stroke.
     for end in (-1,1):
@@ -388,18 +397,24 @@ def _cab(scene,m):
         p.rod((-.684,s*1.137,1.496),(.684,s*1.137,1.496),.034,m.black)
     p.link(scene)
     cockpit = Part('Ridgeback | Central seat and welded safety cell')
-    cockpit.box((-.072,0,2.453),(1.518,1.744,.09),m.ink,.04)
-    cockpit.box((-.247,0,2.775),(.209,.535,.702),m.ink,.081)
-    cockpit.box((.62,0,2.539),(.492,1.702,.159),m.black,.042)
+    seated = scene.get('race_seated',False)
+    if seated:
+        cockpit.box((.722,0,2.466),(.258,1.702,.064),m.black,.019)
+    else:
+        cockpit.box((-.072,0,2.453),(1.518,1.744,.09),m.ink,.04)
+        cockpit.box((-.247,0,2.775),(.209,.535,.702),m.ink,.081)
+        cockpit.box((.62,0,2.539),(.492,1.702,.159),m.black,.042)
     for s in (-1,1):
-        cockpit.box((-.123,s*.101,2.759),(.056,.076,.577),m.accent,.02)
+        if not seated:
+            cockpit.box((-.123,s*.101,2.759),(.056,.076,.577),m.accent,.02)
         cockpit.rod((-.53,s*.783,2.354),(-.53,-s*.783,3.191),.037,m.alloy)
         cockpit.rod((-.53,s*.783,3.16),(.51,s*.766,3.16),.037,m.alloy)
         cockpit.rod((.51,s*.766,3.16),(.772,s*.819,2.384),.037,m.alloy)
         cockpit.rod((-.51,s*.844,2.411),(.432,s*.797,3.131),.027,m.black)
-    cockpit.rod((.564,0,2.529),(.274,0,2.675),.039,m.black)
-    cockpit.hose([(.274+.073*sin(tau*t),.186*cos(tau*t),2.675+.172*sin(tau*t))
-                  for t in steps(32)],.019,m.ink,10)
+    if not seated:
+        cockpit.rod((.564,0,2.529),(.274,0,2.675),.039,m.black)
+        cockpit.hose([(.274+.073*sin(tau*t),.186*cos(tau*t),2.675+.172*sin(tau*t))
+                      for t in steps(32)],.019,m.ink,10)
     cockpit.link(scene)
 
 

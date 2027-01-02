@@ -20,6 +20,8 @@ inline FTransform DriverHeadPose(const FRaceDynamics& Car, const FTransform& Fra
         Neck = FVector(-15.9,0.,65.2);
     else if (Car.Chassis == ERaceModel::Vela && Car.BodyVariant == ERaceBody::Montier)
         Neck = FVector(-15.9,0.,69.2);
+    else if (Car.Chassis == ERaceModel::Ridgeback)
+        Neck = FVector(-1.4,0.,269.8);
     else if (Car.Chassis == ERaceModel::Ironvale)
     {
         switch (Car.BodyVariant)

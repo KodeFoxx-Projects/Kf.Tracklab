@@ -7,6 +7,7 @@
 #include "Misc/Parse.h"
 
 #include "TrackLabDrive.h"
+#include "WorkshopTerrain.h"
 #include "Camera/CameraActor.h"
 #include "TrackLabPitCrew.h"
 #include "RaceSafety.h"
@@ -969,6 +970,15 @@ void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input,
     }
 }
 
+void UTrackLabMotorWave::ClearImpacts()
+{
+    FScopeLock Lock(&Guard);
+    const auto Cue = Pending.Cue;
+    Pending = {};
+    Pending.Cue = Cue;
+    bClearImpacts = true;
+}
+
 void UTrackLabMotorWave::Strike(const TrackLab::FRaceImpact& Impact)
 {
     FScopeLock Lock(&Guard);
@@ -994,7 +1004,7 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     TrackLab::MotorAudio::FStrikes Events;
     TrackLab::MotorAudio::FPassBy Other;
     TrackLab::MotorAudio::FMenuEvents Menu;
-    bool bResetMix, bSpeech;
+    bool bResetMix, bSpeech, bDiscardImpacts;
     {
         FScopeLock Lock(&Guard);
         Snapshot = Target;
@@ -1002,6 +1012,8 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
         bResetMix = bRestart && Snapshot.Gain>0.;
         if (bResetMix) bRestart = false;
         bSpeech = !bReview;
+        bDiscardImpacts = bClearImpacts;
+        bClearImpacts = false;
         Events = Pending;
         Pending = {};
         Menu = MenuEvents;
@@ -1012,6 +1024,17 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     // Only the audio callback owns the generator. Fading a pause never
     // carries the last collision, gear change or voice through a seek.
     if (bResetMix) Generator = {};
+    else if (bDiscardImpacts)
+    {
+        // Only clear ringing from the old car. Keep engine, weather, speech and
+        // new contacts queued after the reset, even between two audio blocks.
+        for (auto& Side : Generator.Side)
+        {
+            Side.Hit = Side.Attack = Side.Metal = Side.Graze = 0.;
+            Side.MetalRing = {};
+            Side.Pieces = {};
+        }
+    }
     Generator.Render(Snapshot, Events, Samples, NumSamples / 2, bSpeech && Speech.Num() ? Speech.GetData() : nullptr,
                      GTIdle.Num() ? GTIdle.GetData() : nullptr, &Other);
     // One slot per clip. A focus tick must not cut off a confirmation or
@@ -1189,6 +1212,11 @@ void ATrackLabAudio::Announce(TrackLab::ERecoveryCue Cue)
         Wave->Announce(Cue);
 }
 
+void ATrackLabAudio::ClearImpacts()
+{
+    if (Wave) Wave->ClearImpacts();
+}
+
 void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)
 {
     if (auto* Run = Vehicle.Get())
@@ -1225,8 +1253,11 @@ void ATrackLabAudio::OnDebrisHit(UPrimitiveComponent* Piece, AActor*, UPrimitive
     const auto* Source = Vehicle.Get();
     if (!Wave || !Source || Source->bControlsBlocked || Source->bPadLost ||
         bMuted || !Volume || !FApp::HasFocus() || !IsValid(Piece)) return;
+    // A parked race piece can still bounce while the Workshop owns another car.
+    if (!Source->Debris.Contains(Piece->GetOwner())) return;
     const auto& Car = Source->Car;
-    const FVector Position = Piece->GetComponentLocation() * .01;
+    const FVector Origin = Source->Workshop ? Source->Workshop->GetActorLocation() : FVector::ZeroVector;
+    const FVector Position = (Piece->GetComponentLocation()-Origin) * .01;
     const double X = Position.X - Car.X, Y = Position.Y - Car.Y;
     const bool bRight = Y * std::cos(Car.YawRad) - X * std::sin(Car.YawRad) > 0.;
     Wave->Bounce(DebrisMaterial(*Piece), bRight, NormalImpulse.Size() * .01, Piece->GetMass(), std::hypot(X,Y));

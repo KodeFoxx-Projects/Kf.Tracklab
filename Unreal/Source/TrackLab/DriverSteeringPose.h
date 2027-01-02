@@ -33,6 +33,7 @@ struct FDriverSteeringPose
             const double Width = Car.BodyVariant==ERaceBody::Montier ? 16.4 : 15.3;
             return {FVector(C,0.,-S), FVector(-4.5*S-5.4*C,Width,-4.5*C+5.4*S),4.5};
         }
+        if (Car.Chassis==ERaceModel::Ridgeback) return Truck(19.3,28.);
         if (Car.Chassis==ERaceModel::Ironvale)
         {
             if (Car.BodyVariant==ERaceBody::Kessel) return Truck(19.3,28.);

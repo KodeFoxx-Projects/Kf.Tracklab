@@ -240,6 +240,24 @@ bool FTrackLabPitContacts::RunTest(const FString&)
         TestEqual(TEXT("Only the upper drive meets the parapet"),bRail,Station>4000.);
     }
 
+    // From the lower centreline, aim along the overhead road at a support.
+    // Nearest-XY picking used to lift the car onto the deck before the strike.
+    const auto Lower=Site->Sample(2594.62);
+    Site->FollowDeck(Lower.DistanceM);
+    GT.Reset(ERaceModel::GT,Lower.X,Lower.Y,Site->Sample(5049.63).YawRad);
+    GT.SetSpeed(20.);
+    double Rise=0., ImpactWork=0.;
+    for (int32 I=0; I<84; ++I)
+    {
+        const auto Point=Site->ApplySurface(GT,1./60.);
+        Rise=FMath::Max(Rise,std::abs(Point.Z-Lower.Z));
+        const auto Near=Site->NearbyBarriers(GT);
+        GT.Advance(1./60.,{},Near.Data,Near.Count,Contacts);
+        for (const auto& Hit : GT.Impacts) ImpactWork+=Hit.NormalJ;
+    }
+    TestTrue(TEXT("Lower approach hits the support without snapping onto the upper road"),
+        Rise<2. && ImpactWork>100000. && GT.SpeedMps<8.);
+
     Design.Points[9].Runoff=ETrackRunoff::Gravel;
     Site->Build(Design);
     TestTrue(TEXT("Gravel on the same portal leaves the road clear"),
@@ -251,6 +269,15 @@ bool FTrackLabPitContacts::RunTest(const FString&)
         Site->Sample(2100.).HalfWidth==6. && Site->PaintedHalf(Site->Sample(2100.))<5.43 &&
         Site->PaintedHalf(Site->Sample(0.))==6. && AtOffset(2100.,5.2)==ERaceSurface::Asphalt &&
         AtOffset(2100.,5.7)==ERaceSurface::Kerb && AtOffset(3500.,-5.7)==ERaceSurface::Kerb);
+    // A long banked straight used to carve an eight-metre trench on both sides.
+    FTrackDesign Bank;
+    Bank.bClosed=Bank.bAutoKerbs=false;
+    Bank.Width=13.;
+    Bank.Points={{0.,0.,0.,0.,22.},{2000.,0.,0.,0.,22.}};
+    if (!TestTrue(TEXT("Open banked road"),Site->Build(Bank))) return false;
+    for (double Side : {-1.,1.})
+        TestTrue(TEXT("Banked shoulder joins the verge without a cliff"),
+            std::abs(Site->Project(55.,6.5*Side).Z-Site->Project(55.,11.*Side).Z)<3.);
     return true;
 }
 #endif

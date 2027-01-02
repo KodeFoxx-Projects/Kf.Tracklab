@@ -45,6 +45,7 @@ class AWorkshopTerrain : public AActor
 public:
     AWorkshopTerrain();
     bool Build(const TrackLab::FTrackDesign& Design);
+    void SetDebrisCollision(bool bDriving);
     void PreviewKerbs(const TrackLab::FKerbPaint& Scheme);
     static double MakePath(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out);
     TArray<TrackLab::FRacePoint> Path;
@@ -121,7 +122,8 @@ private:
     int32 SpanAt(double Station) const;
     TArray<int8> Decks;
     int8 DrivingDeck = 0;
-    TrackLab::FRaceSafety Safety;
+    TrackLab::FRaceSafety Safety, Supports;
+    TArray<uint8> Approaches;
     TArray<TrackLab::FRaceBarrier> Candidates;
     TArray<TrackLab::ETrackBarrier> Shields;
     TrackLab::FTrackDesign Cached;

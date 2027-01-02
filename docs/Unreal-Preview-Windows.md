@@ -158,7 +158,7 @@ From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayo
 
 ## Scope and known limits
 
-Workshop bridge supports are visible. A car leaving the lower road can still pass through the concrete or change levels near an abutment at Suzuka or historic Monza. Stay on the road when comparing the two levels.
+In current source builds, Workshop bridge supports stop cars that run wide on the lower road at Suzuka or historic Monza. In a hard strike, watch for parts breaking away. Press **R** to restart with a clean track or **Esc** to return to the editor. The original driving session keeps its own damage. In Preview 8, avoid the underpass until you have a newer build.
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 

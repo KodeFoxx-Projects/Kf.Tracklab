@@ -1142,17 +1142,41 @@ void BridgeSeat(FFurniture& Wall,const AWorkshopTerrain& Site,const FRacePoint& 
         const auto Point=At(X,Reach*N*.25,1.32);
         Foot=FMath::Min(Foot,FMath::Min(Point.Z,Site.GroundZMetres(Point.X,Point.Y))-1.);
     }
+    auto Ink=[](uint32 RGB)
+    {
+        return FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB))).ToFColor(false);
+    };
+    auto Band=[&](FVector A,FVector B,FVector L,FVector R,uint32 Top,uint32 Bottom)
+    {
+        Wall.Mesh.Quad(A,B,L,R,0.,1.,0.,1.);
+        const auto Light=Ink(Top), Shade=Ink(Bottom);
+        Wall.Mesh.Colors.Append({Light,Light,Shade,Shade});
+    };
+    const FVector Z(0.,0.,1.);
     auto Panel=[&](FVector A,FVector B,double Depth,uint32 RGB)
     {
         FVector L=A, R=B;
         L.Z=Depth>0. ? L.Z-Depth : Foot;
         R.Z=Depth>0. ? R.Z-Depth : Foot;
-        Wall.Mesh.Quad(A,B,L,R,0.,1.,0.,1.);
-        const auto Ink=FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB))).ToFColor(false);
-        Wall.Mesh.Colors.Append({Ink,Ink,Ink,Ink});
+        Band(A,B,L,R,RGB,RGB);
     };
-    // Top closure below the road, flush with the fascia ends. The cap and
-    // shadow joint project just beyond the flush concrete panels.
+    // Shade the bearing recess and follow the local soil line on the exposed faces.
+    // The foundation extends at least one metre below both ground and bearing.
+    auto Concrete=[&](FVector A,FVector B,uint32 Paint)
+    {
+        auto Grade=[&](FVector Q)
+        {
+            Q.Z=FMath::Clamp(Site.GroundZMetres(Q.X,Q.Y)+.22,Foot+.35,Q.Z-.5);
+            return Q;
+        };
+        const auto L=Grade(A), R=Grade(B);
+        const auto U=FMath::Lerp(A,L,.36), V=FMath::Lerp(B,R,.36);
+        const auto C=FMath::Lerp(U,L,.83), D=FMath::Lerp(V,R,.83);
+        Band(A,B,U,V,0x444c4c,Paint);
+        Band(U,V,C,D,Paint,0x777a72);
+        Band(C,D,L,R,0x777a72,0x555b4b);
+        Panel(L,R,0.,0x42483d);
+    };
     Panel(At(0.,-Reach,.035),At(0.,Reach,.035),.525,0x737978);
     for (double Side : {-1.,1.})
     {
@@ -1161,20 +1185,42 @@ void BridgeSeat(FFurniture& Wall,const AWorkshopTerrain& Site,const FRacePoint& 
         {
             FVector A=At(.57,Y,Depth), B=At(-1.65,Y,Depth);
             if (Side<0.) Swap(A,B);
-            Panel(A,B,Drop,Tint);
+            if (Drop>0.) Panel(A,B,Drop,Tint);
+            else Concrete(A,B,Tint);
         };
-        Rim(.56,.67,0xb7b5a8);
-        Rim(1.32,0.,0x888d89);
-        Rim(1.23,.09,0x646b6a);
+        Rim(.56,.67,0x919186);
+        Rim(1.23,.09,0x363f40);
+        Rim(1.32,0.,0x828781);
+
+        // Capped bearing ends (CircuitWorld) and folded galvanised downpipes.
+        const FVector Out=FVector(-In.Y,In.X,0.)*Side;
+        const FVector F=In*Side;
+        const FVector Drain=At(-.55,Y,.62);
+        Wall.Face(At(.18,Y,.82)+Out*.015,F*.28,Z*.215,0xd3a13f);
+        const FVector A=Drain+Out*.12;
+        const double H=Drain.Z-Foot;
+        const FVector M=A-Z*(.5*H);
+        Wall.Face(M+Out*.085,F*.055,Z*(.5*H),0x6a7475);
+        for (double K : {-1.,1.})
+        {
+            Wall.Face(M+F*(K*.09)-Out*.035,Out*(-K*.085),Z*(.5*H),0x424d52);
+            Wall.Face(M+F*(K*.0725)+Out*.0675,F*.0175-Out*(K*.0175),Z*(.5*H),
+                      K>0. ? 0x87938c : 0x536064);
+        }
+        for (double Down=.18; Down<H && Down<32.; Down+=3.)
+            Wall.Face(A+Out*.092-Z*Down,F*.107,Z*.052,0x333e40);
     }
-    Panel(At(.57,-Reach,.56),At(.57,Reach,.56),.67,0xb7b5a8);
-    Panel(At(.57,-Reach,1.23),At(.57,Reach,1.23),.09,0x646b6a);
+    Panel(At(.57,-Reach,.56),At(.57,Reach,.56),.67,0x95978b);
+    Panel(At(.57,-Reach,1.23),At(.57,Reach,1.23),.09,0x303a3e);
     for (int32 I=0; I<8; ++I)
     {
         const double Y=-Reach+Reach*.25*I;
-        Panel(At(.57,Y,1.32),At(.57,Y+.04,1.32),0.,0x606663);
-        Panel(At(.57,Y+.04,1.32),At(.57,Y+Reach*.25,1.32),0.,I%2 ? 0x91948e : 0x969892);
+        Panel(At(.57,Y,1.32),At(.57,Y+.045,1.32),0.,0x444c48);
+        Concrete(At(.57,Y+.045,1.32),At(.57,Y+Reach*.25,1.32),I%2 ? 0x858883 : 0x7d817e);
     }
+    const double Depth=FMath::Min(At(.57,-Reach,0.).Z,At(.57,Reach,0.).Z)-Foot;
+    for (double Drop=3.72; Drop<Depth-.05 && Drop<32.; Drop+=2.4)
+        Panel(At(.578,-Reach,Drop),At(.578,Reach,Drop),.042,0x515952);
 }
 
 void BridgeSpan(FFurniture& Wall,FRaceSafety& Safety,int32 I,double Side,
@@ -1724,7 +1770,10 @@ void AWorkshopTerrain::BuildHills(const TArray<FVector2D>& Beds)
                 // Continue the grade past each short segment so neighbouring
                 // uphill tiles do not leave a trench beside the road.
                 const double Along = C*(U-DX*T)+S*(V-DY*T);
-                Seat.Ceiling = FMath::Min(Seat.Ceiling,Z+A.Grade*Along-.08-std::abs(Roll)*FMath::Max(0.,Margin));
+                // Bank extends laterally beyond the seated edge, never along
+                // the segment. A radial margin cuts a trench on long banked roads.
+                const double Drop=FMath::Max(0.,Roll*(Offset-Lever));
+                Seat.Ceiling = FMath::Min(Seat.Ceiling,Z+A.Grade*Along-.08-Drop);
             }
             if (D2<Seat.D2) Seat = {D2,Z,Margin,Seat.Ceiling};
         }
@@ -1872,6 +1921,28 @@ double AWorkshopTerrain::GroundZMetres(double X, double Y) const
         (A+B-1.)*Land[K+Grid+1]+(1.-A)*Land[K+Grid]+(1.-B)*Land[K+1];
 }
 
+// The editor rebuilds sections while dragging. Only cook the finished road on
+// entering a drive. Car contact still uses Project and the signed barriers.
+void AWorkshopTerrain::SetDebrisCollision(bool bDriving)
+{
+    if (!bDriving) Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Surface->bUseAsyncCooking = bDriving;
+    Surface->bUseComplexAsSimpleCollision = true;
+    // Ground, road, paint, kerbs, verges, apron, gravel and rigid structures.
+    for (int32 I : {0,1,2,3,4,5,10,12})
+        if (auto* Section = Surface->GetProcMeshSection(I))
+            Section->bEnableCollision = bDriving && Section->bSectionVisible;
+    // One refresh of the triangle collision, with no convex hulls across
+    // underpasses. A synchronous refresh discards late cook results on exit.
+    Surface->ClearCollisionConvexMeshes();
+    if (bDriving)
+    {
+        Surface->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Surface->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Block);
+        Surface->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+    }
+}
+
 // Preview only touches the active material. No terrain rebuild or undo step per colour.
 void AWorkshopTerrain::PreviewKerbs(const TrackLab::FKerbPaint& Scheme)
 {
@@ -1908,6 +1979,8 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
     FFurniture Wall;
     TArray<FTransform> Tops[3];
     Safety.Walls.clear();
+    Supports.Walls.clear();
+    Approaches.Init(0,Decks.Num());
     const int32 Count = Path.Num();
     Rows.SetNum(Count);
     const auto Limits = EdgeLimits(Path,Cached.bClosed);
@@ -1957,8 +2030,28 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
         const auto& B = Path[I+1];
         if (!Decks.IsEmpty() && (Decks[I]>0)!=(Decks[I+1]>0))
         {
-            if (Decks[I]>0) BridgeSeat(Wall,*this,A,-1.);
-            else BridgeSeat(Wall,*this,B,1.);
+            const int32 Dir=Decks[I]>0 ? -1 : 1;
+            const auto& P=Dir<0 ? A : B;
+            BridgeSeat(Wall,*this,P,Dir);
+            // The bearing runs from -1.65 to +.57 m along the upper deck.
+            Supports.Walls.push_back({100000+I,P.X-.54*Dir*std::cos(P.YawRad),
+                P.Y-.54*Dir*std::sin(P.YawRad),1.11,P.HalfWidth+3.24,P.YawRad});
+            // When the car leaves the lower road sideways the upper approach
+            // can be the nearest centreline in XY before it reaches the wall.
+            // Exclude only the continuation behind each support, never the span
+            // the driver is following. Stop at another crossing or the road end.
+            const int32 End=Dir<0 ? I : I+1;
+            for (int32 K=1; K<Count-1; ++K)
+            {
+                int32 J=End-Dir*K;
+                if (!Cached.bClosed && (J<0 || J>=Count)) break;
+                if (Cached.bClosed) J=(J+Count-1)%(Count-1);
+                if (Decks[J]) break;
+                const double Delta=std::abs(Path[J].DistanceM-P.DistanceM);
+                if (Delta>45. && (!Cached.bClosed || LengthM()-Delta>45.)) break;
+                Approaches[J]=1;
+                if (!J && Cached.bClosed) Approaches.Last()=1;
+            }
         }
         for (const double Side : {-1.,1.})
         {
@@ -2206,6 +2299,7 @@ TrackLab::FRaceWalls AWorkshopTerrain::NearbyBarriers(const TrackLab::FRaceDynam
 {
     Candidates.Reset();
     if (PitWall.IsSet()) Candidates.Add(PitWall.GetValue());
+    if (DrivingDeck<0) Supports.Nearby(Car,[&](const auto& Barrier){Candidates.Add(Barrier);});
     Safety.Nearby(Car,[&](const auto& Barrier)
     {
         // The same XY faces must not be solid on the road underneath.
@@ -2233,6 +2327,7 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
         // The centre, hubs, skids and suspension queries share the approach
         // deck. An axle can cross the other centreline before the car does.
         if (DrivingDeck && (Decks[I-1]==-DrivingDeck || Decks[I]==-DrivingDeck)) continue;
+        if (DrivingDeck<0 && (Approaches[I-1] || Approaches[I])) continue;
         Best = D2;
         Segment = I-1;
         Station = FMath::Lerp(Path[I-1].DistanceM,Path[I].DistanceM,T);
