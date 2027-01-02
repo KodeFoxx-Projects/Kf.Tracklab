@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "WorkshopTerrain.h"
+#include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -18,6 +19,19 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     FTrackDocument Silver;
     if (!TestTrue(TEXT("Silver Basin with lane and lake"),Site && Silver.OpenStock(TEXT("SilverBasin")) &&
         Silver.Get().Basins.Num()==1 && Site->Build(Silver.Get()) && Site->Pit.Length>0.)) return false;
+    // The camera crossed a gantry post during the Silver Basin pit impact.
+    const auto Beam=Site->Sample(Site->StartDistanceM+24.);
+    const FVector Mid=Site->GetActorLocation()+100.*FVector(Beam.X,Beam.Y,Beam.Z+2.);
+    const FVector GantryAxis=FVector(-std::sin(Beam.YawRad),std::cos(Beam.YawRad),0.);
+    const FVector Foot=Mid+100.*(Beam.HalfWidth+3.)*GantryAxis;
+    auto* Mesh=Site->FindComponentByClass<UProceduralMeshComponent>();
+    if (!TestNotNull(TEXT("Workshop furniture"),Mesh)) return false;
+    Site->UpdateGantryView(Foot-200.*GantryAxis,Foot+200.*GantryAxis);
+    TestTrue(TEXT("Clear obstructing gantry but keep the wall"),!Mesh->IsMeshSectionVisible(11) &&
+        Mesh->IsMeshSectionVisible(7));
+    Site->UpdateGantryView(Mid-200.*GantryAxis,Mid+200.*GantryAxis);
+    TestTrue(TEXT("Restore gantry on clear sight line"),Mesh->IsMeshSectionVisible(11));
+
     const auto LaneAt = [Site](double Station)
     {
         const auto P = Site->Sample(Station);
@@ -47,7 +61,12 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     TestTrue(TEXT("Four dry contacts"),OnLane(0.));
     Site->SetTestWater(true);
     int32 Frames = 0;
-    for (; Frames<60 && OnLane(.75); ++Frames) GT.Advance(1./60.,{},nullptr,0,Contacts);
+    if (!TestTrue(TEXT("Silver Basin wall matches the tagged 17-bay layout"),
+        Site->PitWall.IsSet() && std::abs(Site->PitWall->X+21.601)<.02 && std::abs(Site->PitWall->Y-243.5)<.02 &&
+        Site->PitWall->HalfLength==110. && Site->PitWall->HalfWidth==.35)) return false;
+    const auto Wall=Site->PitWall.GetValue();
+    TestEqual(TEXT("No duplicate shields through pit access"),Site->NearbyBarriers(GT).Count,1);
+    for (; Frames<60 && OnLane(.75); ++Frames) GT.Advance(1./60.,{},&Wall,1,Contacts);
     TestTrue(TEXT("Coast a full wet second on the paved lane"),
         Frames==60 && std::hypot(GT.X-Start.X,GT.Y-Start.Y)>10.);
     const auto Main = Site->Sample(Start.DistanceM);
@@ -56,6 +75,21 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     Site->ApplySurface(GT);
     for (const auto& W : GT.Wheels)
         TestTrue(TEXT("Main road restores grip and retains film"),W.SurfaceGrip>.95 && W.Wetness>.7);
+
+    for (double Side : {-1.,1.})
+    {
+        GT.Reset(ERaceModel::GT,Wall.X,Wall.Y+Side*6.5,-Side*UE_DOUBLE_PI*.5);
+        GT.SetSpeed(8.);
+        double Work=0.;
+        for (int32 I=0; I<60; ++I)
+        {
+            Site->ApplySurface(GT,1./60.);
+            GT.Advance(1./60.,{},&Wall,1,Contacts);
+            for (const auto& Hit : GT.Impacts) Work+=Hit.NormalJ;
+        }
+        TestTrue(TEXT("Either face prevents crossing and dissipates impact energy"),
+            (GT.Y-Wall.Y)*Side>2. && Work>10000. && GT.SpeedMps<2.);
+    }
 
     const auto AtOffset=[Site](double Station,double Offset)
     {
@@ -76,6 +110,22 @@ bool FTrackLabPitContacts::RunTest(const FString&)
         TestTrue(TEXT("Wet loaded tyres collect stones and dirt without grass"),
             W.Surface==ERaceSurface::Gravel && W.Wetness==.75 && W.LoadN>0. &&
             W.Pickup.Dirt>0. && W.Pickup.Grass==0.);
+
+    // Drive outwards across the gravel at the track seam, toward the
+    // v0.7 belted wall 24.964 m from the centre of Silver Basin.
+    GT.Reset(ERaceModel::GT,Bed.X,Bed.Y,Bed.YawRad+.5*UE_DOUBLE_PI);
+    GT.SetSpeed(14.);
+    double BarrierWork=0.;
+    for (int32 I=0; I<60; ++I)
+    {
+        Site->ApplySurface(GT,1./60.);
+        const auto Near=Site->NearbyBarriers(GT);
+        GT.Advance(1./60.,{},Near.Data,Near.Count,Contacts);
+        for (const auto& Hit : GT.Impacts) if (Hit.BarrierId!=Wall.Id) BarrierWork+=Hit.NormalJ;
+    }
+    const double Across=Site->Project(GT.X,GT.Y).OffsetM;
+    TestTrue(TEXT("Bend protection arrests a wet outward strike, clear of the pit"),
+        BarrierWork>50000. && Across>21. && Across<23. && GT.SpeedMps<2.);
 
     FTrackDocument Loop;
     TArray<FRacePoint> Path;
@@ -127,7 +177,7 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     Compact.PitSegment = 1;
     Compact.Points = {{0.,0.},{50.,0.},{100.,0.},{100.,90.},{0.,90.}};
     if (!TestTrue(TEXT("Recover a pinned 72.1 m straight without editing radii"),
-        Site->Build(Compact) && std::abs(Site->Pit.Length-64.89)<.001)) return false;
+        Site->Build(Compact) && !Site->PitWall.IsSet() && std::abs(Site->Pit.Length-64.89)<.001)) return false;
     const auto Generated = Site->Pit.Ends;
     const auto Manual = Site->AlternatePit();
     Compact.Pit = FPitAnchors{1.,81.};

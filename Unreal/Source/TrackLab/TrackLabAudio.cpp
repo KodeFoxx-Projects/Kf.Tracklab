@@ -517,7 +517,67 @@ double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, do
     return Sample;
 }
 
-void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech, const int16* Idle)
+FPassBy FPassBy::Read(const FControls& Mix, const FRaceDynamics& Player,
+                       const FRaceDynamics& Other, double X, double Y, double Z)
+{
+    const double RangeSq = X*X+Y*Y+Z*Z;
+    if (RangeSq>=90.*90. || Other.EngineRpm<=0.) return {};
+    const double Range = std::sqrt(RangeSq);
+    const double C = std::cos(Other.YawRad), S = std::sin(Other.YawRad);
+    const double VX = Other.ForwardMps*C-Other.RightMps*S;
+    const double VY = Other.ForwardMps*S+Other.RightMps*C;
+    const double A = std::cos(Player.YawRad), B = std::sin(Player.YawRad);
+    const double Right = Y*A-X*B, Forward = X*A+Y*B;
+    const double Source = (X*VX+Y*VY)/std::max(1.,Range);
+    const double Listener = Mix.Tripod.bFixed ? 0. :
+        (Forward*Player.ForwardMps + Right*Player.RightMps)/std::max(1.,Range);
+    const double Speed = std::sqrt(std::max(100.,VX*VX+VY*VY));
+    const double Pan = Mix.Tripod.bFixed ?
+        -.43*Source/Speed*std::clamp((Y*VX-X*VY)/(4.*Speed),-1.,1.) :
+        .68*Right/std::max(2.,Range);
+    const double Distance = Mix.Tripod.bFixed ? 14. : 6.;
+    // Equal-power stereo, with enough range to hear the next TV approach.
+    const double Level = (.11-.065*Mix.Cabin)*Unit((90.-Range)/30.)*Distance /
+                         std::sqrt((Distance*Distance+RangeSq)*(1.+Pan*Pan));
+    FPassBy Result;
+    Result.Hertz = Other.EngineRpm*Mix.Cylinders/120. *
+                   (343.+std::clamp(Listener,-85.,105.))/(343.+std::clamp(Source,-85.,105.));
+    Result.Level[0] = Level*(1.-Pan);
+    Result.Level[1] = Level*(1.+Pan);
+    double Effort = 0.;
+    for (const auto& W : Other.Wheels) Effort += std::abs(W.DriveN);
+    Result.Load = Unit(Effort/std::min(Other.Spec.DriveN,Other.Spec.PowerW/std::max(1.,Other.SpeedMps)));
+    return Result;
+}
+
+double FGenerator::FRivalMotor::Step(const FPassBy& Target, int32 Cylinders)
+{
+    if (Hertz==0.) Hertz = Target.Hertz;
+    Hertz += .001*(Target.Hertz-Hertz);
+    Load += .0008*(Target.Load-Load);
+    for (int32 S=0; S<2; ++S) Level[S] += .001*(Target.Level[S]-Level[S]);
+    Seed = Seed*1664525u+1013904223u;
+    const double Air = (Seed>>16)/32768.-1.;
+    Breath += .078*(Air-Breath);
+    Phase += Timing*Hertz/Rate;
+    if (Phase>=1.)
+    {
+        Phase -= 1.;
+        if (++Cylinder>=Cylinders) Cylinder = 0;
+        Pressure = (1.+.27*Air)*((Cylinder&1) ? 1.24 : .76)*(Cylinder==0 ? 1.25 : 1.);
+        Timing = 1.+.026*Air;
+    }
+    // A soft-edged pulse once per firing. Vary pressure at the zero crossing
+    // and feed the same tuned intake and exhaust bands as the player.
+    const double X = Phase-.5;
+    const double Pulse = Pressure*X*(1.-4.*X*X)/(.016+(4.+Load)*X*X);
+    Pipe.Step(Pulse,Cylinders==4 ? .038 : Cylinders==6 ? .019 : .029,.68);
+    Intake.Step(.34*Pulse+1.6*Breath,Cylinders==4 ? .138 : Cylinders==6 ? .076 : .109,.29);
+    return (.36+.62*Load)*(.71*Pulse+.39*Pipe.Velocity+.24*Intake.Velocity+1.07*Breath);
+}
+
+void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech, const int16* Idle,
+                        const FPassBy* Nearby)
 {
     if (T.Gain <= 0. && Gain < .00001)
     {
@@ -531,7 +591,12 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Rpm = T.Rpm;
         Manifold = T.Load;
         Doppler = T.Tripod.Pitch;
-        for (int32 S=0; S<2; ++S) Reception[S] = T.Tripod.Level[S];
+        for (int32 S=0; S<2; ++S)
+        {
+            Reception[S] = T.Tripod.Level[S];
+            // Starting or seeking on wet tarmac is not a splash.
+            Side[S].Water = Side[S].Wake = T.Water[S];
+        }
     }
     if (Gear != 0 && Gear != T.Gear)
     {
@@ -558,6 +623,12 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     const double Low = T.bGT && T.Cabin==0. && T.Rpm>0. ? Unit((1800.-T.Rpm)/800.) : 0.;
     const double Bed = Low*Low*(3.-2.*Low) * (1.-.85*T.Load) * Unit(1.-6.5*T.Speed);
     const double IdleRate = std::clamp(T.Rpm/950.,.88,1.30);
+    // A trackside microphone hears the shower independent of the passing
+    // vehicle's roof and speed. Keep the tyres with the moving source.
+    const double RoofRain = T.Tripod.bFixed ? 0. : T.Rain;
+    const double FixedRain = T.Tripod.bFixed && T.Rain>0. ? 1. : 0.;
+    const bool bRival = Nearby && Nearby->Hertz>0. && T.Gain>0.;
+    if (!bRival && Rival.Hertz>0.) Rival = {};
     const bool bIdle = Idle && (Bed>0. || IdleLevel>1.e-6);
     for (int32 I=0; I<4; ++I) Rotation[I].Align(T.Flats[I]);
     for (int32 S = 0; S < 2; ++S)
@@ -590,7 +661,8 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         FlowSpeed += .0004 * (T.FlowSpeed - FlowSpeed);
         const double WindLevel = FlowSpeed*(.07+.315*FlowSpeed);
         Cabin += .001 * (T.Cabin - Cabin);
-        Rain += .0002 * (T.Rain - Rain);
+        Rain += .0002 * (RoofRain - Rain);
+        MicRain += .0002 * (FixedRain - MicRain);
         Shift *= .9994;
         // Synthetic kerb ribs pass twice per metre up to the speed cap.
         KerbPhase += 130. * Speed / Rate;
@@ -601,6 +673,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Doppler += .001 * (T.Tripod.Pitch - Doppler);
         Phase += Cycle * Rpm * Doppler / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
+        const double Passing = bRival ? Rival.Step(*Nearby,T.Cylinders) : 0.;
         const double Engineer = Radio.Step(Speech);
         // Brief, soft rubber release and a lower thud against the park stop.
         double Thud=0., Rubber=0.;
@@ -780,7 +853,9 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             const double Vehicle = Mix + Cabin * (.81 * C.Cabin - Mix);
             // Rain at the microphone and the engineer stay close as the car recedes.
             Reception[S] += .001 * (T.Tripod.Level[S] - Reception[S]);
-            const double Heard = Vehicle + (Vehicle - Patter) * (Reception[S] - 1.);
+            const double LocalRain = MicRain * (.029 * (C.Mid - C.Low) + .004 * (Noise - C.Mid) + .08 * Drop);
+            const double Heard = Vehicle + (Vehicle - Patter) * (Reception[S] - 1.) + LocalRain
+                               + Passing * Rival.Level[S];
             const double Sample = Gain * (Heard * (1.-.72*Radio.Duck) + 1.15*Engineer);
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));
         }
@@ -856,9 +931,11 @@ void UTrackLabMotorWave::Announce(TrackLab::ERecoveryCue Cue)
 }
 
 void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input,
-                                const TrackLab::MotorAudio::FStrikes* ReviewHits)
+                                const TrackLab::MotorAudio::FStrikes* ReviewHits,
+                                const TrackLab::MotorAudio::FPassBy* LiveRival)
 {
     FScopeLock Lock(&Guard);
+    Nearby = Input.Gain>0. && LiveRival && !ReviewHits ? *LiveRival : TrackLab::MotorAudio::FPassBy{};
     if (Input.Gain > 0.)
     {
         if (bReview != (ReviewHits!=nullptr))
@@ -903,11 +980,13 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     // Nothing below reads live actor or physics state on the audio thread.
     TrackLab::MotorAudio::FControls Snapshot;
     TrackLab::MotorAudio::FStrikes Events;
+    TrackLab::MotorAudio::FPassBy Other;
     TrackLab::MotorAudio::FMenuEvents Menu;
     bool bResetMix, bSpeech;
     {
         FScopeLock Lock(&Guard);
         Snapshot = Target;
+        Other = Nearby;
         bResetMix = bRestart && Snapshot.Gain>0.;
         if (bResetMix) bRestart = false;
         bSpeech = !bReview;
@@ -922,7 +1001,7 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     // carries the last collision, gear change or voice through a seek.
     if (bResetMix) Generator = {};
     Generator.Render(Snapshot, Events, Samples, NumSamples / 2, bSpeech && Speech.Num() ? Speech.GetData() : nullptr,
-                     GTIdle.Num() ? GTIdle.GetData() : nullptr);
+                     GTIdle.Num() ? GTIdle.GetData() : nullptr, &Other);
     // One slot per clip. A focus tick must not cut off a confirmation or
     // the second impulse of a switch. Retriggering the same clip replaces it.
     for (int32 I=0; I<TrackLab::MenuClipCount; ++I)
@@ -1023,7 +1102,21 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
             Mix.Cloth[S] = Crew->ToolActivity().Cloth[S];
         }
     }
-    Wave->Update(Mix);
+    // Paired Brands Hatch drives use two cars of the same model.
+    TrackLab::MotorAudio::FPassBy Nearby;
+    if (Source->bCircuit && Source->bRivalEnabled && !Source->Workshop && !Source->bSelecting &&
+        !Source->bWatchWildlife && !Source->Recovery.Committed())
+    {
+        if (const auto* Other = Source->RivalDriver(); IsValid(Other) && Other->bReady)
+        {
+            const auto& A = Source->Car;
+            const auto& B = Other->Car;
+            const FVector Ear = Mix.Tripod.bFixed ? Source->Camera->GetActorLocation()*.01 :
+                                FVector(A.X,A.Y,Source->Road.Z+.6);
+            Nearby = TrackLab::MotorAudio::FPassBy::Read(Mix,A,B,B.X-Ear.X,B.Y-Ear.Y,Other->Road.Z+.6-Ear.Z);
+        }
+    }
+    Wave->Update(Mix,nullptr,&Nearby);
 }
 
 TrackLab::MotorAudio::FControls ATrackLabAudio::DrivingMix(const ATrackLabDrive* Source, double Gain)
@@ -1041,6 +1134,7 @@ TrackLab::MotorAudio::FControls ATrackLabAudio::DrivingMix(const ATrackLabDrive*
         // Camera cuts move the microphone instantly. Only the car's actual
         // velocity contributes to Doppler, including slides and reverse.
         const auto& Car = Source->Car;
+        Mix.Tripod.bFixed = true;
         const FVector Eye = Source->Camera->GetActorLocation()*.01;
         const double X = Car.X-Eye.X, Y = Car.Y-Eye.Y, Z = Source->Road.Z+.6-Eye.Z;
         const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);

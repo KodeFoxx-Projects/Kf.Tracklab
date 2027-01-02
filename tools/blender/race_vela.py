@@ -1,6 +1,6 @@
 """Vela F26 open-wheel car, metres. Nose along +X, driver left −Y.
 
-The wing has no lamps. LampL/R in the shared player attachment table represent
+The front wing has no lamps. LampL/R in the shared player attachment table represent
 the endplates. CornerL/R carry the swept planes and Lip carries the centre bib.
 """
 from math import cos, sin, sqrt, pi, tau
@@ -194,6 +194,57 @@ def _foil(part,stations,mat,flip=False):
     part.loft(rows,mat,flip=not flip)
 
 
+def _rear_hardware(scene,m):
+    """Beam wing with a swan neck over the tailpipe and a sealed rain array."""
+    p=Part('Vela | Beam wing and centre lamp')
+    # The lower foil clears the complete exhaust cone even at its leading
+    # edge. Keep its original camber and both outboard attachment heights.
+    def beam(u):
+        lift=.121*max(0.,1.-(u/.428)**2)**2
+        return (-2.16-.029*u*u,.531*u,.486+.059*u**4+lift,.217,.048,.07)
+    _foil(p,[beam(2*t-1) for t in steps(30)],m.black)
+
+    # Carry the full array out past the diffuser exit. Keep each of the
+    # five rows inside the central protected section of the crash box.
+    p.loft([[(x,y,z+v) for y,v in _parts['rounded'](w,h,r,3)]
+            for x,w,h,r,z in ((-2.156,.184,.131,.025,.306),
+                              (-2.287,.157,.142,.019,.296),
+                              (-2.364,.152,.151,.018,.29))],m.ink,flip=True)
+    p.box((-2.363,0,.29),(.016,.14,.146),m.black,.005,radius=.014)
+    for j in range(5):
+        for k in range(4):
+            centre=(-2.369,(k-1.5)*.026,.29+(j-2)*.026)
+            p.turn(centre,(-1,0,0),[(0,.011),(.005,.011),(.008,.009),
+                   (.01,.005)],m.stop,8)
+    for s in (-1,1):
+        for dz in (-.057,.057):
+            p.rod((-2.362,s*.059,.29+dz),(-2.374,s*.059,.29+dz),.004,m.alloy,6)
+
+        # The upright signal cassette is retained by the endplate. The
+        # six emitting cells sit inside the swept trailing edge profile.
+        p.box((-2.56,s*.523,.927),(.039,.071,.168),m.ink,.007,radius=.019)
+        p.box((-2.577,s*.515,.927),(.019,.046,.16),m.black,.005,radius=.016)
+        for i in range(6):
+            p.box((-2.587,s*.515,.927+.02*(i-2.5)),(.013,.026,.016),m.stop,.003,n=1)
+        for z in (.857,.997):
+            p.rod((-2.582,s*.515,z),(-2.591,s*.515,z),.004,m.alloy,6)
+
+        # Clevis pin and reinforcing plate on each wing support.
+        p.box((-2.21,s*.115,.799),(.094,.057,.058),m.black,.008,axis=1,radius=.027)
+        p.rod((-2.21,s*.082,.799),(-2.21,s*.154,.799),.013,m.alloy,8)
+        p.box((-2.337,s*.523,.598),(.082,.042,.071),m.black,.007,axis=1,radius=.024)
+        p.rod((-2.337,s*.493,.599),(-2.337,s*.557,.599),.013,m.alloy,8)
+
+    # External clamp and rolled hot-side rim. The opening stays hollow.
+    p.turn((-1.87,0,.442),(-1,0,.059),[(.306,.076),(.31,.084),(.331,.085),
+           (.335,.079)],m.black,24,caps=False)
+    p.turn((-1.87,0,.442),(-1,0,.059),[(.426,.089),(.429,.091),(.435,.091),
+           (.438,.086),(.437,.082)],m.rim,32,caps=False)
+    p.turn((-1.87,0,.442),(-1,0,.059),[(.301,.069),(.397,.071),(.412,.073),(.413,.079)],
+           m.ink,40,caps=False)
+    p.link(scene)
+
+
 def _wings(scene,m):
     # The centre bib, each stack and each endplate have their own damage pivot.
     p = Part('Vela | Centre bib','Lip')
@@ -237,8 +288,7 @@ def _wings(scene,m):
 
     p = Part('Vela | Rear aerofoil and actuators')
     for x,z,chord,thickness,rise,mat in ((-2.057,.81,.288,.079,.081,m.black),
-                                          (-2.309,.896,.237,.071,.122,m.paint),
-                                          (-2.16,.486,.217,.048,.07,m.black)):
+                                          (-2.309,.896,.237,.071,.122,m.paint)):
         _foil(p,[(x-.029*u*u,.531*u,z+.059*u**4,chord,thickness,rise)
                  for u in (t*2-1 for t in steps(22))],mat)
     for s in (-1,1):
@@ -255,7 +305,6 @@ def _wings(scene,m):
                   .008,m.black,7)
         p.rod((-2.017,s*.084,.319),(-2.219,s*.116,.841),.026,m.black,12)
         p.rod((-2.126,s*.097,.369),(-2.231,s*.12,.839),.013,m.alloy)
-        p.box((-2.583,s*.481,.931),(.021,.025,.113),m.stop,.008)
     p.rod((-2.152,0,.834),(-2.306,0,1.035),.013,m.black)
     p.rod((-2.306,0,1.035),(-2.461,0,.996),.011,m.alloy)
     p.box((-2.548,0,.97),(.021,1.047,.113),m.ink,.009)
@@ -263,12 +312,8 @@ def _wings(scene,m):
     p.turn((-1.87,0,.442),(-1,0,.059),[(0,.066),(.267,.078),(.408,.089),
                                        (.432,.09),(.435,.083),(.336,.075)],m.alloy,40,caps=False)
     p.rod((-2.175,0,.459),(-2.185,0,.46),.076,m.ink,32)
-    p.box((-2.229,0,.325),(.183,.134,.165),m.ink,.011)
-    for j in range(5):
-        for k in range(4):
-            p.rod((-2.32,(k-1.5)*.026,.325+(j-2)*.026),(-2.332,(k-1.5)*.026,.325+(j-2)*.026),
-                  .009,m.stop,10)
     p.link(scene)
+    _rear_hardware(scene,m)
 
 
 def _fixed_driver(p,m):

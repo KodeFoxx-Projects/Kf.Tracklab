@@ -375,7 +375,13 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     const int32 N = D.Points.Num();
     const auto Cue=[&](EMenuCue Signal) { if (Vehicle.IsValid() && Vehicle->Audio) Vehicle->Audio->MenuCue(Signal); };
     if (Action == Test) { TestDrive(true); return; }
-    if (Action!=Preview && Action!=Save && Action!=NewTrack && Action!=Revert)
+    const auto Edited = [&](bool bOK, const FString& Advice = FString())
+    {
+        Report(bOK,Advice);
+        if (bOK) Cue(Action==Undo ? EMenuCue::Back : EMenuCue::Click);
+    };
+    const bool bEdit = (Action>=East && Action<=Remove) || Action==Undo || Action==Redo;
+    if (!bEdit && Action!=Preview && Action!=Save && Action!=NewTrack && Action!=Revert)
         Cue(Action==Back ? EMenuCue::Back : EMenuCue::Click);
     if (Action == PitTool)
     {
@@ -465,7 +471,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     if (Action == Back) { Close(); return; }
     if (Action == Undo || Action == Redo)
     {
-        Report(Action == Undo ? Document.Undo() : Document.Redo());
+        Edited(Action == Undo ? Document.Undo() : Document.Redo());
         return;
     }
     if (Action == Save)
@@ -517,7 +523,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         }
         const double Length=Venue->LengthM();
         const double M=Venue->StartDistanceM+Direction*(bFine ? 1. : 10.);
-        Report(Document.SetTimingLine(std::fmod(M+Length,Length),Length));
+        Edited(Document.SetTimingLine(std::fmod(M+Length,Length),Length));
         return;
     }
     if (Action == Closure)
@@ -528,7 +534,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
             Tool = D.bClosed ? Select : DrawRoad;
             bPins = true;
         }
-        Report(bChanged);
+        Edited(bChanged);
         return;
     }
     if (Action == Insert)
@@ -554,13 +560,13 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         }
         const bool bAdded = Document.InsertPoint(I,P);
         if (bAdded) { Selected = I; bPins = true; }
-        Report(bAdded,TEXT("Point inserted. Drag it or use the position controls."));
+        Edited(bAdded,TEXT("Point inserted. Drag it or use the position controls."));
         return;
     }
-    if (Action == Remove) { Report(Document.RemovePoint(Selected)); return; }
+    if (Action == Remove) { Edited(Document.RemovePoint(Selected)); return; }
     const double Step = Direction*(bFine ? .1 : 1.);
-    if (Action == RoadWidth) { Report(Document.SetWidth(D.Width+Step*.1)); return; }
-    if (Action == AutoKerbs) { Report(Document.SetAutoKerbs(!D.bAutoKerbs)); return; }
+    if (Action == RoadWidth) { Edited(Document.SetWidth(D.Width+Step*.1)); return; }
+    if (Action == AutoKerbs) { Edited(Document.SetAutoKerbs(!D.bAutoKerbs)); return; }
     if (!D.Points.IsValidIndex(Selected)) { Report(true,TEXT("Insert a point to start drawing.")); return; }
     FTrackKnot P = D.Points[Selected];
     switch (Action)
@@ -594,7 +600,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         }
         default: return;
     }
-    Report(Document.SetPoint(Selected,P));
+    Edited(Document.SetPoint(Selected,P));
 }
 
 void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDrive& Run, float Width, float Height)
@@ -847,10 +853,14 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Document.CancelEdit();
             bDragging = false;
             Report(true,TEXT("Move cancelled"));
+            if (bMouse && !bLost && Run.Audio) Run.Audio->MenuCue(EMenuCue::Back);
         }
         else if (!Down(EKeys::LeftMouseButton))
         {
-            Document.CommitEdit();
+            // One click per completed move. A pick, blocked drag or return
+            // to the original position leaves history and audio untouched.
+            const bool bChanged = Document.CommitEdit();
+            if (bChanged && !bLost && Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
             bDragging = false;
         }
         else if (bDragMoved || FVector2D::DistSquared(DragGrab,{MX,MY})>=4.)
@@ -878,6 +888,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         const bool bRoadBack = bRoad && !bToggle && !Press(EKeys::Escape) && Press(EKeys::Gamepad_FaceButton_Right);
         if (bBack && !bRoadBack) { Apply(Back,0,false); return; }
         const bool bLine = bRoad && Focus==TimingLine;
+        const auto MapEdit = [&](bool bOK)
+        {
+            Report(bOK);
+            if (bOK && !bLost && Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
+        };
         const auto LineChoice = [&](bool bReset)
         {
             const auto* Apex=Venue->Apex(Selected);
@@ -888,8 +903,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             }
             TOptional<double> Target;
             if (!bReset) Target=Apex->DistanceM;
-            Report(Document.SetTimingLine(Target,Venue->LengthM()));
-            if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
+            MapEdit(Document.SetTimingLine(Target,Venue->LengthM()));
         };
         if (bRoadBack) Apply(Select,1,false);
         else if (bClick && DriveBox.Has(MX,MY)) { Focus=Test; Apply(Test,1,false); }
@@ -932,7 +946,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             {
                 if (Pick==INDEX_NONE || !Venue->bGridPlaced)
                     Report(true,TEXT("Pick the timing line on the closed road."));
-                else Report(Document.SetTimingLine(Hit.DistanceM,Venue->LengthM()));
+                else MapEdit(Document.SetTimingLine(Hit.DistanceM,Venue->LengthM()));
                 ClickTime=-1.;
             }
             else if (!bPins) Report(true,TEXT("Press I or choose Pins to show the corner markers."));
@@ -944,7 +958,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                     const auto SideMode=Hit.OffsetM>0. ? ETrackKerb::Right : ETrackKerb::Left;
                     P.Kerb=bShift ? ETrackKerb::Auto : P.Kerb==SideMode ? ETrackKerb::None : SideMode;
                     Focus=Kerbs;
-                    Report(Document.SetPoint(Selected,P));
+                    MapEdit(Document.SetPoint(Selected,P));
                 }
                 else if (bDragging) { Focus=Kerbs; Apply(Kerbs,1,false); }
                 else Report(true,TEXT("Click a road edge near a corner."));
@@ -993,7 +1007,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                     }
                     const bool bAdded = Document.InsertPoint(After,Added);
                     if (bAdded) Selected = After;
-                    Report(bAdded);
+                    MapEdit(bAdded);
                     ClickTime = -1.;
                 }
             }

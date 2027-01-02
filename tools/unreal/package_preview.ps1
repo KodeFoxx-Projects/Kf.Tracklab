@@ -32,7 +32,9 @@ if (-not (Test-Path -LiteralPath $idle -PathType Leaf) -or
 $content = Join-Path $root 'Unreal\Content\Inspection'
 foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
                    'Range\zwartkops_curve_afternoon_2k.uasset', 'Range\farmland_overcast_2k.uasset',
-                   'Effects\Livery.uasset', 'Effects\RacePlate.uasset', 'Effects\LensRain.uasset', 'Effects\WetPaint.uasset', 'Effects\WetGlass.uasset', 'Range\WorkshopRoad.uasset', 'Range\WorkshopWater.uasset',
+                   'Effects\Livery.uasset', 'Effects\RacePlate.uasset', 'Effects\LensRain.uasset', 'Effects\WetPaint.uasset', 'Effects\WetGlass.uasset', 'Range\WorkshopRoad.uasset', 'Range\WorkshopWater.uasset', 'Range\WorkshopGravel.uasset',
+                   'Range\Caps\StaticMeshes\Tyre.uasset', 'Range\Caps\StaticMeshes\Module.uasset',
+                   'Range\WorkshopRubber.uasset', 'Range\WorkshopModuleRed.uasset', 'Range\WorkshopModuleWhite.uasset',
                    'Racers\Flatbed\StaticMeshes\Chassis.uasset', 'Racers\Flatbed\StaticMeshes\RatchetStrap.uasset',
                    'Racers\GT\pivots.csv', 'Racers\FunCup\pivots.csv', 'Racers\Brands\StaticMeshes\Tree.uasset')) {
     $inputPath = Join-Path $content $key

@@ -253,6 +253,35 @@ def apply_rear(scene,model,pivots,crush):
             # tyre, including the edge spanning both sides of axle height.
             edge = (x< -1.72)&(y<-.51)&(z>.145)&(z<.59)
             world[edge,0] = np.minimum(world[edge,0],-1.742+.15*(x[edge]+1.72))
+        if model in ('Volante','Mirage') and crush==.30 and obj.name.startswith(('Rolled arch lip ','Shaped wing ')):
+            # The retained rear hub toes forward as its trailing link folds.
+            # Carry the front lip, liner and rivets together into the sill,
+            # tapering to zero before the outer wing's crown and foot.
+            lip = (x>hub[0]+.221)&(x<-.878)&(y<-.56)&(z>.173)&(z<.706)
+            fade = np.clip((x[lip]-hub[0]-.221)/.096,0.,1.)
+            fade *= np.clip((-.878-x[lip])/.075,0.,1.)
+            fade *= np.clip((z[lip]-.173)/.092,0.,1.)*np.clip((.706-z[lip])/.148,0.,1.)
+            world[lip,0] += .026*fade
+            w[lip] = 1.
+            # The folded return must also clear the top of a straight
+            # wheel on full bump, behind the trailing edge of the tread.
+            return_band = (x>hub[0]-.46)&(x<hub[0]-.22)&(y<-.56)
+            rise = np.clip((z[return_band]-.40)/.12,0.,1.)*np.clip((.755-z[return_band])/.13,0.,1.)
+            rise *= np.clip((x[return_band]-hub[0]+.46)/.055,0.,1.)
+            rise *= np.clip((hub[0]-.22-x[return_band])/.052,0.,1.)
+            world[return_band,2] += .017*rise
+        if model in ('Kessel','Boreal'):
+            # The rolled hoop is tied to the chassis stays. The bent beam
+            # can shear the trailing corner but cannot push the full hoop
+            # through a loaded tyre. Allow the front fixing to lift and
+            # slide forward with the toed-in retained axle.
+            if obj.name.startswith('Wheel brow '):
+                hoop = (x>hub[0]-.615)&(y<-.69)&(z>.46)
+                lift = np.clip((z[hoop]-.46)/.34,0.,1.)*(crush/.30)
+                fore = np.clip((x[hoop]-hub[0])/.31,0.,1.)
+                world[hoop,0] = x[hoop]+.034*fore*lift
+                world[hoop,2] = z[hoop]+.045*lift
+                w[hoop] = 1.
         inverse = np.linalg.inv(matrix)
         local = world@inverse[:3,:3].T+inverse[:3,3]
         coords[w>0] = local[w>0]

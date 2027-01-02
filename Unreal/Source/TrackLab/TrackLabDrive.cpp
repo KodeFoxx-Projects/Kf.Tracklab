@@ -1450,6 +1450,7 @@ void ATrackLabDrive::PositionCamera()
     }
     if (bCockpit)
     {
+        if (Workshop) Workshop->RestoreGantry();
         RefreshBroadcast();
         const FVector Eye = ChassisFrame.TransformPosition(CockpitEye(Model,Car.BodyVariant,CarId,Visuals.Contains(TEXT("DriverHead"))));
         const FQuat Look = ChassisFrame.GetRotation()*FRotator(-3.,0.,0.).Quaternion();
@@ -1632,6 +1633,11 @@ void ATrackLabDrive::PositionCamera()
         Target = FMath::Lerp(Target,Origin+FVector(0,0,Height),Above);
     }
     RefreshBroadcast();
+    if (Workshop)
+    {
+        if (CameraMode==0 || CameraMode==1) Workshop->UpdateGantryView(Eye,Origin+FVector(0,0,Height));
+        else Workshop->RestoreGantry();
+    }
     // Discard the previous tripod's velocity history on a broadcast cut.
     if (CameraMode==2 && !bSelecting && bCircuit && FVector::DistSquared(Eye,Camera->GetActorLocation())>1. &&
         Driver && Driver->PlayerCameraManager)
@@ -1786,6 +1792,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Workshop->SetTestRain(false);
         Workshop->SetTestWater(false);
         Workshop->TestClock = {};
+        Workshop->RestoreGantry();
         Workshop = nullptr;
         if (bCircuit) UpdateRainFinish(DisplayBodyWater());
         else UpdateRainFinish(0.f);
@@ -1847,7 +1854,13 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     }};
     const double Dt = FMath::Min(double(DeltaSeconds),.1);
     const FRaceInput Input = Controls();
-    if (Workshop->Launch.Released(Input)) Car.Advance(Dt,Input,nullptr,0,Contacts);
+    if (Workshop->Launch.Released(Input))
+    {
+        const auto Nearby=Workshop->NearbyBarriers(Car);
+        Car.Advance(Dt,Input,Nearby.Data,Nearby.Count,Contacts);
+        // Keep race debris, summary and parked damage independent of the test car.
+        if (Audio) for (const auto& Hit : Car.Impacts) Audio->Contact(Hit);
+    }
     UpdateRumble(Dt);
     Road = Workshop->Project(Car.X,Car.Y);
     Workshop->TestClock.Step(Road.DistanceM,Car.SpeedMps,Dt,

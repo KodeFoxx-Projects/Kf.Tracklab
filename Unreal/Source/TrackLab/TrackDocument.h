@@ -10,6 +10,7 @@ class FJsonObject;
 
 namespace TrackLab
 {
+enum class ETrackBarrier : uint8 { Open, Concrete, SteelRail, Belted, Modular, SteelFoam, PitEnd, Auto };
 enum class ETrackRunoff : uint8 { Auto, Paved, Gravel };
 enum class ETrackKerb : uint8 { Auto, None, Left, Right, Both };
 inline constexpr const TCHAR* KerbNames[] = {TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")};
@@ -24,6 +25,8 @@ struct FTrackKnot
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
     ERoadStrip Strip = ERoadStrip::Full;
     ETrackRunoff Runoff = ETrackRunoff::Auto;
+    // Read-only projections of optional authored furniture. Its JSON remains on the original knot.
+    ETrackBarrier LeftBarrier=ETrackBarrier::Auto, RightBarrier=ETrackBarrier::Auto;
     bool operator==(const FTrackKnot&) const = default;
 };
 
@@ -81,7 +84,7 @@ public:
     bool SetTimingLine(TOptional<double> Station,double LengthM);
     bool Rename(const FString& Name);
     void BeginEdit();
-    void CommitEdit();
+    bool CommitEdit(); // True when the drag added one history entry.
     void CancelEdit();
     bool Undo();
     bool Redo();

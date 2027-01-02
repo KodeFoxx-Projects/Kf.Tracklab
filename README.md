@@ -9,6 +9,9 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 - **Try all three Daytona layouts.** All 40 circuit roads now support **Edit copy**. The Daytona copies keep the original banking and pit anchors across the finish line. Look for Lake Lloyd in the infield. Both speedways now use their designed elevation without extra rolling hills.
 - **Choose runoff at Suzuka.** Select the highlighted lower approach in **Surface**. Choose **Auto**, **Paved** or **Gravel**. Drive onto a gravel bed to feel the drag, hear grit against the car and see the tyres pick up dirt.
 - **Try a moving recovery.** Confirm a flatbed while moving. The engineer asks you to stop before announcing dispatch. A stationary request goes straight to dispatch.
+- **Test the barriers.** In a Silver Basin copy, follow the pit straight to see the concrete divider, then check the outside of the bends for tyre walls. Contact now deflects the car. Restart with **R**.
+- **Listen for the rival.** Choose **Rival** at Brands Hatch for a separate engine moving through the stereo field. In the Workshop, a completed drag now gives one click.
+- **Inspect the field.** Kessel and Boreal have deeper tail details. Montier, Volante, Vela and Mirage have revised rear lights and wheel clearance.
 - **Check the rear views.** Inspect the GT and Fun Cup lamp housings, mirror mounts and the cage through Ironvale’s rear window. These changes use the existing material slots.
 
 ## In Windows Preview 7

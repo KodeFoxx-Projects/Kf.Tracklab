@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "RaceRoute.h"
+#include "RaceSafety.h"
 #include "TrackDocument.h"
 #include "WorkshopClock.h"
 #include "WorkshopTerrain.generated.h"
@@ -88,12 +88,17 @@ public:
         return Sample(Launch.Begin(Cached.bClosed,StartDistanceM,LengthM(),HalfLength));
     }
     TrackLab::FWorkshopPit Pit;
+    TOptional<TrackLab::FRaceBarrier> PitWall;
+    TrackLab::FRaceWalls NearbyBarriers(const TrackLab::FRaceDynamics& Car);
     const TCHAR* PitWarning = nullptr;
     TSharedPtr<TrackLab::WorkshopRoad::FPitAlternative> AlternatePit() const;
     const TCHAR* PreviewPit(const TrackLab::FTrackDesign& Draft,TrackLab::FWorkshopPit& Preview,
                             const TrackLab::WorkshopRoad::FPitAlternative* Other=nullptr) const;
     bool bGridPlaced = false;
     double StartDistanceM = 0.;
+    // World positions in cm, from the player camera to the centre of the car.
+    void UpdateGantryView(const FVector& Eye, const FVector& Focus);
+    void RestoreGantry();
     double LengthM() const { return Path.IsEmpty() ? 0. : Path.Last().DistanceM; }
     TrackLab::FRacePoint Sample(double DistanceM, double OffsetM = 0.) const;
     // Local metres. Z includes the raised kerb at this exact contact patch.
@@ -105,7 +110,13 @@ private:
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Surface;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Trees;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rocks;
+    UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Crowns[3];
+    TrackLab::FRaceSafety Safety;
+    TArray<TrackLab::FRaceBarrier> Candidates;
+    TArray<TrackLab::ETrackBarrier> Shields;
     TrackLab::FTrackDesign Cached;
+    TOptional<TrackLab::FRacePoint> Gantry;
+    bool bGantryHidden = false;
     TrackLab::FWorkshopPit AutomaticPit;
     double X0 = 0., Y0 = 0., Cell = 0.;
     TArray<double> Land, Base;

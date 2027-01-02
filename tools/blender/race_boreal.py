@@ -28,7 +28,11 @@ def _cab(scene,m):
         # Return the shoulder below the instrument binnacle between the
         # A pillars. Leave the driver's wheel and harness clear of the skin.
         pocket=1.147 if -.08<=x<=2.268 else h
-        rows.append([(x,y*w,pocket if v==0 else h+(bottom-h)*v) for y,v in
+        # Kick up only the hidden return across the tyre crown. This
+        # underside shares the fixed chassis seam in all damage poses.
+        arch_clearance=.024 if abs(x+1.85)<.592 else 0.
+        rows.append([(x,y*w,pocket if v==0 else h+(bottom-h)*v+
+                     (arch_clearance if v==.99 else 0.)) for y,v in
                      ((0,0),(.761,0),(.86,.011),(.916,.038),(.975,.145),
                       (.998,.292),(1,.805),(.987,.935),(.943,.99),
                       (0,1),(-.943,.99),(-.987,.935),(-1,.805),
@@ -144,18 +148,73 @@ def _deck(p,m):
     p.box((-2.875,0,.971),(.049,2.035,.082),m.black,.009,radius=.035)
 
 
+def _transom(p,m):
+    """Split return grille, cooled tail lamps and spun exhaust collars."""
+    # The upper vent follows the roll of the back panel. The welded lip
+    # projects farther than the outlet and shadows the top of the number panel.
+    p.loft([[(x,y,h+z*w) for x,z in (
+        (-2.872,.028),(-2.908,.054),(-2.934,.054),(-2.939,.044),
+        (-2.931,.038),(-2.892,.024),(-2.892,-.031),(-2.914,-.043),
+        (-2.914,-.051),(-2.87,-.051))]
+        for y,h,w in ((-.612,.868,.26),(-.594,.856,.83),(-.541,.851,.98),
+                      (-.28,.851,1),(0,.851,1),(.28,.851,1),(.541,.851,.98),
+                      (.594,.856,.83),(.612,.868,.26))],m.black,flip=True)
+    p.box((-2.9,0,.852),(.015,1.139,.058),m.ink,.005,radius=.026)
+    p.box((-2.916,0,.342),(.035,.024,.142),m.black,.005)
+    # The centre lock has no light source. Each damaged half of the brake
+    # strip must switch off without disturbing the opposite side.
+    p.box((-2.906,0,.971),(.036,.226,.069),m.ink,.008,radius=.031)
+    for i in (-1,0,1):
+        y=i*.062
+        p.rod((-2.925,y-.019,.955),(-2.925,y+.019,.987),.007,m.alloy,6)
+    for s in (-1,1):
+        for i in range(6):
+            y=(.045+.09*i)*s
+            p.loft([[(x,y+t+s*delta,z) for x,t in (
+                (-2.898,-.009),(-2.898,.009),(-2.924,.005),(-2.924,-.005))]
+                for z,delta in ((.812,0),(.875,.041))],m.black)
+
+        # The lower opening tapers towards the diffuser strakes between pipes.
+        p.loft([[(x,s*y,z) for y,z in (
+            (.004,.276),(.496+q,.276),(.532+q,.386),(.526+q,.413),
+            (.004,.413))] for x,q in ((-2.857,.022),(-2.905,.022),(-2.918,.006))],
+            m.ink,flip=s>0)
+        for i in (1,2):
+            y=.239*i
+            p.loft([[(x,s*y+t,z) for x,t in (
+                (-2.908,-.012),(-2.908,.012),(-2.931,.008),(-2.931,-.008))]
+                for z in (.271,.413)],m.black)
+        # A floating shield retained at the top and the two lateral ears.
+        origin=(-2.766,.773*s,.404)
+        p.turn(origin,(-1,0,0),[(.142,.151),(.157,.151),(.165,.146),
+               (.165,.136),(.153,.132),(.145,.132)],m.alloy,28,caps=False)
+        p.turn(origin,(-1,0,0),[(.144,.101),(.17,.101),(.178,.104)],m.black,28,caps=False)
+        for y in (.598,.948):
+            p.rod((-2.9,y*s,.404),(-2.922,y*s,.404),.016,m.alloy,6)
+
+        # One dark rib separates the twin strings in each lamp cassette.
+        p.box((-2.919,.876*s,.7575),(.048,.411,.022),m.black,.006,radius=.01)
+        for y in (.679,1.073):
+            p.rod((-2.905,y*s,.758),(-2.945,y*s,.758),.012,m.alloy,6)
+        for z in (.696,.819):
+            p.box((-2.927,s*.876,z),(.031,.431,.078),m.black,.011,radius=.032)
+            p.box((-2.929,s*.876,z),(.039,.398,.053),m.stop,.014)
+        # Captive fasteners and washer on the outer corners of the service plate.
+        for z in (.474,.729):
+            p.rod((-2.89,.522*s,z),(-2.911,.522*s,z),.013,m.alloy,6)
+
+
 def _tail(scene,m):
     p=Part('Tail louvres, wing pylons and diffuser')
     _rear_parts['duct'](p,m)
     _deck(p,m)
+    _transom(p,m)
     for s in (-1,1):
         p.rod((-2.251,s*.694,1.123),(-2.585,s*.712,1.743),.063,m.black,14)
         p.rod((-2.694,s*.698,1.104),(-2.561,s*.712,1.737),.033,m.alloy,12)
         p.box((-2.521,s*1.101,1.716),(.602,.052,.418),m.accent,.016,axis=1,radius=.114,n=5)
         p.text('92',m.white,lambda u,v:(-2.521-.369*s*u,1.131*s,1.71+.228*v))
         p.box((-2.854,s*.873,.766),(.139,.501,.319),m.ink,.042,radius=.088,n=3)
-        for h in (.696,.819):
-            p.box((-2.929,s*.876,h),(.039,.398,.053),m.stop,.014)
         pos=(-2.766,s*.773,.404)
         p.turn(pos,(-1,0,0),[(-.21,.13),(.197,.129),(.217,.116),(.217,.104),(.135,.103)],
                m.rim,42,caps=False)
@@ -163,7 +222,8 @@ def _tail(scene,m):
     p.box((-2.723,0,.644),(.316,2.24,.864),m.paint,.063,radius=.115,n=4)
     p.box((-2.884,0,.601),(.04,1.136,.349),m.black,.017,radius=.058)
     p.text('BOREAL HX',m.white,lambda u,v:(-2.91,-.928*u,.61+.143*v))
-    p.rod((-2.897,-.987,.971),(-2.897,.987,.971),.023,m.stop,10)
+    for s in (-1,1):
+        p.box((-2.905,s*.557,.971),(.025,.846,.042),m.stop,.009,radius=.019)
     p.box((-2.661,0,.224),(.501,2.242,.125),m.black,.037)
     for i in range(-4,5):
         p.box((-2.673,.239*i,.189),(.489,.03,.203),m.ink,.009,axis=1,radius=.059)

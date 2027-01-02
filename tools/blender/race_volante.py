@@ -143,16 +143,64 @@ def _nose(scene,m):
     p.link(scene)
 
 
+def _back_panel(p,m):
+    """Frame the six cast lenses and carry the bumper off the rear beam."""
+    def trim(y,z,w,h,r,mat):
+        # The polished lip rolls back into the black seal. It is an open
+        # ring so the lens remains fully visible from the pursuit camera.
+        p.loft([[(x,y+u,z+v) for u,v in _parts['rounded'](w-j,h-j,r-j/2,2)]
+                for x,j in ((-2.286,0),(-2.307,0),(-2.317,.007),
+                            (-2.317,.015),(-2.311,.022),(-2.303,.022))],
+               mat,caps=False,flip=True)
+
+    p.box((-2.26,0,.607),(.061,1.574,.274),m.black,.014,radius=.061,n=3)
+    p.box((-2.298,0,.564),(.035,.519,.157),m.ink,.009,radius=.02)
+    p.text('VOLANTE',m.white,lambda u,v:(-2.32,-.428*u,.562+.083*v))
+    # Recessed lock with an exposed blade slot above the plate.
+    p.turn((-2.289,0,.692),(-1,0,0),[(0,.036),(.015,.036),(.019,.032)],m.rim,18)
+    p.rod((-2.309,0,.681),(-2.309,0,.703),.003,m.ink,6)
+    for s in (-1,1):
+        for j in range(3):
+            y=s*(.448+.129*j)
+            z=.608
+            trim(y,z,.11,.222,.028,m.alloy)
+            p.box((-2.294,y,z),(.028,.093,.203),m.ink,.004,radius=.022)
+            p.box((-2.316,y,z),(.034,.076,.187),m.stop,.011,radius=.016)
+            for k in (-1,1):
+                p.box((-2.332,y,z+k*.033),(.002,.067,.004),m.ink,.0007,n=1)
+        for z in (.506,.702):
+            p.rod((-2.281,s*.349,z),(-2.297,s*.349,z),.008,m.rim,6)
+        for z in (.509,.619):
+            p.rod((-2.31,s*.234,z),(-2.32,s*.234,z),.005,m.alloy,6)
+
+        # The rubber-faced over-riders wrap the stainless beam and tuck
+        # under the valance. Side pipes already vent ahead of the wheels.
+        y=s*.659
+        p.box((-2.271,y,.347),(.091,.077,.124),m.ink,.012,axis=1,radius=.033,n=3)
+        p.box((-2.313,y,.345),(.018,.058,.103),m.black,.006,radius=.012)
+        for v in (.318,.374):
+            p.rod((-2.315,y,v),(-2.326,y,v),.006,m.alloy,6)
+        p.box((-2.288,s*.3,.341),(.052,.6,.018),m.ink,.004)
+        p.box((-2.287,s*.757,.341),(.049,.109,.018),m.ink,.004)
+
+    # A folded lower return with two shallow reliefs and a fixed tow eye.
+    p.box((-2.216,0,.233),(.062,1.544,.142),m.paint,.014,radius=.061,n=4)
+    for s in (-1,1):
+        p.box((-2.245,s*.451,.235),(.021,.479,.071),m.ink,.007,radius=.034,n=3)
+        for z in (.224,.246):
+            p.box((-2.25,s*.451,z),(.027,.415,.009),m.black,.002,n=1)
+    p.box((-2.259,0,.237),(.034,.159,.079),m.black,.009,radius=.023)
+    p.rod((-2.242,0,.24),(-2.277,0,.24),.025,m.alloy,10)
+    p.turn((-2.277,0,.201),(-1,0,0),[(-.009,.042),(-.003,.045),(.006,.045),
+           (.011,.041),(.011,.029),(.006,.026),(-.005,.026),(-.009,.029),
+           (-.009,.042)],m.accent,20,caps=False)
+
+
 def _tail(scene,m):
     p=Part('Ducktail and triple rear lamps')
     p.box((-2.214,0,.577),(.107,1.679,.391),m.paint,.037,radius=.096,n=4)
-    p.box((-2.258,0,.606),(.066,1.61,.268),m.ink,.022,radius=.064,n=4)
+    _back_panel(p,m)
     p.box((-2.265,0,.341),(.081,1.726,.078),m.alloy,.021)
-    p.box((-2.302,0,.563),(.033,.512,.151),m.black,.011)
-    p.text('VOLANTE',m.white,lambda u,v:(-2.323,-.441*u,.556+.091*v))
-    for s in (-1,1):
-        for j in range(3):
-            p.box((-2.302,s*(.443+.129*j),.613),(.061,.073,.193),m.stop,.019)
     foil(p,[(-2.034,.878*t,.817+.025*t*t,.285,.109,.137)
             for t in (2*u-1 for u in steps(28))],m.paint)
     p.hose([(-2.315,.886*t,.971+.025*t*t) for t in (2*u-1 for u in steps(20))],.018,m.accent)

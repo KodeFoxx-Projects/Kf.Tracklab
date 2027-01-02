@@ -382,6 +382,46 @@ return .83*(1.-smoothstep(Core,.97,sqrt(dot(sq,sq))));
     return save(m)
 
 
+def workshop_caps():
+    """TrackLab's original MIT barrier crowns from tools/blender/Barriers/caps.py."""
+    folder = TARGET + '/Caps/StaticMeshes/'
+    if not all(assets.does_asset_exist(folder + part) for part in ('Tyre', 'Module')):
+        task = u.AssetImportTask()
+        task.filename = str(ROOT / 'Assets/Barriers/Caps.glb')
+        task.destination_path = TARGET
+        task.automated = True
+        task.replace_existing = False
+        task.save = True
+        tools.import_asset_tasks([task])
+    for part in ('Tyre', 'Module'):
+        mesh = assets.load_asset(folder + part)
+        if not isinstance(mesh, u.StaticMesh):
+            raise RuntimeError(f'Missing barrier crown {part}')
+        box = mesh.get_bounding_box()
+        if not (95 < box.max.x - box.min.x < 101 and 95 < box.max.y - box.min.y < 101 and
+                9 < box.max.z < 12 and -5 < box.min.z < -3):
+            raise RuntimeError(f'Unexpected scale or orientation on {part}')
+        print('TrackLabCap', part, mesh.get_path_name(), flush=True)
+    # COLOR_0 contains the graded rim, inner rubber and moulded recess.
+    usage = u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+    for name, tint, roughness in (
+            ('WorkshopRubber', (.105, .112, .124), .80),
+            ('WorkshopModuleRed', (.590, .042, .032), .54),
+            ('WorkshopModuleWhite', (.866, .866, .726), .57)):
+        m = material(name)
+        edit.set_base_material_usage(m, usage, True)
+        paint = node(m, u.MaterialExpressionMultiply, -260, -220)
+        wire(node(m, u.MaterialExpressionVertexColor, -610, -300), paint, 'A')
+        wire(node(m, u.MaterialExpressionConstant3Vector, -610, -100,
+                  constant=u.LinearColor(*tint, 1)), paint, 'B')
+        output(paint, MP.MP_BASE_COLOR)
+        output(node(m, u.MaterialExpressionConstant, -260, 100, r=roughness), MP.MP_ROUGHNESS)
+        save(m)
+        if not edit.has_material_usage(m, usage):
+            raise RuntimeError(f'Missing instancing on {name}')
+
+
+
 def workshop_gravel():
     """Generated aggregate. The coloured vertex fallback uses the same base tones."""
     m = material('WorkshopGravel')
@@ -561,6 +601,7 @@ def build():
     ground('WorkshopRoad', 'asphalt_01', 210)
     workshop_water()
     workshop_gravel()
+    workshop_caps()
     ground('PitApron', 'asphalt_01', 137)
     contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
@@ -625,7 +666,10 @@ def build():
 
 
 options = u.SystemLibrary.get_command_line().lower().split()
-if '-tracklabgravelonly' in options:
+if '-tracklabcapsonly' in options:
+    workshop_caps()
+    print('TrackLabWorkshopCaps ready')
+elif '-tracklabgravelonly' in options:
     workshop_gravel()
     print('TrackLabWorkshopGravel ready')
 elif '-tracklabworkshopwateronly' in options:

@@ -11,13 +11,40 @@ _parts=_truck['parts']
 Part, Finishes, steps=(_parts[k] for k in ('Part','Finishes','steps'))
 
 
+def _rear_window(p,m):
+    """Press the cab wall around the original split screen and cage."""
+    def shape(x,w,h,r,z=1.905):
+        return [(x,y,z+v) for y,v in _parts['rounded'](w,h,r,5)]
+    rim = [shape(*r) for r in (
+        (.894,1.53,.492,.069),(.894,1.926,1.004,.095,1.8625),
+        (.862,2.017,1.089,.115,1.8625),(.815,2.03,1.106,.12,1.8625),
+        (.774,2.022,1.095,.108,1.8625),(.74,1.962,1.036,.084,1.8625),
+        (.74,1.793,.723,.113),(.733,1.723,.66,.108),(.718,1.664,.612,.092),
+        (.721,1.578,.55,.084),(.761,1.53,.492,.069))]
+    p.loft(rim+[rim[0]],m.paint,caps=False,flip=True)
+    seal = [shape(*r) for r in (
+        (.747,1.63,.589,.1),(.712,1.631,.589,.1),(.697,1.612,.57,.084),
+        (.689,1.564,.529,.067),(.69,1.545,.508,.059),
+        (.699,1.523,.494,.057),(.748,1.513,.486,.056))]
+    p.loft(seal+[seal[0]],m.black,caps=False,flip=True)
+    # Centre mullion, upper rail retainers and pads for the lower stays.
+    p.box((.69,0,1.904),(.029,.039,.553),m.black,.007)
+    for y in (-.589,-.231,.231,.589):
+        p.box((.69,y,2.161),(.032,.049,.066),m.black,.005)
+        p.rod((.676,y,2.169),(.669,y,2.169),.011,m.alloy,6)
+    for s in (-1,1):
+        p.box((.737,s*.685,1.505),(.051,.388,.133),m.paint,.016,radius=.059)
+        for z in (1.487,1.527):
+            p.box((.711,s*.685,z),(.028,.265,.022),m.black,.004,radius=.01)
+
+
 def _cab(scene,m):
     _truck['glass'](scene,m,2.733,2.426,.817,1.37,2.355,'KESSEL T8')
     p=Part('Cab hinges, door stays, mirrors and header')
     p.box((1.815,0,1.276),(2.173,2.269,.256),m.paint,.065,axis=2,radius=.148,n=4)
     if scene.get('race_seated',False):
         run_path(str(Path(__file__).with_name('race_driver.py')))['seat_well'](p,m,'Kessel')
-    p.box((.737,0,1.904),(.074,1.618,.576),m.black,.022,radius=.096,n=4)
+    _rear_window(p,m)
     p.box((.699,0,1.905),(.014,1.573,.533),m.glass,.005,radius=.073,n=4)
     p.box((2.49,0,2.326),(.139,2.139,.119),m.accent,.031,axis=2,radius=.052)
     p.box((1.664,0,2.534),(1.236,1.015,.031),m.black,.013,axis=2,radius=.087)
@@ -166,8 +193,7 @@ def _cooling(p,m):
         for y in (.539,1.082):
             p.rod((-1.178,s*y,1.122),(-1.178,s*y,1.141),.022,m.black,6)
 
-    # Split rear screen seal and retaining clips over the dark bulkhead.
-    p.box((.691,0,1.903),(.026,.034,.545),m.black,.006)
+    # Lower retaining clips follow the base of the split windscreen.
     for y in (-.596,-.229,.229,.596):
         p.box((.689,y,1.652),(.029,.049,.063),m.black,.005)
         p.rod((.675,y,1.653),(.668,y,1.653),.01,m.alloy,6)
@@ -185,6 +211,34 @@ def _cooling(p,m):
         p.rod(face(y,-.329,.022),face(y,-.329,.062),.031,m.black,6)
 
 
+def _plinth(p,m,s):
+    # The bolt-on light pack shares its stamping with the narrow side
+    # reflector. Each split optic sits inside a rolled metal bezel.
+    def ring(x,w,h,r,y):
+        return [(x,y+u,.507+v) for u,v in _parts['rounded'](w,h,r,2)]
+    for i in range(3):
+        y=s*(.722+.146*i)
+        rim=[ring(x,w,h,r,y) for x,w,h,r in (
+            (-3.011,.141,.184,.044),(-3.031,.137,.174,.043),
+            (-3.032,.121,.147,.032),(-3.014,.116,.14,.029))]
+        p.loft(rim+[rim[0]],m.black,caps=False,flip=True)
+        for t in (-1,1):
+            p.loft([[(x,y+u,.507+t*.039+v) for u,v in _parts['rounded'](w,h,.019,2)]
+                    for x,w,h in ((-3.024,.121,.073),(-3.036,.12,.064),(-3.041,.103,.057))],
+                   m.amber if i==2 else m.stop,flip=True)
+    # Tie the number carrier to the lower crash rail with a recessed pin.
+    y=s*.485
+    p.box((-2.978,y,.333),(.058,.123,.062),m.black,.009,radius=.024)
+    p.rod((-3.,y,.334),(-3.016,y,.334),.018,m.alloy,6)
+    # The ribbed shoe bridges the step end and the lamp plinth.
+    for sign in (-1,1):
+        y=s*(.853+sign*.232)
+        p.box((-2.848,y,.809),(.19,.059,.025),m.black,.008,axis=2,radius=.022)
+        p.rod((-2.891,y,.821),(-2.891,y,.831),.013,m.alloy,6)
+    for j in range(4):
+        p.rod((-2.893+.032*j,s*.654,.81),(-2.893+.032*j,s*1.042,.81),.007,m.ink,6)
+
+
 def _rear(scene,m):
     p=Part('Rear undersling and turntable')
     _rear_parts['coupling'](p,m,False)
@@ -196,9 +250,7 @@ def _rear(scene,m):
         p.box((-2.516,s*.788,.616),(.121,.752,.078),m.alloy,.013)
         p.box((-2.691,s*.891,.489),(.44,.519,.564),m.paint,.034)
         p.box((-2.971,s*.868,.503),(.107,.466,.226),m.ink,.017)
-        for i in range(3):
-            p.box((-3.022,s*(.722+.146*i),.507),(.038,.128,.153),
-                  (m.stop,m.stop,m.amber)[i],.014,radius=.039)
+        _plinth(p,m,s)
     p.box((-2.863,0,.522),(.209,2.296,.578),m.paint,.043)
     p.box((-2.913,0,.249),(.24,2.315,.096),m.alloy,.021)
     p.box((-2.972,0,.514),(.039,1.057,.248),m.black,.012)

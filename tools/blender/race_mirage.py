@@ -128,13 +128,70 @@ def _lamps(scene,m):
     p.link(scene)
 
 
+def _outlets(scene,m):
+    """Body-mounted rear signals, exhaust shields and louvred cooler exits."""
+    p=Part('LM | Rear service panel')
+    p.box((-2.287,0,.331),(.04,.104,.143),m.ink,.009,radius=.017)
+    for i in range(-1,2):
+        for j in range(4):
+            p.turn((-2.305,.025*i,.331+(j-1.5)*.026),(-1,0,0),
+                   [(0,.011),(.005,.011),(.009,.007)],m.stop,8)
+
+    for s in (-1,1):
+        # Taper the slats toward the diffuser and keep the outlet behind
+        # the quarter-light cassette. The lower lip shields the vanes.
+        p.loft([[(x,s*y,z) for y,z in (
+            (.429,.257),(.741,.257),(.785,.277),(.797,.308),
+            (.797,.382),(.771,.398),(.426,.398),(.406,.378),(.406,.28))]
+            for x in (-2.268,-2.288)],m.ink,flip=s>0)
+        for j in range(3):
+            z=.279+.043*j
+            p.loft([[(x,s*y,z+u*w) for x,u in ((-2.283,-.012),(-2.307,.009),
+                     (-2.309,.014),(-2.304,.017),(-2.281,.003))]
+                    for y,w in ((.414,.2),(.428,1.),(.742,1.),(.767+.008*j,.36))],
+                   m.black,flip=s<0)
+        # Spun heat shield with a dark gap around the floating tailpipe.
+        pos=(-2.199,s*.282,.354)
+        axis=(-1,0,.063)
+        p.turn(pos,axis,[(.071,.103),(.088,.103),(.098,.097),
+               (.098,.086),(.083,.084)],m.alloy,28,caps=False)
+        p.turn(pos,axis,[(.087,.089),(.1,.085),(.1,.081)],m.ink,28,caps=False)
+        p.turn(pos,axis,[(.107,.083),(.111,.086),(.116,.086),(.118,.083)],
+               m.black,28,caps=False)
+        for u in (-1,1):
+            y=(.282+.11*u)*s
+            p.rod((-2.273,y,.351),(-2.288,y,.351),.009,m.alloy,6)
+
+        # The stepped optical guide has a black return between the cells.
+        p.box((-2.283,.72*s,.469),(.027,.451,.069),m.black,.008,radius=.029)
+        for i in range(8):
+            p.box((-2.294,(.54+.051*i)*s,.47),(.021,.047,.034),m.stop,
+                  .005,radius=.01,n=1)
+        p.box((-2.282,s*.462,.454),(.021,.047,.083),m.black,.004,radius=.014)
+        for z in (.434,.478):
+            p.rod((-2.289,s*.462,z),(-2.297,s*.462,z),.006,m.alloy,6)
+
+        # The stay enters a flanged foot through the tail skin. Pair the
+        # fasteners so the mounting load reads from above in chase view.
+        p.box((-2.067,s*.363,.503),(.199,.161,.041),m.black,.008,axis=2,radius=.042)
+        p.turn((-2.064,s*.363,.521),(.12,0,1),[(0,.066),(.013,.06),
+               (.027,.049),(.029,.046)],m.alloy,14,caps=False)
+        for dy in (-.058,.058):
+            p.rod((-2.119,s*(.363+dy),.518),(-2.119,s*(.363+dy),.531),.011,m.alloy,6)
+        p.box((-2.029,s*.363,1.005),(.211,.075,.05),m.ink,.011,axis=1,radius=.023)
+        p.rod((-2.095,s*.317,1.002),(-2.095,s*.408,1.002),.012,m.alloy,8)
+
+        # Pair of small pitch pins where the blade meets each end fence.
+        for x,z in ((-1.935,1.039),(-2.224,1.086)):
+            p.rod((x,s*.963,z),(x,s*.98,z),.011,m.alloy,8)
+    p.link(scene)
+
+
 def _tail(scene,m):
     p=Part('Endurance wing, diffuser vanes and tail')
     p.box((-2.22,0,.345),(.123,1.644,.248),m.black,.037,radius=.067)
-    p.box((-2.292,0,.331),(.038,.081,.112),m.stop,.014)
     for s in (-1,1):
         p.box((-2.242,s*.684,.456),(.079,.531,.106),m.ink,.014)
-        p.box((-2.285,s*.725,.476),(.029,.416,.043),m.stop,.012)
         p.turn((-2.199,s*.282,.354),(-1,0,.063),[(0,.084),(.116,.083),(.127,.078),
                (.127,.063),(.073,.062)],m.rim,32,caps=False)
         p.rod((-2.267,s*.282,.359),(-2.287,s*.282,.361),.066,m.ink,28)
@@ -150,6 +207,7 @@ def _tail(scene,m):
         p.loft([[(x,j*.178+y,z) for y,z in ((-.008,b),(-.008,h),(.008,h),(.008,b))]
                 for x,b,h in ((-1.827,.114,.177),(-2.144,.071,.188),(-2.309,.119,.23))],m.black)
     p.link(scene)
+    _outlets(scene,m)
 
 
 def build(scene):

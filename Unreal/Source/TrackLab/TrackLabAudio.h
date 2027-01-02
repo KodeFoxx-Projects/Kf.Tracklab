@@ -56,8 +56,16 @@ struct FControls
     float Sweep = 0.f, FlowSpeed = 0.f;
     uint8 Supported = 0, GravelLoad[4]{};
     float ScrubPitch[2] = {1.f,1.f};
-    struct FTripod { float Pitch=1.f, Level[2]={1.f,1.f}; } Tripod;
+    struct FTripod { float Pitch=1.f, Level[2]={1.f,1.f}; bool bFixed = false; } Tripod;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
+};
+
+// Only published alongside live controls. Never stored in the Review ring.
+struct FPassBy
+{
+    double Hertz = 0., Level[2]{}, Load = 0.;
+    static FPassBy Read(const FControls& Mix, const FRaceDynamics& Player,
+                        const FRaceDynamics& Other, double X, double Y, double Z);
 };
 
 enum class EDebris { Panel, Lens, Composite, Wheel };
@@ -83,6 +91,15 @@ struct FGenerator
         double Displacement = 0., Velocity = 0.;
         double Step(double Excitation, double Pitch, double Damping);
     };
+    struct FRivalMotor
+    {
+        FResonance Pipe, Intake;
+        double Phase = .31, Hertz = 0., Pressure = 1., Load = 0., Level[2]{};
+        double Breath = 0., Timing = 1.;
+        uint32 Seed = 24173;
+        int32 Cylinder = 0;
+        double Step(const FPassBy& Target, int32 Cylinders);
+    } Rival;
     struct FDebrisSound
     {
         FResonance TinMode, Lens, Splinter, ShellMode, RubberMode;
@@ -152,7 +169,7 @@ struct FGenerator
     };
     FChannel Side[2];
     uint32 Seed = 830119;
-    double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0.;
+    double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0., MicRain = 0.;
     uint32 MotorSeed = 250633u;
     double Breath = 0., Flutter = 0.;
     double Manifold = 0., Charge = 0., PressureTarget = 0.;
@@ -165,7 +182,8 @@ struct FGenerator
     double BlipHeight = 0., BlipRate = 0.;
     FRecoveryVoice Radio;
     void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames,
-                const uint8* Speech = nullptr, const int16* Idle = nullptr);
+                const uint8* Speech = nullptr, const int16* Idle = nullptr,
+                const FPassBy* Nearby = nullptr);
 };
 }
 }
@@ -178,7 +196,8 @@ class UTrackLabMotorWave : public USoundWaveProcedural
 public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
     void Update(const TrackLab::MotorAudio::FControls& Input,
-                const TrackLab::MotorAudio::FStrikes* ReviewHits = nullptr);
+                const TrackLab::MotorAudio::FStrikes* ReviewHits = nullptr,
+                const TrackLab::MotorAudio::FPassBy* LiveRival = nullptr);
     void LoadRadio();
     void LoadEngine();
     void LoadMenuCues();
@@ -196,6 +215,7 @@ private:
     TrackLab::MotorAudio::FMenuVoice MenuVoices[TrackLab::MenuClipCount];
     FCriticalSection Guard;
     TrackLab::MotorAudio::FControls Target;
+    TrackLab::MotorAudio::FPassBy Nearby;
     TrackLab::MotorAudio::FStrikes Pending;
     bool bReview = false, bRestart = false;
     TrackLab::MotorAudio::FGenerator Generator;

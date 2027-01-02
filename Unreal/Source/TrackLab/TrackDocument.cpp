@@ -155,10 +155,10 @@ bool Knot(const FJsonObject& O, FTrackKnot& P)
         TEXT("runoff"),TEXT("strip"),TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})) return false;
     for (const TCHAR* Name : {TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})
         if (O.HasField(Name) && !O.HasTypedField<EJson::Boolean>(Name)) return false;
-    for (const TCHAR* Name : {TEXT("leftBarrier"),TEXT("rightBarrier")})
-        if (!O.HasTypedField<EJson::Null>(Name) &&
-            !Choice(O,Name,{TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
-                            TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")})) return false;
+    constexpr const TCHAR* Protection[]={TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
+                                        TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")};
+    if ((!O.HasTypedField<EJson::Null>(TEXT("leftBarrier")) && !ReadEnum(O,TEXT("leftBarrier"),P.LeftBarrier,Protection)) ||
+        (!O.HasTypedField<EJson::Null>(TEXT("rightBarrier")) && !ReadEnum(O,TEXT("rightBarrier"),P.RightBarrier,Protection))) return false;
     if (O.HasField(TEXT("width")) && !O.HasTypedField<EJson::Null>(TEXT("width")) &&
         (!Number(O,TEXT("width"),P.Width) || !In(P.Width,1.,100.))) return false;
     if (!O.HasTypedField<EJson::String>(TEXT("kerb"))) return false;
@@ -536,6 +536,8 @@ bool FTrackDocument::SetPoint(int32 I, FTrackKnot P)
     if (!Current.Points.IsValidIndex(I)) return Fail(TEXT("Select a point first."));
     FTrackDesign Next = Current;
     P.SourceIndex = Next.Points[I].SourceIndex;
+    P.LeftBarrier=Next.Points[I].LeftBarrier;
+    P.RightBarrier=Next.Points[I].RightBarrier;
     Next.Points[I] = P;
     return Change(MoveTemp(Next));
 }
@@ -545,6 +547,7 @@ bool FTrackDocument::InsertPoint(int32 I, FTrackKnot P)
     if (I < 0 || I > Current.Points.Num()) return Fail(TEXT("Choose a valid insertion point."));
     FTrackDesign Next = Current;
     P.SourceIndex = INDEX_NONE;
+    P.LeftBarrier=P.RightBarrier=ETrackBarrier::Auto;
     const int32 Count = Current.Points.Num();
     if (Count && (Current.bClosed || (I>0 && I<Count)))
     {
@@ -641,10 +644,12 @@ void FTrackDocument::BeginEdit()
     if (!BeforeEdit.IsSet()) BeforeEdit = Current;
 }
 
-void FTrackDocument::CommitEdit()
+bool FTrackDocument::CommitEdit()
 {
-    if (BeforeEdit.IsSet() && !(Current == BeforeEdit.GetValue())) Remember(MoveTemp(BeforeEdit.GetValue()));
+    const bool bChanged = BeforeEdit.IsSet() && !(Current == BeforeEdit.GetValue());
+    if (bChanged) Remember(MoveTemp(BeforeEdit.GetValue()));
     BeforeEdit.Reset();
+    return bChanged;
 }
 
 void FTrackDocument::CancelEdit()

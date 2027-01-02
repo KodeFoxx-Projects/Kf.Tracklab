@@ -190,6 +190,12 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
         raise ValueError("Missing surface picker material in the UFS manifest")
     if "TrackLab/Content/Inspection/Range/WorkshopWater.uasset" not in entries:
         raise ValueError("Missing Workshop water material in the UFS manifest")
+    if "TrackLab/Content/Inspection/Range/WorkshopGravel.uasset" not in entries:
+        raise ValueError("Missing Workshop gravel material in the UFS manifest")
+    for part in ("Caps/StaticMeshes/Tyre", "Caps/StaticMeshes/Module", "WorkshopRubber",
+                 "WorkshopModuleRed", "WorkshopModuleWhite"):
+        if f"TrackLab/Content/Inspection/Range/{part}.uasset" not in entries:
+            raise ValueError(f"Missing Workshop barrier asset in the UFS manifest: {part}")
     for finish in ("WetPaint", "WetGlass"):
         if f"TrackLab/Content/Inspection/Effects/{finish}.uasset" not in entries:
             raise ValueError(f"Missing wet car material in the UFS manifest: {finish}")

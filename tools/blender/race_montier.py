@@ -119,6 +119,56 @@ def _nose(scene,m):
     q.link(scene)
 
 
+def _transaxle(p,m):
+    """Finned tail housing with a sealed rain light, joint boots and exhaust stays."""
+    # The circular optic remains wholly inside the protected centreline band
+    # when either wing end is damaged. The casting carries a separate retainer.
+    origin=(-2.33,0,.333)
+    axis=(-1,0,0)
+    p.turn(origin,axis,[(-.012,.065),(.009,.064),(.014,.059)],m.ink,24)
+    p.turn(origin,axis,[(.012,.059),(.022,.058),(.024,.054),(.024,.047),
+                        (.018,.046)],m.rim,28,caps=False)
+    p.turn(origin,axis,[(.015,.046),(.029,.046),(.036,.043),(.038,.037),
+                        (.034,.036),(.038,.032),(.041,.025),(.038,.024),
+                        (.041,.017),(.042,.008)],m.stop,28)
+    for s in (-1,1):
+        p.rod((-2.326,.074*s,.333),(-2.346,.074*s,.333),.008,m.alloy,6)
+        # Webs rise out of the taper of the final drive rather than crossing
+        # the gear case at one constant height.
+        for i in range(3):
+            y=(.141+.008*i)*s
+            p.loft([[(x,y*v*v0,z+u) for v,u in ((0,0),(1,0),(1,.008),(0,.008))]
+                    for x,v0,z in ((-2.31,.9,.311+i*.021),(-2.24,1.,.303+i*.028),
+                                    (-2.109,1.,.281+i*.043),(-1.978,1.,.275+i*.051))],
+                   m.black,flip=s<0)
+        # The bolted carrier is concentric with the existing axle shaft.
+        end=(-1.725,0,.36)
+        p.turn(end,(0,s,0),[(.136,.113),(.18,.112),(.192,.096),(.208,.091),
+                            (.212,.076)],m.black,16)
+        p.turn(end,(0,s,0),[(.209,.09),(.22,.09),(.22,.057)],m.alloy,16,caps=False)
+        p.turn(end,(0,s,0),[(.212,.063),(.232,.061),(.247,.047),(.26,.054),
+                            (.274,.042),(.285,.046),(.304,.03),(.31,.024)],m.ink,14)
+        for i in range(6):
+            a=i*tau/6
+            x,z=end[0]+.076*cos(a),end[2]+.076*sin(a)
+            p.rod((x,s*.217,z),(x,s*.228,z),.008,m.rim,6)
+        # The hangers tie the paired exhausts to the support struts.
+        p.turn((-2.097,s*.325,.485),(-1,-s*.081,.25),
+               [(-.016,.072),(-.012,.079),(.012,.079),(.016,.072)],m.alloy,20,caps=False)
+        p.rod((-2.096,s*.252,.489),(-2.112,s*.172,.501),.009,m.alloy,8)
+        p.rod((-2.112,s*.172,.501),(-2.119,s*.173,.515),.014,m.black,6)
+        p.box((-2.037,s*.338,.765),(.097,.075,.046),m.alloy,.006,axis=1,radius=.016)
+        for x in (-2.067,-2.011):
+            p.rod((x,s*.368,.764),(x,s*.384,.764),.009,m.rim,6)
+
+    # Breather head and braided return on top of the case.
+    p.turn((-2.051,0,.417),(0,0,1),[(0,.033),(.038,.032),(.043,.021),
+           (.058,.021),(.058,.034),(.068,.034),(.072,.029)],m.alloy,14)
+    p.hose([(-2.049,.016,.468),(-2.025,.062,.463),(-1.971,.104,.457),
+            (-1.889,.109,.463),(-1.751,.139,.504),(-1.593,.185,.516),
+            (-1.465,.225,.533)],.008,m.ink,7)
+
+
 def _engine(scene,m):
     p=Part('Induction trumpets, tubular headers and transaxle')
     bronze=_parts['finish']('Heat stained steel',(.37,.202,.084),.93,.305)
@@ -126,7 +176,6 @@ def _engine(scene,m):
     shell(p,[(-.527,.193,.227,.539),(-.691,.238,.166,.585),(-1.372,.23,.198,.58),
              (-1.546,.197,.173,.513),(-1.895,.167,.206,.479),(-2.127,.146,.222,.429),
              (-2.333,.093,.267,.391)],m.black,roundness=.61)
-    p.box((-2.326,0,.332),(.056,.146,.072),m.stop,.012)
     for s in (-1,1):
         p.box((-1.083,s*.211,.548),(.841,.195,.162),m.alloy,.036)
         p.box((-1.082,s*.216,.633),(.856,.141,.069),m.paint,.017)
@@ -161,6 +210,9 @@ def _engine(scene,m):
             for t in (2*u-1 for u in steps(20))],m.paint)
     p.rod((-2.19,-.549,.871),(-2.19,.549,.871),.018,m.accent)
     p.link(scene)
+    details=Part('Bolted gearbox cover, breather and rain light')
+    _transaxle(details,m)
+    details.link(scene)
 
 
 def _deform(scene,crush,separated):

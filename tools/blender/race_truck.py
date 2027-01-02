@@ -134,8 +134,9 @@ def glass(scene,m,front,top,back,belt,height,model):
             p.box((mirror_x-.077,s*1.247,belt+.425+dz),(.008,.137,h),m.rim,.003,radius=.027)
         p.rod((back+.137,s*.814,belt-.031),(back+.152,-s*.816,height-.059),.041,m.alloy)
         p.rod((back+.149,s*.816,height-.061),(top-.126,s*.812,height-.061),.036,m.alloy)
-    p.box((back,0,(height+belt)/2),(.155,2.03,height-belt+.121),m.paint,.051)
     if model=='BOREAL HX':
+        # The HX has a closed fairing. Kessel has its own window surround.
+        p.box((back,0,(height+belt)/2),(.155,2.03,height-belt+.121),m.paint,.051)
         p.box((front-.532,0,belt+.038),(.475,1.88,.159),m.black,.063)
     else:
         p.box((front-.437,0,belt-.038),(.636,1.98,.159),m.black,.063)

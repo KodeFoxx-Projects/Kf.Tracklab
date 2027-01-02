@@ -4,6 +4,12 @@ Extract the entire ZIP into a new folder. Keep the Engine and TrackLab folders n
 
 The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports that the Visual C++ runtime is missing, the x64 installer is included at `Engine/Extras/Redist/en-us/vc_redist.x64.exe`. Check the Microsoft publisher signature before installation.
 
+## Test a Workshop copy
+
+Open **Silver Basin** in the Workshop and take a test drive. The divider separates the pit lane from the racing surface. If a bridge blocks the chase camera, the obstructing section hides until you pass. Look for protection outside eligible bends. The barriers leave gaps for pit access. The wall can turn the car and cause damage, but individual tyres stay attached. **R** restarts the drive.
+
+A click confirms a successful change to the road. Drag a corner and release it to hear one click. Selecting it or dragging back to the same position stays quiet. Undo and cancelling a drag have a different sound.
+
 ## Find a circuit
 
 In **Quick drive**, choose **Track** and press **Enter** or **A**, or click the track name. Browse 21 venues with the arrows or D-pad. Open a venue to compare its configurations. Use **Page Up / Page Down** or the shoulder buttons for more layouts. Open a preview card for a larger map. **Esc** or **B** backs out one level.
@@ -142,7 +148,7 @@ From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayo
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 
-Use left or right on the first Quick drive row at Brands Hatch to choose **Solo** or **Rival**. The command-line flag locks the choice. To start with a second car from the command line, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. The rival has no separate engine mix. Recovery radio shares your sound settings. Its captions remain visible when muted.
+Use left or right on the first Quick drive row at Brands Hatch to choose **Solo** or **Rival**. The command-line flag locks the choice. To start with a second car from the command line, run `.\TrackLab.exe -TrackLabLayout=Indy -TrackLabCar=FunCup -TrackLabTrial=lap -TrackLabRival`. The two cars use the same model. The sound follows your car, including when the AI drives it. In source builds after Preview 7, listen for a second engine as the rival draws alongside. Review still follows the player car alone. Recovery radio shares your sound settings. Its captions remain visible when muted.
 
 For a reproducible report, include the revision from BUILD.txt, car, layout, weather, input device and the last action. Use a game-only screenshot without private information.
 
