@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "f69ff976033c46e387df61871da6f6e8c111d69540e8050519eba4b44e53ad89",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T032005Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows 34 Unreal tests, three import regressions, 23 profiles, paired Suzuka impacts and ten wet truck controller captures. Shipping pending."
+}
