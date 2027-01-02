@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "bd8e203febfb8308656569310dcfb60e33b286da3851d32e6fe200057e833f0a",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T001020Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows Development 33 Unreal and 3 importer checks, 52 matched camera pairs, wet replay and jackdaw captures. Physical audio and Mac outstanding."
+}
