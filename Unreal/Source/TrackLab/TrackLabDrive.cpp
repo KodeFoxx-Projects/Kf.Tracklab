@@ -313,6 +313,18 @@ void ATrackLabDrive::BeginPlay()
             if (!It->ActorHasTag(TEXT("RangeGenerated"))) continue;
             It->SetActorHiddenInGame(true);
             It->SetActorEnableCollision(false);
+            UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
+            if (Mesh && Mesh->GetMaterial(0) && Mesh->GetMaterial(0)->GetFName()==TEXT("AfternoonSky"))
+            {
+                // Reuse the range dome in wet circuit sessions. A dry circuit
+                // still uses the engine sky and the range retains AfternoonSky.
+                if (auto* Sky = LoadObject<UMaterialInterface>(nullptr,
+                    TEXT("/Game/Inspection/Range/WeatherSky.WeatherSky")))
+                {
+                    CloudMaterial = Mesh->CreateDynamicMaterialInstance(0,Sky);
+                    SkyDome = *It;
+                }
+            }
         }
         for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
         {
@@ -1485,12 +1497,21 @@ void ATrackLabDrive::PositionCamera()
         return;
     }
     const FRotator Heading(RoadPitch,Degrees(Car.YawRad),RoadRoll);
+    const FVector BonnetAim(1800.,0.,-94.);
     const double Ratio = Car.Spec.HalfLength/2.42;
     const double Height = Model == ERaceModel::Ironvale || Model == ERaceModel::Ridgeback ? 153. :
                           Model == ERaceModel::Apex ? 107. :
                           Model == ERaceModel::FunCup ? 79. : Model == ERaceModel::Vela ? 47. : 59.;
     FVector Eye, Target;
     float Fov = 58.f;
+    // Leave room for both the cab and the contact patches. Range collision
+    // shots adjust the rig again, so apply this there after those adjustments.
+    const auto FitTallBody = [&]()
+    {
+        if (Model!=ERaceModel::Ironvale && Model!=ERaceModel::Ridgeback) return;
+        Target.Z -= 30.;
+        Fov = FMath::Max(Fov,Model==ERaceModel::Ridgeback ? 58.f : 54.f);
+    };
     if (bSelecting && !Workshop)
     {
         const double Rig = FMath::Max(.98,Ratio);
@@ -1503,6 +1524,7 @@ void ATrackLabDrive::PositionCamera()
         Eye = Origin + Heading.RotateVector(FVector(565*Ratio,-440*Ratio,Height + 89*Ratio));
         Target = Origin + Heading.RotateVector(FVector(34*Ratio,0,Height));
         Fov = 45.f;
+        if (bCircuit || Workshop) FitTallBody();
     }
     else if (CameraMode == 2)
     {
@@ -1530,10 +1552,11 @@ void ATrackLabDrive::PositionCamera()
         else if (Car.BodyVariant==ERaceBody::Volante) Mount = FVector(92.,-26.,110.);
         else if (Car.BodyVariant==ERaceBody::Mirage) Mount = FVector(82.,-26.,101.);
         else if (Model==ERaceModel::FunCup) Mount = FVector(86.,-26.,98.);
+        else if (Model==ERaceModel::Apex) Mount = FVector(90.,-26.,174.);
         else if (Model==ERaceModel::Clio) Mount = FVector(100.,-26.,101.);
         else if (Model==ERaceModel::M2) Mount = FVector(80.,-26.,103.);
         Eye = ChassisFrame.TransformPosition(Mount);
-        Target = Eye + Heading.RotateVector(FVector(1800,0,-94));
+        Target = Eye + Heading.RotateVector(BonnetAim);
         Fov = 82.f;
     }
     else
@@ -1606,12 +1629,7 @@ void ATrackLabDrive::PositionCamera()
     }
     if (!bCircuit && !Workshop && !bSelecting && CameraMode!=3 && !bGroundCheck)
     {
-        if (CameraMode==1 && (Model==ERaceModel::Ironvale || Model==ERaceModel::Ridgeback))
-        {
-            // The high cab and low bumper need room in the same frame.
-            Target.Z -= 30.;
-            Fov = FMath::Max(Fov,Model==ERaceModel::Ridgeback ? 58.f : 54.f);
-        }
+        if (CameraMode==1) FitTallBody();
         // The range has a fixed perimeter. Ease the boom up on the inside
         // of the fence, keeping the distance to the subject as it slides.
         const auto Inside = [](double P, double Limit)
@@ -1643,7 +1661,11 @@ void ATrackLabDrive::PositionCamera()
     if (CameraMode==2 && !bSelecting && bCircuit && FVector::DistSquared(Eye,Camera->GetActorLocation())>1. &&
         Driver && Driver->PlayerCameraManager)
         Driver->PlayerCameraManager->SetGameCameraCutThisFrame();
-    Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
+    // A rigid mount shares the chassis roll and pitch. Reduced motion keeps the stabilized horizon.
+    if (!bReduceMotion && CameraMode==3 && (Workshop ||
+        (!bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked())))
+        Camera->SetActorLocationAndRotation(Eye,ChassisFrame.GetRotation()*BonnetAim.Rotation().Quaternion());
+    else Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
     Camera->GetCameraComponent()->SetFieldOfView(Fov);
 }
 
@@ -1796,11 +1818,11 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Workshop->RestoreGantry();
         Workshop->FollowDeck(-1.);
         Workshop = nullptr;
-        if (bCircuit) UpdateRainFinish(DisplayBodyWater());
-        else UpdateRainFinish(0.f);
+        UpdateRainFinish(DisplayBodyWater());
         Car = MoveTemp(Parked);
         Road = ParkedRoad;
         CameraMode = ParkedView;
+        ApplyRunoff(Runoff,CameraMode==3 && !bSelecting);
         if (!bCircuit) RoadPitch = RoadRoll = 0.;
         PositionVehicle();
         PositionCamera();
@@ -1819,7 +1841,6 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Swap(LensState,TestLens);
         if (FApp::CanEverRender())
         {
-            if (!bCircuit) LoadWetMaterials();
             TestEffects = GetWorld()->SpawnActor<ATrackLabEffects>(Site->GetActorLocation(),FRotator::ZeroRotator);
         }
     }
@@ -1866,7 +1887,7 @@ void ATrackLabDrive::DrivePrototype(float DeltaSeconds)
     UpdateRumble(Dt);
     Road = Workshop->Project(Car.X,Car.Y);
     Workshop->TestClock.Step(Road.DistanceM,Car.SpeedMps,Dt,
-        std::abs(Road.OffsetM)<=Road.HalfWidth-.05 && Car.ForwardMps>=-.1);
+        std::abs(Road.OffsetM)<=Workshop->PaintedHalf(Road)-.05 && Car.ForwardMps>=-.1);
     if (Skids) Skids->Step(Car,nullptr,Workshop,Dt);
     if (FMath::Abs(Road.OffsetM) > 85.) WorkshopDrive(Workshop);
     PositionVehicle();
@@ -2248,8 +2269,7 @@ void ATrackLabDrive::RefreshWeather(float OverrideFilm, float OverrideBody)
 {
     const float Film = OverrideFilm>=0.f ? OverrideFilm : DisplayWetness();
     if (Surface) Surface->SetScalarParameterValue(TEXT("Wetness"),Film);
-    if (!bCircuit) return;
-    UpdateCircuitSun(Film);
+    if (bCircuit) UpdateCircuitSun(Film);
     const float Water=OverrideBody>=0.f ? OverrideBody : DisplayBodyWater();
     UpdateRainFinish(Water);
     if (Rival) Rival->UpdateRainFinish(Water);
@@ -2258,6 +2278,12 @@ void ATrackLabDrive::RefreshWeather(float OverrideFilm, float OverrideBody)
 void ATrackLabDrive::UpdateCircuitSun(float Film)
 {
     const float Cloud = FMath::SmoothStep(0.f,1.f,Film);
+    if (CloudMaterial && SkyDome.IsValid())
+    {
+        const bool bHideDome = Cloud <= 0.f;
+        if (!bHideDome) CloudMaterial->SetScalarParameterValue(TEXT("CloudCover"),Cloud);
+        if (SkyDome->IsHidden()!=bHideDome) SkyDome->SetActorHiddenInGame(bHideDome);
+    }
     if (auto* Fog=CircuitFog.Get())
     {
         Fog->SetFogDensity(FMath::Lerp(.008f,.013f,Cloud));
@@ -2288,7 +2314,7 @@ void ATrackLabDrive::AdvanceSession(double Dt, bool bInService)
     const float PreviousBody = BodyWater;
     BodyWater = PanelWater(BodyWater,bRaining,float(Car.SpeedMps),float(Dt));
     if (Wetness != PreviousWetness) RefreshWeather();
-    else if (bCircuit && BodyWater!=PreviousBody)
+    else if (BodyWater!=PreviousBody)
     {
         UpdateRainFinish(BodyWater);
         if (Rival) Rival->UpdateRainFinish(BodyWater);

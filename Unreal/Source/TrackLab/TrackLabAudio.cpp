@@ -676,13 +676,13 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Rain += .0002 * (RoofRain - Rain);
         MicRain += .0002 * (FixedRain - MicRain);
         Shift *= .9994;
-        // Synthetic kerb ribs pass twice per metre up to the speed cap.
-        KerbPhase += 130. * Speed / Rate;
+        // A fixed microphone hears the engine, squeal and kerb ribs pass
+        // together. Keep the unshifted wheel, crank and contact controls.
+        Doppler += .001 * (T.Tripod.Pitch - Doppler);
+        KerbPhase += 130. * Speed * Doppler / Rate;
         if (KerbPhase >= 1.) KerbPhase -= 1.;
         const double Rib = std::max(0., 1. - 6. * std::abs(KerbPhase - .5));
         // A four-stroke cycle takes two crank revolutions. Keep phase continuous across shifts.
-        // Smooth tripod cuts without feeding apparent rpm back into shifts.
-        Doppler += .001 * (T.Tripod.Pitch - Doppler);
         Phase += Cycle * Rpm * Doppler / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
         const double Passing = bRival ? Rival.Step(*Nearby,T.Cylinders) : 0.;
@@ -772,7 +772,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             // existing stereo noise to keep the cue independent of buffer size.
             C.TyrePitch += .0008 * (T.ScrubPitch[S] - C.TyrePitch);
             const double Drift = C.Skid * std::clamp(2.4*C.Gust,-.05,.05);
-            const double Freq = (.104 + .039 * C.Skid + .011 * C.Low + .004 * S) * (C.TyrePitch+Drift);
+            const double Freq = (.104 + .039 * C.Skid + .011 * C.Low + .004 * S) * (C.TyrePitch+Drift) * Doppler;
             C.Band += Freq * (Noise - C.Squeal - .115 * C.Band);
             C.Squeal += Freq * C.Band;
             // Sparse grit against the wheel well, broad grass rustle, and a

@@ -115,20 +115,11 @@ h += dot(h,h.yzx+33.33);
 h = frac((h.xxy+h.yzz)*h.zyx);
 float size = frac(dot(h,float3(9.17,5.87,3.71)));
 float radius = .112+.182*size*size;
-float3 q = (p-cell-.5-(h-.5)*.394)/radius;
-float r2 = dot(q,q);
-float width = sqrt(min(dot(dx,dx),dot(dy,dy))) / radius;
 float amount = saturate(RainBeads);
 float density = smoothstep(0.,.20,amount-saturate(.90-size)*.80);
 // The external bonnet camera sits centimetres above the paint. Keep the
 // cockpit cutoff for glass and for every other view, including replays.
 float nearMask = Flow.w>.5 ? smoothstep(15.,32.,DepthCM) : smoothstep(110.,132.,DepthCM);
-float weight = density * nearMask
-             * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
-float fringe = clamp(width*.45,.09,.65);
-float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
-float3 slope = mul(q,tilt)*float3(.67,.67,.52)*wet;
-
 // A second, sparser layer collects into runnels. Project gravity down doors
 // and fascia, and air shear along the hood and roof. Use the geometric
 // normal here, since this node itself supplies the shading normal.
@@ -137,6 +128,8 @@ n *= rsqrt(max(dot(n,n),1.e-12));
 float3 face = abs(n);
 float coverage = smoothstep(.015,.62,amount) * nearMask
                * (1.-smoothstep(950.,1800.,DepthCM));
+float drive = sqrt(saturate(abs(Flow.z)));
+float shear = drive*(1.-face.x*face.x);
 float3 trail = 0.;
 float gloss = 0.;
 [unroll] for (int passID=0; passID<2; ++passID)
@@ -144,8 +137,7 @@ float gloss = 0.;
     bool air = passID==1;
     // Signed displacement comes from integrated velocity, so the water
     // cannot jump when the driver brakes. Reverse changes travel direction.
-    float drive = sqrt(saturate(abs(Flow.z)));
-    float flowWeight = air ? drive*(1.-face.x*face.x) :
+    float flowWeight = air ? shear :
                        (1.-face.z*face.z)*(1.-.72*drive*(1.-face.x));
     float along = air ? -Panel.x : -Panel.z;
     // Stable car-space lanes. A varying basis would reset the stream
@@ -180,7 +172,33 @@ float gloss = 0.;
     trail += strength*(side*(x/scale)*2.35+down*(1.-head)*signFlow);
     gloss = max(gloss,strength*(1.+merged*.38));
 }
+float3 offset = p-cell-.5-(h-.5)*.394;
+// Paint collection
+float3 q = offset/radius;
+float r2 = dot(q,q);
+float width = sqrt(min(dot(dx,dx),dot(dy,dy))) / radius;
+float weight = density * nearMask
+             * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
+float fringe = clamp(width*.45,.09,.65);
+float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
+float3 slope = mul(q,tilt)*float3(.67,.67,.52)*wet;
 return float4(slope + trail, saturate(wet+gloss));
+"""
+
+
+# Only paint and livery use this response. The swept glass retains its own film.
+COLLECTION = """
+// Flow.x advances with wet time, never in reverse. Each site gathers slowly
+// and sheds faster. Small beads stay pinned until a rivulet collects them.
+float age = frac(h.y + Flow.x*(.024+.036*h.z));
+float peel = saturate((age-.70)/.30);
+float loss = smoothstep(0.,1.,max(1.-age/.70,peel));
+float mobile = shear*drive*saturate((size-.34)/.54);
+float shed = saturate(mobile*loss + shear*1.65*gloss);
+// Move only the releasing head downstream. The centre moves less than
+// the lost radius, so the complete bead remains inside its original cell.
+offset += axis.xzy*((Flow.z<0. ? -1.2 : 1.2)*radius*mobile*loss*peel*(1.-peel));
+radius *= 1.-.72*shed;
 """
 
 
@@ -192,7 +210,8 @@ def car_finish(name,node,link,output,local,colour):
         pin = u.CustomInput()
         pin.set_editor_property('input_name',key)
         pins.append(pin)
-    field = node(u.MaterialExpressionCustom,-370,940,inputs=pins,code=BEADS,
+    code = BEADS if name=='WetGlass' else BEADS.replace('// Paint collection',COLLECTION)
+    field = node(u.MaterialExpressionCustom,-370,940,inputs=pins,code=code,
                  output_type=u.CustomMaterialOutputType.CMOT_FLOAT4)
     link(local,field,'Panel')
     link(node(u.MaterialExpressionScalarParameter,-805,940,

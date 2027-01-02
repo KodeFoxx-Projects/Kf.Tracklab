@@ -422,6 +422,93 @@ def workshop_caps():
 
 
 
+def workshop_kerbs():
+    """Metre-based paint for the Workshop. Section 3 keeps its collision mesh."""
+    m = material('WorkshopKerbs')
+    sources = {
+        'Ribbon': node(m, u.MaterialExpressionTextureCoordinate, -940, -650),
+        'VenueTint': node(m, u.MaterialExpressionVertexColor, -940, -490),
+    }
+    for i, (name, rgb) in enumerate((('Stripe', (.87, .03, .02)), ('Band', (.97, .93, .83)),
+                                     ('Accent', (1., .69, .03)))):
+        sources[name] = node(m, u.MaterialExpressionVectorParameter, -940, -300+200*i,
+                             parameter_name=name, default_value=u.LinearColor(*rgb, 1))
+    for i, name in enumerate(('KerbPattern', 'Emblem', 'Airfield', 'Wetness')):
+        sources[name] = node(m, u.MaterialExpressionScalarParameter, -940, 300+150*i,
+                             parameter_name=name, default_value=-1. if name == 'Emblem' else 0.)
+    pins = []
+    for key in sources:
+        arg = u.CustomInput()
+        arg.set_editor_property('input_name', key)
+        pins.append(arg)
+    paint = node(m, u.MaterialExpressionCustom, -440, 0, inputs=pins,
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT4, code="""
+// Editor/KerbPaint.cs and Scenery/CircuitWorld.cs. Eight and twelve metre
+// repeats, always phased from the first apex. Fade fine detail by footprint.
+float s = Ribbon.y, x = Ribbon.x;
+float px = max(.01, max(length(ddx(Ribbon)), length(ddy(Ribbon))));
+float aa = min(.40, px*.5);
+float station = frac(s/12.)*12.;
+float badge = frac(s/8.)*8.-2.;
+float3 rgb = VenueTint.rgb;
+if (KerbPattern < .5)
+{
+    float d = abs(badge)-2.;
+    rgb = lerp(Band.rgb, Stripe.rgb, smoothstep(-aa,aa,d));
+    rgb = lerp(rgb, .5*(Stripe.rgb+Band.rgb), smoothstep(1.,5.,px));
+}
+else if (KerbPattern < 1.5)
+{
+    float3 block = station<4. ? Stripe.rgb : (station<8. ? Band.rgb : Accent.rgb);
+    float3 next = station<4. ? Band.rgb : (station<8. ? Accent.rgb : Stripe.rgb);
+    rgb = lerp(block,next,smoothstep(4.-aa*2.,4.,frac(station*.25)*4.));
+    rgb = lerp(rgb,(Stripe.rgb+Band.rgb+Accent.rgb)/3.,smoothstep(1.,5.,px));
+    badge=station-10.;
+}
+else if (KerbPattern < 2.5)
+{
+    float tick = abs(frac((station+.325)/1.5)*1.5-.75);
+    float bars = (1.-smoothstep(.425-aa,.425+aa,tick))*step(station,6.);
+    badge=station-8.5;
+    float panel = 1.-smoothstep(1.5-aa,1.5+aa,abs(badge));
+    rgb = lerp(lerp(Band.rgb,Stripe.rgb,bars),Accent.rgb,panel);
+    rgb = lerp(rgb,(Stripe.rgb*3.4+Band.rgb*5.6+Accent.rgb*3.)/12.,smoothstep(.32,1.8,px));
+}
+[branch] if (Emblem>=0. && px<.38)
+{
+    float2 uv = float2(badge,x);
+    float mark = max(abs(abs(badge+x*.42)-.31)-.18,abs(x)-.70);
+    if (Emblem==1.) mark = max(abs(badge+abs(x)-.35)-.18,abs(x)-.70);
+    if (Emblem==2.) mark = abs(abs(badge)+abs(x)-.55)-.16;
+    if (Emblem==3.) mark = max(abs(badge+x*.75-sign(x)*.18)-.21,abs(x)-.70);
+    if (Emblem==4.) { float2 pair = abs(uv-sign(badge+x)*.31)-.30; mark = max(pair.x,pair.y); }
+    if (Emblem==5.) mark = abs(length(uv)-.51)-.15;
+    float edge=max(.01,px*.4);
+    float3 ink=dot(rgb,float3(.21,.72,.07))>.55 ? float3(.005,.007,.013) : float3(.96,.96,.96);
+    rgb=lerp(rgb,ink,(1.-smoothstep(-edge,edge,mark))*(1.-smoothstep(.11,.38,px)));
+}
+[branch] if (Airfield>.5 && px<.2)
+{
+    float joint = abs(frac((s+.75)/1.5)*1.5-.75);
+    float bolt = length(float2(abs(x)-.91,joint-.16));
+    float detail = 1.-smoothstep(.04,.2,px);
+    rgb *= 1.-.52*detail*(1.-smoothstep(.012,.036,joint));
+    rgb = lerp(rgb,float3(.024,.027,.039),detail*(1.-smoothstep(.045,.07,bolt)));
+    rgb += detail*.48*(1.-smoothstep(.021,.036,bolt));
+}
+float rib = sin(s*16.)*(1.-smoothstep(.02,.24,px));
+return float4(saturate(rgb*(1.+.045*rib)*(1.-.18*Wetness)),.79-.38*Wetness-.04*rib);
+""")
+    for name, source in sources.items():
+        wire(source, paint, name)
+    for prop, channels in ((MP.MP_BASE_COLOR, 'rgb'), (MP.MP_ROUGHNESS, 'a')):
+        part = node(m, u.MaterialExpressionComponentMask, -120, -150 if channels=='rgb' else 0,
+                    **{k: k in channels for k in 'rgba'})
+        wire(paint, part, '')
+        output(part, prop)
+    return save(m)
+
+
 def workshop_gravel():
     """Generated aggregate. The coloured vertex fallback uses the same base tones."""
     m = material('WorkshopGravel')
@@ -550,6 +637,36 @@ return float4(n,.12+.12*chop+.015*Rain+.09*(1.-nearWave));
     return save(m)
 
 
+def circuit_sky():
+    """Blend the visible hemisphere with the same CC0 HDRI used by the skylight."""
+    sky = assets.load_asset(TARGET+'/farmland_overcast_2k')
+    if not sky:
+        raise RuntimeError('Prepare the shared overcast light probe first.')
+    m = material('WeatherSky')
+    m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('two_sided', True)
+    m.set_editor_property('is_sky', True)
+    # Sample above the photographed hedgerow. The venue supplies the skyline.
+    pin = u.CustomInput()
+    pin.set_editor_property('input_name', 'ToEye')
+    direction = node(m,u.MaterialExpressionCustom,-840,120,inputs=[pin],
+        output_type=u.CustomMaterialOutputType.CMOT_FLOAT3,
+        code='float3 d=-ToEye; d.z=max(.13,d.z+.13); return normalize(d);')
+    wire(node(m,u.MaterialExpressionCameraVectorWS,-1080,120),direction,'ToEye')
+    sample = node(m,u.MaterialExpressionTextureSample,-610,120,texture=sky,
+                  sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    wire(direction,sample,'UVs')
+    radiance = node(m,u.MaterialExpressionMultiply,-390,110,const_b=.48)
+    wire(sample,radiance,'A')
+    mix = node(m,u.MaterialExpressionLinearInterpolate,-180,0)
+    wire(node(m,u.MaterialExpressionSkyAtmosphereViewLuminance,-540,-150),mix,'A')
+    wire(radiance,mix,'B')
+    wire(node(m,u.MaterialExpressionScalarParameter,-530,370,
+              parameter_name='CloudCover',default_value=0.),mix,'Alpha')
+    output(mix,MP.MP_EMISSIVE_COLOR)
+    return save(m)
+
+
 def sky_material(hdr):
     m = material('AfternoonSky')
     m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT)
@@ -600,6 +717,7 @@ def build():
     road = ground('TrackSurface', 'asphalt_01', 210)
     ground('WorkshopRoad', 'asphalt_01', 210)
     workshop_water()
+    workshop_kerbs()
     workshop_gravel()
     workshop_caps()
     ground('PitApron', 'asphalt_01', 137)
@@ -613,6 +731,7 @@ def build():
     steel = finish('Steel', (.42,.415,.391), .40, .72)
     hdr = load_texture(ROOT/'.tools/asset-intake/environment/zwartkops_curve_afternoon/zwartkops_curve_afternoon_2k.hdr', 'cube')
     load_texture(ROOT/'.tools/asset-intake/environment/farmland_overcast/farmland_overcast_2k.hdr', 'cube')
+    circuit_sky()
     sky = box((0,0,0), (1800000,)*3, sky_material(hdr), 'Afternoon', shape=assets.load_asset('/Engine/BasicShapes/Sphere'))
     sky.set_cast_shadow(False)
     light = spawn(u.SkyLight, (0,0,700))
@@ -666,9 +785,15 @@ def build():
 
 
 options = u.SystemLibrary.get_command_line().lower().split()
-if '-tracklabcapsonly' in options:
+if '-tracklabskyonly' in options:
+    circuit_sky()
+    print('TrackLabWeatherSky ready')
+elif '-tracklabcapsonly' in options:
     workshop_caps()
     print('TrackLabWorkshopCaps ready')
+elif '-tracklabkerbsonly' in options:
+    workshop_kerbs()
+    print('TrackLabWorkshopKerbs ready')
 elif '-tracklabgravelonly' in options:
     workshop_gravel()
     print('TrackLabWorkshopGravel ready')

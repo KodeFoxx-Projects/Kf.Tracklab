@@ -252,19 +252,42 @@ static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FR
         Arc(A,true);
         const int32 Count = FMath::Max(1,FMath::CeilToInt(Line/Step));
         const double Yaw = std::atan2(A.Out.Y,A.Out.X);
-        for (int32 S=0; S<Count; ++S)
+        // A coarse road sample can span the whole approach. Preserve the two
+        // endpoint transitions from Geometry.AddLine without refining the middle.
+        auto Straight = [&](double D,double T,ETrackKerb Kerb)
         {
-            const double D = Line*S/Count;
-            const double Mix = FMath::SmoothStep(0.,1.,double(S)/Count);
-            // Core/Geometry.cs AddLine. Manual ends win over the automatic exit strip.
-            const double Mid = D+.5*Line/Count;
-            auto Kerb = ETrackKerb::None;
-            if (From.Kerb!=ETrackKerb::Auto && Mid<(A.HalfArc ? 5. : 16.)) Kerb=From.Kerb;
-            else if (To.Kerb!=ETrackKerb::Auto && Line-Mid<(B.HalfArc ? 5. : 16.)) Kerb=To.Kerb;
-            else if (From.Kerb==ETrackKerb::Auto && Design.bAutoKerbs && std::abs(A.Turn)>.5 && Mid<18.)
-                Kerb=Side(-A.Turn);
+            const double Mix=FMath::SmoothStep(0.,1.,T);
             Append(A.P+A.Out*(A.Trim+D),Yaw,A.HalfArc+D,FMath::Lerp(A.ExitWidth,B.EntryWidth,Mix),
                    FMath::Lerp(A.ExitBank,B.EntryBank,Mix),Kerb);
+        };
+        const bool bManual=From.Kerb!=ETrackKerb::Auto;
+        const bool bOutside=!bManual && Design.bAutoKerbs && std::abs(A.Turn)>.5;
+        const double Head=bManual ? (A.HalfArc ? 5. : 16.) : bOutside ? 18. : 0.;
+        const double Tail=To.Kerb!=ETrackKerb::Auto ? (B.HalfArc ? 5. : 16.) : 0.;
+        const auto ExitMode=bManual ? From.Kerb : Side(-A.Turn);
+        if (Line>5.*Count && (Head>0. || Tail>0.))
+        {
+            const double Target=FMath::Max(FMath::Min(2.,Design.Width),Length/160000.);
+            const double Cell=Line/FMath::CeilToInt(Line/Target);
+            auto End=[&](double D){ return FMath::Min(Line,Cell*FMath::CeilToInt(D/Cell-.5)); };
+            // A manual start outranks a manual end. Both outrank an automatic exit.
+            const double Start=bManual ? End(Head) : FMath::Min(End(Head),Line-End(Tail));
+            const double Stop=FMath::Max(Start,Line-End(Tail));
+            if (Start>.0001) Straight(0.,0.,ExitMode);
+            if (Stop-Start>.0001)
+                for (int32 S=0; S<Count; ++S)
+                {
+                    const double D=Start+(Stop-Start)*S/Count;
+                    Straight(D,D/Line,ETrackKerb::None);
+                }
+            if (Line-Stop>.0001) Straight(Stop,Stop/Line,To.Kerb);
+        }
+        else for (int32 S=0; S<Count; ++S)
+        {
+            const double D=Line*S/Count, Mid=D+.5*Line/Count;
+            const auto Kerb=bManual && Mid<Head ? From.Kerb : Line-Mid<Tail ? To.Kerb :
+                Mid<Head ? ExitMode : ETrackKerb::None;
+            Straight(D,double(S)/Count,Kerb);
         }
         Arc(B,false);
         if (!Design.bClosed && J==N-1) Append(B.P,Yaw,A.Span,B.Width,B.Bank,ETrackKerb::None);
@@ -1102,6 +1125,58 @@ void BendFace(FFurniture& Wall,FRaceSafety& Safety,TArray<FTransform>* Tops,int3
 
 // Same bank and changing widths as the driving surface. Keep steel out of the
 // lower right of way. The slab and three girders per side span it unsupported.
+// Close the banked deck at each end. The seat extends 57 cm into the
+// span, with short retaining wings back into the approach. No centre pier.
+void BridgeSeat(FFurniture& Wall,const AWorkshopTerrain& Site,const FRacePoint& P,double Direction)
+{
+    const FVector In=Direction*FVector(std::cos(P.YawRad),std::sin(P.YawRad),0.);
+    const double Reach=P.HalfWidth+3.24;
+    auto At=[&](double X,double Y,double Down)
+    {
+        return Edge(P,Direction*Y,-Down+X*Direction*P.Grade)+X*In;
+    };
+    double Foot=P.Z-2.;
+    for (double X : {-1.65,.57})
+    for (int32 N=-4; N<=4; ++N)
+    {
+        const auto Point=At(X,Reach*N*.25,1.32);
+        Foot=FMath::Min(Foot,FMath::Min(Point.Z,Site.GroundZMetres(Point.X,Point.Y))-1.);
+    }
+    auto Panel=[&](FVector A,FVector B,double Depth,uint32 RGB)
+    {
+        FVector L=A, R=B;
+        L.Z=Depth>0. ? L.Z-Depth : Foot;
+        R.Z=Depth>0. ? R.Z-Depth : Foot;
+        Wall.Mesh.Quad(A,B,L,R,0.,1.,0.,1.);
+        const auto Ink=FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB))).ToFColor(false);
+        Wall.Mesh.Colors.Append({Ink,Ink,Ink,Ink});
+    };
+    // Top closure below the road, flush with the fascia ends. The cap and
+    // shadow joint project just beyond the flush concrete panels.
+    Panel(At(0.,-Reach,.035),At(0.,Reach,.035),.525,0x737978);
+    for (double Side : {-1.,1.})
+    {
+        const double Y=Side*Reach;
+        auto Rim=[&](double Depth,double Drop,uint32 Tint)
+        {
+            FVector A=At(.57,Y,Depth), B=At(-1.65,Y,Depth);
+            if (Side<0.) Swap(A,B);
+            Panel(A,B,Drop,Tint);
+        };
+        Rim(.56,.67,0xb7b5a8);
+        Rim(1.32,0.,0x888d89);
+        Rim(1.23,.09,0x646b6a);
+    }
+    Panel(At(.57,-Reach,.56),At(.57,Reach,.56),.67,0xb7b5a8);
+    Panel(At(.57,-Reach,1.23),At(.57,Reach,1.23),.09,0x646b6a);
+    for (int32 I=0; I<8; ++I)
+    {
+        const double Y=-Reach+Reach*.25*I;
+        Panel(At(.57,Y,1.32),At(.57,Y+.04,1.32),0.,0x606663);
+        Panel(At(.57,Y+.04,1.32),At(.57,Y+Reach*.25,1.32),0.,I%2 ? 0x91948e : 0x969892);
+    }
+}
+
 void BridgeSpan(FFurniture& Wall,FRaceSafety& Safety,int32 I,double Side,
                 const FRacePoint& A,const FRacePoint& B,bool bSuzuka)
 {
@@ -1481,6 +1556,14 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
 #endif
             Surface->CreateDynamicMaterialInstance(10,Gravel);
         }
+        if (auto* KerbMaterial = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Inspection/Range/WorkshopKerbs.WorkshopKerbs"),nullptr,LOAD_Quiet|LOAD_NoWarn))
+        {
+#if WITH_EDITOR
+            KerbMaterial->EnsureIsComplete();
+#endif
+            Surface->CreateDynamicMaterialInstance(3,KerbMaterial);
+        }
         Trees->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Tree.Tree"),nullptr,LOAD_Quiet|LOAD_NoWarn));
         Rocks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
@@ -1789,10 +1872,38 @@ double AWorkshopTerrain::GroundZMetres(double X, double Y) const
         (A+B-1.)*Land[K+Grid+1]+(1.-A)*Land[K+Grid]+(1.-B)*Land[K+1];
 }
 
+// Preview only touches the active material. No terrain rebuild or undo step per colour.
+void AWorkshopTerrain::PreviewKerbs(const TrackLab::FKerbPaint& Scheme)
+{
+    auto RGB = [](uint32 V){ return FLinearColor::FromSRGBColor(FColor(uint8(V>>16),uint8(V>>8),uint8(V))); };
+    if (auto* M=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(3)))
+    {
+        M->SetVectorParameterValue(TEXT("Stripe"),RGB(Scheme.Stripe));
+        M->SetVectorParameterValue(TEXT("Band"),RGB(Scheme.Band));
+        M->SetVectorParameterValue(TEXT("Accent"),RGB(Scheme.Accent));
+        M->SetScalarParameterValue(TEXT("KerbPattern"),Scheme.VenuePaint() ? 3.f : float(Scheme.Pattern));
+        M->SetScalarParameterValue(TEXT("Emblem"),Scheme.bEmblem ? float(Scheme.Mark) : -1.f);
+        M->SetScalarParameterValue(TEXT("Airfield"),Cached.Venue==1 ? 1.f : 0.f);
+    }
+}
+
+// Core/Geometry.cs keeps the full transport envelope under Monza's
+// banking. Only the white line and kerb move in on the flat approaches.
+double AWorkshopTerrain::PaintedHalf(const TrackLab::FRacePoint& P) const
+{
+    if (!bBankedMonza) return P.HalfWidth;
+    const double Inset=FMath::Min(.6,.05*Cached.Width);
+    const double Flare=FMath::SmoothStep(1.,14.,FMath::RadiansToDegrees(P.BankRad));
+    // Preserve a positive lane even with a 1 m local width override.
+    return P.HalfWidth-FMath::Min(.5*P.HalfWidth,Inset*(1.-Flare));
+}
+
 void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
+    bBankedMonza=Cached.Venue==5 && Path.ContainsByPredicate(
+        [](const FRacePoint& P){return P.BankRad>FMath::DegreesToRadians(10.);});
     FSheet Road, White, Kerbs, Grass, Apron, Gravel;
     FFurniture Wall;
     TArray<FTransform> Tops[3];
@@ -1810,7 +1921,11 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
     {
         return FLinearColor::FromSRGBColor(FColor(R,G,B)).ToFColor(false);
     };
-    const FColor Stripe = Tint(240,48,41), Band = Tint(252,247,235), Chalk = Tint(250,248,235);
+    const auto& Scheme=Cached.KerbPaint;
+    auto RGB = [](uint32 V){ return FLinearColor::FromSRGBColor(FColor(uint8(V>>16),uint8(V>>8),uint8(V))); };
+    const FColor Stripe=RGB(Scheme.Stripe).ToFColor(false), Band=RGB(Scheme.Band).ToFColor(false);
+    const FColor Accent=RGB(Scheme.Accent).ToFColor(false), Chalk=Tint(250,248,235);
+    PreviewKerbs(Scheme);
     const FColor Teal = Tint(33,139,131), Paving = Tint(147,152,138);
     struct FProfile
     {
@@ -1840,6 +1955,11 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
         if (I+1==Count) break;
         const auto& A = Path[I];
         const auto& B = Path[I+1];
+        if (!Decks.IsEmpty() && (Decks[I]>0)!=(Decks[I+1]>0))
+        {
+            if (Decks[I]>0) BridgeSeat(Wall,*this,A,-1.);
+            else BridgeSeat(Wall,*this,B,1.);
+        }
         for (const double Side : {-1.,1.})
         {
             const FProfile U = Profile(I,Side), V = Profile(I+1,Side);
@@ -1884,8 +2004,9 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
                 }
             };
             // The painted line is part of the road, flush with the asphalt.
-            const double LineA = FMath::Max(U.Edge-.71,.1*U.Edge);
-            const double LineB = FMath::Max(V.Edge-.71,.1*V.Edge);
+            const double RimA=PaintedHalf(A), RimB=PaintedHalf(B);
+            const double LineA = FMath::Max(RimA-.71,.1*RimA);
+            const double LineB = FMath::Max(RimB-.71,.1*RimB);
             auto Flat = [&](FSheet& Sheet, double L, double R, double L1, double R1)
             {
                 Strip(Sheet,Edge(A,Side*L),Edge(A,Side*R),Edge(B,Side*L1),Edge(B,Side*R1),L,R,Chalk);
@@ -1895,8 +2016,8 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
             const double DB = Side==Pit.Side ? Pit.Offset(B.DistanceM,V.Edge) : 0.;
             const bool bLane = (DA>0. && DA+5.>U.Edge) || (DB>0. && DB+5.>V.Edge);
             const bool bMerge = bLane && (DA<U.Edge+5. || DB<V.Edge+5.);
-            Flat(bMerge && I%3 ? Road : White,LineA,U.Edge-.05,LineB,V.Edge-.05);
-            Flat(Road,U.Edge-.05,U.Edge,V.Edge-.05,V.Edge);
+            Flat(bMerge && I%3 ? Road : White,LineA,RimA-.05,LineB,RimB-.05);
+            Flat(Road,RimA-.05,bLane ? U.Edge : RimA,RimB-.05,bLane ? V.Edge : RimB);
             if (bLane)
             {
                 // Clip lane strips to the road edge, without coplanar faces
@@ -1941,33 +2062,52 @@ void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
             const bool bKerb = Side<0. ? A.bLeftKerb : A.bRightKerb;
             const FVector OuterA = Edge(A,Side*(U.Edge+U.Paved),-.035);
             const FVector OuterB = Edge(B,Side*(V.Edge+V.Paved),-.035);
-            const double InnerA = U.Edge+U.Kerb, InnerB = V.Edge+V.Kerb;
+            const double InnerA = RimA+U.Kerb, InnerB = RimB+V.Kerb;
             Strip(Apron,Edge(A,Side*InnerA),OuterA,Edge(B,Side*InnerB),OuterB,
                   InnerA,U.Edge+U.Paved,bKerb ? Teal : Paving);
             // Continue the same cross-section through the apron taper so end
             // faces meet exactly where a raised strip runs out.
             if (!bKerb)
-                Strip(Apron,Edge(A,Side*U.Edge),Edge(A,Side*InnerA),Edge(B,Side*V.Edge),Edge(B,Side*InnerB),
-                      U.Edge,InnerA,Paving);
+                Strip(Apron,Edge(A,Side*RimA),Edge(A,Side*InnerA),Edge(B,Side*RimB),Edge(B,Side*InnerB),
+                      RimA,InnerA,Paving);
             else
             {
                 // Three continuous faces ramp up to and down from an 85 mm crown.
                 // Clip paint at four-metre stations, independent of sample density.
                 auto Ridge = [&](double D, double T, double H)
                 {
-                    return FMath::Lerp(Edge(A,Side*(U.Edge+T*U.Kerb),H*U.Crest),
-                                       Edge(B,Side*(V.Edge+T*V.Kerb),H*V.Crest),D);
+                    return FMath::Lerp(Edge(A,Side*(RimA+T*U.Kerb),H*U.Crest),
+                                       Edge(B,Side*(RimB+T*V.Kerb),H*V.Crest),D);
                 };
                 const double Span = B.DistanceM-A.DistanceM;
                 double T0 = 0.;
                 for (int32 Block=FMath::FloorToInt(A.DistanceM*.25); T0<1.; ++Block)
                 {
                     const double T1 = FMath::Clamp((4.*(Block+1)-A.DistanceM)/Span,T0,1.);
-                    const FColor Paint = Block%2 ? Stripe : Band;
+                    // Preserve the same triangles for suspension contact. The
+                    // vertex tint is also a fallback if the shader is absent.
+                    FColor Paint=Block%2 ? Stripe : Band;
+                    if (Scheme.VenuePaint())
+                    {
+                        const double X=.5*(A.X+B.X), Y=.5*(A.Y+B.Y);
+                        const bool bBack=Scheme.Stripe==0x1363ba && Y< -320. && X> -405. && X< -80.;
+                        Paint=bBack && Block%2 ? Stripe : Tint(255,206,34);
+                    }
+                    else if (Scheme.Pattern!=EKerbPattern::Classic)
+                        Paint=Block%3==0 ? Stripe : Block%3==1 ? Band : Accent;
+                    // Reset at the common repeat to keep half UV precision
+                    // even on long circuits. UV.y follows the actual clip.
+                    const double Origin=24.*(Block/6);
+                    const double S=A.DistanceM+Span*T0-Origin, T=A.DistanceM+Span*T1-Origin;
                     auto Face = [&](double L, double R, double H, double K)
                     {
-                        Strip(Kerbs,Ridge(T0,L,H),Ridge(T0,R,K),Ridge(T1,L,H),Ridge(T1,R,K),
-                              U.Edge+L*U.Kerb,U.Edge+R*U.Kerb,Paint);
+                        if (Side<0.) { Swap(L,R); Swap(H,K); }
+                        const int32 At=Kerbs.UV.Num();
+                        Kerbs.Quad(Ridge(T0,L,H),Ridge(T0,R,K),Ridge(T1,L,H),Ridge(T1,R,K),
+                                   (L-.5)*KerbWidth,(R-.5)*KerbWidth,0.,0.);
+                        Kerbs.UV[At].Y=Kerbs.UV[At+1].Y=S;
+                        Kerbs.UV[At+2].Y=Kerbs.UV[At+3].Y=T;
+                        Kerbs.Colors.Append({Paint,Paint,Paint,Paint});
                     };
                     Face(0.,.34,0.,1.);
                     Face(.34,.72,1.,1.);
@@ -2217,6 +2357,8 @@ void AWorkshopTerrain::SetTestWater(bool bWet)
     TestWater = bWet ? .75f : 0.f;
     if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(1)))
         Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
+    if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(3)))
+        Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
     if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(10)))
         Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
     TestClock.Begin(bGridPlaced,LengthM(),StartDistanceM);
@@ -2238,7 +2380,7 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
         // Workshop contact stays separate from the parked circuit's water film.
         const int32 Section = SectionAt(P.DistanceM);
         const bool bPaved = Section!=INDEX_NONE && Wheel.Surface==ERaceSurface::Asphalt &&
-            std::abs(P.OffsetM)<=P.HalfWidth && !Wheel.bWheelReleased;
+            std::abs(P.OffsetM)<=PaintedHalf(P) && !Wheel.bWheelReleased;
         const double South = P.Y-P.OffsetM*std::cos(P.YawRad);
         const auto Finish = bPaved ? Cached.Finish(Section,South,FMath::RadiansToDegrees(P.BankRad),
             P.DistanceM,P.OffsetM/P.HalfWidth) : ERoadFinish::Auto;
@@ -2396,6 +2538,17 @@ bool FTrackLabManualKerbs::RunTest(const FString&)
     TestTrue(TEXT("Kerbs do not change road length"),Length==AWorkshopTerrain::MakePath(D,Path));
     TestFalse(TEXT("Auto off leaves both sides clear"),Path.ContainsByPredicate(
         [](const FRacePoint& P){ return P.bLeftKerb || P.bRightKerb; }));
+    // A long open road would otherwise sample its first straight 22 m after the turn.
+    D.Points={{-80000.,0.,0.},{0.,0.,44.},{0.,80000.,0.}};
+    D.bAutoKerbs=true;
+    AWorkshopTerrain::MakePath(D,Path);
+    auto Exit=[&](double M){return WorkshopRoad::SampleRoad(Path,false,Path.Last().DistanceM-79956.+M,0.);};
+    TestTrue(TEXT("Right turn carries a left exit onto the straight"),Exit(14.).bLeftKerb &&
+        !Exit(14.).bRightKerb && !Exit(21.).bLeftKerb);
+    D.Points[1].Kerb=ETrackKerb::Both;
+    AWorkshopTerrain::MakePath(D,Path);
+    TestTrue(TEXT("Manual end replaces the automatic exit"),Exit(2.).bLeftKerb && Exit(2.).bRightKerb &&
+        !Exit(7.).bLeftKerb && !Exit(7.).bRightKerb);
     // Meadow Club from Core/Examples.cs crosses the start line mid-corner.
     D.bClosed = D.bAutoKerbs = true;
     D.Width = 15.;

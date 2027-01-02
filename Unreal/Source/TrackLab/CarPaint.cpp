@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace TrackLab::Livery
@@ -79,7 +80,7 @@ static void Write(const FString& File, const FString& Car, const FLivery& Design
 
 void ATrackLabDrive::LoadPaint()
 {
-    if (bCircuit) LoadWetMaterials();
+    if (FApp::CanEverRender()) LoadWetMaterials();
     AppliedPaint = DraftPaint = {};
     RainFinishes.Reset();
     // The rival shares the weather response, never the driver's saved colours.
@@ -330,6 +331,6 @@ bool ATrackLabDrive::SetPaint(const TrackLab::FLivery& Design)
     }
     if (!bIsRival) RefreshGraphics(Design);
     // RefreshGraphics can replace the imported paint with a patterned clear coat.
-    if (bCircuit) UpdateRainFinish(DisplayBodyWater());
+    UpdateRainFinish(DisplayBodyWater());
     return true;
 }

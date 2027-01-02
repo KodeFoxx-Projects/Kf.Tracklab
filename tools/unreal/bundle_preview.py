@@ -186,10 +186,14 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
             raise ValueError(f"Missing sky cubemap in the UFS manifest: {sky}")
     if "TrackLab/Content/Inspection/Radio/Recovery.pcm" not in entries:
         raise ValueError("Missing recovery radio in the UFS manifest")
+    if "TrackLab/Content/Inspection/Range/WeatherSky.uasset" not in entries:
+        raise ValueError("Missing circuit overcast material in the UFS manifest")
     if "TrackLab/Content/Inspection/Range/WorkshopRoad.uasset" not in entries:
         raise ValueError("Missing surface picker material in the UFS manifest")
     if "TrackLab/Content/Inspection/Range/WorkshopWater.uasset" not in entries:
         raise ValueError("Missing Workshop water material in the UFS manifest")
+    if "TrackLab/Content/Inspection/Range/WorkshopKerbs.uasset" not in entries:
+        raise ValueError("Missing Workshop kerb paint in the UFS manifest")
     if "TrackLab/Content/Inspection/Range/WorkshopGravel.uasset" not in entries:
         raise ValueError("Missing Workshop gravel material in the UFS manifest")
     for part in ("Caps/StaticMeshes/Tyre", "Caps/StaticMeshes/Module", "WorkshopRubber",

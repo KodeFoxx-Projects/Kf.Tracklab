@@ -85,6 +85,18 @@ def gt_z(x, y):
     return h + (.38+.01*(y/.96)**4-h)*_gt_step((x-front_x+.145)/.145)
 
 
+def gt_extractor(x):
+    """Bonnet extractor centre and half-width, shared with the rolled cassette."""
+    u = (x-1.14)/.62
+    return .307+.045*u, .088-.028*u
+
+
+def _gt_extract_field(x,y):
+    # Rounded rectangular throat with the curved corners inset from its trim.
+    axis, radius = gt_extractor(x)
+    return 1-((x-1.45)/.31)**4-((abs(y)-axis)/radius)**4
+
+
 def gt_side(x, z):
     """Outside half-width for mounting flush details to the doors and sills."""
     top = gt_z(x,_gt_width(x))
@@ -114,6 +126,10 @@ def _gt_build_body():
                             'GT | Rolled fenders','GT | Sculpted flank')):
             verts = [(x + (gt_tail(y,z)+2.30)*_gt_step((-x-1.855)/.445),y,z) if x < -1.855
                      else (x,y,z) for x,y,z in verts]
+        if name=='GT | Sculpted flank':
+            faces = cut_duct(verts,faces,[distance_to_duct(x,z) for x,y,z in verts])
+        elif name=='GT | Crown' and verts[0][0]>0:
+            faces = cut_duct(verts,faces,[_gt_extract_field(x,y) for x,y,z in verts])
         data = bpy.data.meshes.new(name)
         data.from_pydata(verts, [], [f[::-1] for f in faces] if flip else faces)
         data.update()
@@ -156,6 +172,47 @@ def _gt_build_body():
                 t = j/steps
                 out.append(b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a))))
         return out if cycle else out+[pts[-1]]
+
+    # Cut a shallow side duct into the flank. The same rail locates
+    # the rolled mouth and clips every vane to the actual opening.
+    inlet = route([(-.89,.529),(-.834,.587),(-.668,.596),(-.508,.562),
+                   (-.515,.478),(-.556,.326),(-.64,.315),(-.798,.38)],10,True)
+    rim = inlet+[inlet[0]]
+    center = Vector((-.68,.46))
+    def distance_to_duct(x,z):
+        if not (-.93<x<-.47 and .27<z<.64):
+            return -.1
+        inside = False
+        nearest = 1.
+        for (u,v),(q,h) in zip(rim,rim[1:]):
+            dx,dz = q-u,h-v
+            f = min(1.,max(0.,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz)))
+            nearest = min(nearest,(x-u-f*dx)**2+(z-v-f*dz)**2)
+            if (v>z)!=(h>z) and x<u+(z-v)*dx/dz:
+                inside = not inside
+        return math.sqrt(nearest)*(1 if inside else -1)
+
+    def cut_duct(verts,faces,D):
+        # Share each cut vertex between adjacent faces. Rolling the whole
+        # body grid inward would crease the paint outside the mouth.
+        cuts,skin = {},[]
+        for face in faces:
+            if all(D[i]<0 for i in face):
+                skin.append(face)
+                continue
+            polygon = []
+            for a,b in zip(face,face[1:]+face[:1]):
+                if D[a]<0:
+                    polygon.append(a)
+                if (D[a]<0)!=(D[b]<0):
+                    key = min(a,b),max(a,b)
+                    if key not in cuts:
+                        cuts[key] = len(verts)
+                        verts.append(Vector(verts[a]).lerp(Vector(verts[b]),D[a]/(D[a]-D[b])))
+                    polygon.append(cuts[key])
+            if len(polygon)>=3:
+                skin.append(polygon)
+        return skin
 
     # Stations follow each arch around its crown, then turn down towards the sill.
     radius = .378
@@ -248,12 +305,44 @@ def _gt_build_body():
             border.append(border[0])
             grid(name, [[flank(*(Vector(center).lerp(p,t)),offset) for p in border] for t in seq(14)], mat)
             line(name+' | Rolled edge',[flank(x,z,offset) for x,z in border[:-1]],trim,carbon,True)
-        aperture('GT | Intake throat',[(-.89,.529),(-.834,.587),(-.668,.596),(-.508,.562),
-                  (-.515,.478),(-.556,.326),(-.64,.315),(-.798,.38)],(-.68,.46),.004,shadow,.007)
-        for j in range(12):
-            x = -.836+j*.019
-            z0 = .33+max(0,-x-.671)*.40
-            line('GT | Intake fin', [flank(x+.027*t,z0+(.565-z0)*t,.007) for t in seq(22)],.003,carbon)
+        def ring(r,d):
+            return [flank(*center.lerp(q,r),d) for q in rim]
+
+        grid('GT | Intake return',[ring(r,d) for r,d in (
+            (1.072,.0005),(1.045,.004),(1.003,.009),(.976,.009),
+            (.95,.006),(.91,-.007),(.836,-.027),(.78,-.038),(.77,-.054))],carbon,side>0)
+        grid('GT | Intake throat',[ring(.77*t,-.054) for t in reversed(seq(5))],shadow,side>0)
+        line('GT | Intake bead',ring(1.014,.009)[:-1],.0016,carbon,True)
+        # Shadowed horizontal ribs inside the cooling core.
+        core = [center.lerp(q,.782) for q in rim]
+        for j in range(19):
+            rows = []
+            for k,d in ((-.002,-.053),(.001,-.043),(.003,-.047)):
+                z = .363+j*.011+k
+                a,b = sorted(x+(q-x)*(z-v)/(h-v) for (x,v),(q,h)
+                             in zip(core,core[1:]) if (v>z)!=(h>z))
+                rows.append([flank(a+(b-a)*t,z,d) for t in seq(9)])
+            grid('GT | Intake core',rows,shadow,side<0)
+        # Intersect the raked blade axis with both sides of the rolled
+        # mouth. Bury each end in the wall and turn the vane into the flow.
+        boundary = [center.lerp(q,.945) for q in rim]
+        for j in range(9):
+            axis = -.829+.032*j
+            ends = []
+            for (x,z),(q,h) in zip(boundary,boundary[1:]):
+                a,b = x-.14*(z-.46),q-.14*(h-.46)
+                if (a>axis)!=(b>axis):
+                    ends.append(z+(h-z)*(axis-a)/(b-a))
+            lo,hi = sorted(ends)
+            profile = ((-.015,-.034),(-.005,-.009),(-.001,-.003),
+                       (.002,-.002),(.004,-.004),(.002,-.016),
+                       (-.008,-.034),(-.015,-.034))
+            rows = []
+            for t in seq(14):
+                z = lo+t*(hi-lo)
+                x = axis+.14*(z-.46)
+                rows.append([flank(x+u,z,d) for u,d in profile])
+            grid('GT | Intake vane',rows,carbon,side<0)
         aperture('GT | Recessed latch',[(-.407,.606),(-.38,.635),(-.27,.63),(-.258,.607),
                   (-.29,.594),(-.387,.594)],(-.336,.613),.004,carbon,.002)
         line('GT | Latch blade',[flank(-.39+.114*t,.616,.009) for t in seq(10)],.004,alloy)

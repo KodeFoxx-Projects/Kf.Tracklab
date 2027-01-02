@@ -4,6 +4,14 @@ Extract the entire ZIP into a new folder. Keep the Engine and TrackLab folders n
 
 The tested graphics target is DirectX 12 with Shader Model 6. If Windows reports that the Visual C++ runtime is missing, the x64 installer is included at `Engine/Extras/Redist/en-us/vc_redist.x64.exe`. Check the Microsoft publisher signature before installation.
 
+## Paint the kerbs
+
+Open **Kerbs → Kerb paint**. The shortcuts are **Shift + K** or **LT + Y** outside Road tools. Choose Classic, Tricolour or Grouped. The sample shows the repeat at a larger scale. Choose the stripe and band, then an accent for a three-colour pattern. Pick an emblem or leave it off.
+
+Use the arrows or D-pad to move between rows and choices. Enter or A advances to the next row. **Apply to circuit** changes every painted kerb. **Undo** reverses the whole edit. **Cancel** or B restores the saved appearance without changing the layout. **Reset paint** previews factory colours until you apply. Save a copy to keep your design.
+
+The paint does not change tyre grip. On the banked Monza layouts the white edge moves inward on flatter sections. The bank itself keeps its full width.
+
 ## Set protection on a section
 
 Open **Road → Barriers**. Move between points to choose the section that starts at that point. Set the left and right sides separately. **Auto** uses the circuit planner, **Open** leaves space, and **Tyres** or **Modular** add protection where it fits. The lengths show the effect of gaps such as pit entrances. A choice saved for an imported wall stays in the file until you replace it. Apply changes together and undo them in one step.
@@ -52,7 +60,7 @@ Choose **Fun Cup 1.8**, **Brands Hatch Indy** and **Sunshine**. Select **Watch a
 
 In **Windows Preview 4 (`2791931`) and later**, start in chase view at Brands Hatch. Press **C** or **RB** to cycle through front three-quarter, trackside TV, bonnet and aerial views. Choose **Sunshine** or **Rain** before starting. During a drive, **V** or **D-pad up** starts or stops the rain. The road takes time to dry.
 
-Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80s TV. Reduced motion removes driving blur and TV grain.
+Under **Settings → Cameras**, choose a TV look and adjust tape strength for 80s TV. Reduced motion removes driving blur and TV grain and steadies the bonnet view. With full motion the bonnet camera tilts with the car, keeping the vents steady in the frame.
 
 On Indy or GP, enter the pit lane to the right of the start straight. Stop parallel to the track beside the garages near the timing line. Press **P** or **D-pad right** for a seven-second tyre change. The stop interrupts the current lap. Wait for your driving view to return before switching camera or weather. For a missing wheel or broken suspension, call the flatbed instead.
 
@@ -149,6 +157,8 @@ Run `.\TrackLab.exe -TrackLabCar=GT -TrackLabTrial=crest -TrackLabSpeed=46 -Trac
 From the extracted folder, run `.\TrackLab.exe -TrackLabCar=FunCup -TrackLabLayout=Indy -TrackLabTrial=lap -TrackLabBenchmark -TrackLabAuto -windowed -ResX=1920 -ResY=1080`. Keep the game in focus. After warm-up it measures five seconds at a time and retries at lower quality if necessary. The active driver's `Benchmarks` folder contains a CSV summary and a `.frames.json` file with individual frame times for each tested preset. This short solo sample leaves your settings unchanged. Traffic, rain and impacts need separate checks.
 
 ## Scope and known limits
+
+Workshop bridge supports are visible. A car leaving the lower road can still pass through the concrete or change levels near an abutment at Suzuka or historic Monza. Stay on the road when comparing the two levels.
 
 This Windows x64 preview includes 23 vehicles, both Brands Hatch layouts, a crash range and the workshop. Cars share components and some shapes. Crashes use authored damage stages and physical loose parts, with fewer detachable pieces at the rear. Art, competition, saved replays, controller remapping, further venues and macOS support remain in development. The target is 60 FPS. Performance varies by hardware.
 

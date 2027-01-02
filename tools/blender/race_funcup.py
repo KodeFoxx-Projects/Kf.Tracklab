@@ -82,12 +82,41 @@ def _film(scene,m,shell):
         for y,w,mat in ((.202,.061,m.accent),(.162,.006,m.white)):
             details.loft([[skin(.74+t*1.011,s*(y+w*(u-.5))) for u in steps(4)]
                           for t in steps(54)],mat,closed=False,caps=False,flip=s>0)
+        # Panel reveal inside the front wings. Sample the finished shell so
+        # the rubber joint follows the skin through both stages of crush.
+        edge = []
+        for t in steps(72):
+            x = .695+1.064*t
+            y = .493-.229*t-.013*sin(pi*t)
+            edge.append([skin(x,s*(y+dy),lift) for dy,lift in (
+                (-.0022,.0002),(-.0014,.0012),(.0014,.0012),(.0022,.0002))])
+        details.loft(edge,m.ink,closed=False,caps=False,flip=s>0)
         for x,y in ((.855,.403),(1.485,.268)):
             pos = skin(x,s*y)
-            axis = (skin(x+.002,s*y)-pos).cross(skin(x,s*y+.002)-pos).normalized()
-            details.turn(pos,axis,[(0,.023),(.004,.023),(.006,.019)],m.black,18)
-            details.turn(pos,axis,[(.005,.014),(.009,.013)],m.rim,18)
-            details.rod(pos+axis*.009,pos+axis*.015,.005,m.ink,6)
+            fore = (skin(x+.002,s*y)-pos).normalized()
+            axis = fore.cross(skin(x,s*y+.002)-pos).normalized()
+            span = axis.cross(fore)*s
+            # Recessed pin on a rubber isolator and a spun retaining plate.
+            details.turn(pos,axis,[(-.004,.022),(.001,.024),(.003,.023)],m.ink,24)
+            details.turn(pos,axis,[(.002,.022),(.004,.021),(.005,.019),
+                        (.005,.009),(.003,.008)],m.black,24,caps=False)
+            details.turn(pos,axis,[(.0026,.0085),(.007,.0082),(.008,.006),
+                        (.008,.00485)],m.rim,18,caps=False)
+            details.turn(pos,axis,[(.002,.005),(.015,.005),(.016,.004)],m.alloy,12)
+            for direction in (-1,1):
+                pin = pos+.016*direction*fore
+                details.turn(pin,axis,[(.0045,.0026),(.0058,.0023)],m.alloy,10)
+                details.rod(pin+.0057*axis,pin+.006*axis,.0011,m.ink,6)
+            # Spring steel R-clip. One leg crosses the pin, the return leg
+            # bears on its outside. The loop stays clear of the stripe.
+            clip = [(.000,-.020),(.000,.013),(-.001,.018),(-.003,.022),
+                    (-.0045,.0233),(-.0062,.024),(-.008,.02425),(-.010,.024),
+                    (-.0116,.0232),(-.013,.022),(-.0143,.0202),(-.015,.018),
+                    (-.0152,.016),(-.015,.014),(-.0144,.0124),(-.013,.011),
+                    (-.008,.007),(-.006,.003),(-.006,-.003),(-.010,-.009),
+                    (-.010,-.015)]
+            details.hose([pos+fore*u+span*v+axis*(.011+.32*max(0.,v-.009))
+                          for u,v in clip],.00145,m.alloy,6)
     details.link(scene)
 
 

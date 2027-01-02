@@ -27,7 +27,7 @@ enum EAction : int32
     Point, East, South, Radius, Elevation, Banking, LocalWidth, RoadWidth, Kerbs, AutoKerbs, TimingLine, Closure,
     Insert, Remove, Revert, Undo, Redo, NewTrack, Open, Save, Back,
     Select, DrawRoad, PanView, KerbTool, PositionTool, RoadTool, Grid, Pins,
-    PlanView, Tilt, Test, Preview, Fit, ZoomOut, ZoomIn, FinishTool, PitTool, BarrierTool, Count
+    PlanView, Tilt, Test, Preview, Fit, ZoomOut, ZoomIn, FinishTool, PitTool, BarrierTool, PaintTool, Count
 };
 constexpr int32 PageSize = 6;
 constexpr const TCHAR* FinishLabels[]={TEXT("Auto"),TEXT("Asphalt"),TEXT("Fresh"),TEXT("Worn"),TEXT("Patched"),TEXT("Concrete")};
@@ -70,6 +70,7 @@ struct FTools
             Boxes[PitTool] = {Side+18,H-92,123,40};
             Boxes[BarrierTool] = {Side+149,H-92,123,40};
         }
+        if (Tool==KerbTool) Boxes[PaintTool]={Side+18,H-92,254,40};
         Boxes[Open] = {179,10,250,48};
         const float Mid = W*.5f;
         Boxes[PlanView] = {Mid-169,15,106,38};
@@ -192,7 +193,7 @@ struct FPaint
             Rect(R,bPrimary ? T.Primary : bFocus ? T.Active : bHot ? T.Divider :
                  bChosen || Id==Insert || Id==Remove || Id==Revert ? T.Hover : T.Surface);
         if (bFocus) Flat({R.X+7,R.Y+R.H-4,R.W-14,2},bPrimary ? T.OnPrimary : T.Highlight);
-        const bool bTextOnly = Id==Revert || Id==FinishTool || Id==PitTool || Id==BarrierTool;
+        const bool bTextOnly = Id==Revert || Id==FinishTool || Id==PitTool || Id==BarrierTool || Id==PaintTool;
         if (!bTextOnly) Icon(Id,*Caption ? R.X+18 : R.Centre(),R.Mid(),bChosen && !bPrimary ? T.Highlight : Ink);
         if (*Caption) Hud.Type(Caption,(bTextOnly ? R.Centre() : R.X+33)*S,R.Mid()*S,16*S,Ink,
                                (R.W-(bTextOnly ? 12 : 39))*S,bTextOnly ? .5f : 0.f,true);
@@ -387,6 +388,14 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
     const bool bEdit = (Action>=East && Action<=Remove) || Action==Undo || Action==Redo;
     if (!bEdit && Action!=Preview && Action!=Save && Action!=NewTrack && Action!=Revert)
         Cue(Action==Back ? EMenuCue::Back : EMenuCue::Click);
+    if (Action==PaintTool)
+    {
+        Draft.KerbPaint=D.KerbPaint;
+        SurfaceRow=0;
+        SurfaceAction=2;
+        Dialog=EDialog::KerbPaint;
+        return;
+    }
     if (Action == PitTool)
     {
         if (!D.bClosed || !Venue.IsValid() || Venue->LengthM()<=0. ||
@@ -1068,6 +1077,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (bRoad && Press(EKeys::PageDown)) Apply(Point,1,false);
         else if (Press(EKeys::Q) || Press(EKeys::Gamepad_LeftShoulder)) Apply(Point,-1,bFine);
         else if (Press(EKeys::E) || Press(EKeys::Gamepad_RightShoulder)) Apply(Point,1,bFine);
+        else if ((bShift && Press(EKeys::K)) || (!bRoad && bFine && Press(EKeys::Gamepad_FaceButton_Top)))
+            Apply(PaintTool,1,false);
         else if (Press(EKeys::Insert) || (!bRoad && Press(EKeys::Gamepad_FaceButton_Top))) Apply(Insert,0,bFine);
         else if (Press(EKeys::Delete) || (!bRoad && Press(EKeys::Gamepad_FaceButton_Left))) Apply(Remove,0,bFine);
         else if (Press(EKeys::F5) || Press(EKeys::Gamepad_Special_Right)) Apply(Test,1,false);
@@ -1088,6 +1099,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Order.Append(Tools.Fields);
             if (bRoad && D.bClosed) Order.Add(PitTool);
             if (bRoad) Order.Add(BarrierTool);
+            if (Tool==KerbTool) Order.Add(PaintTool);
             Order.Append({Insert,Remove,Revert,FinishTool,ZoomOut,ZoomIn,Fit,Preview,Undo,Redo,NewTrack,Open,Save,Back,
                           Test,Tilt,PlanView,Pins,Grid,RoadTool,PositionTool,KerbTool,PanView,DrawRoad,Select});
             const int32 Total = Order.Num();
@@ -1319,11 +1331,12 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         TEXT("New"),TEXT("Open"),TEXT("Save copy"),!bPad ? TEXT("Esc   Back") : Tool==RoadTool ? TEXT("Exit design") : TEXT("B   Back"),
         TEXT("Move"),TEXT("Draw"),TEXT("Pan"),TEXT("Kerbs"),TEXT("Position"),TEXT("Road"),TEXT("Grid"),TEXT("Pins"),
         TEXT("Design"),TEXT("3D view"),TEXT("Drive"),TEXT("Preview lap"),TEXT("Fit"),TEXT(""),TEXT(""),bPad ? TEXT("Surface") : TEXT("Surface   S"),
-        bPad ? TEXT("Pit lane") : TEXT("Pit lane   J"),bPad ? TEXT("Barriers") : TEXT("Barriers   B")};
+        bPad ? TEXT("Pit lane") : TEXT("Pit lane   J"),bPad ? TEXT("Barriers") : TEXT("Barriers   B"),
+        bPad ? TEXT("Kerb paint    LT + Y") : TEXT("Kerb paint    Shift + K")};
     static_assert(UE_ARRAY_COUNT(Actions)==Count-Insert);
     for (int32 I=Insert; I<Count; ++I)
     {
-        if (I==Open || ((I==PitTool || I==BarrierTool) && Tool!=RoadTool)) continue;
+        if (I==Open || (I==PaintTool && Tool!=KerbTool) || ((I==PitTool || I==BarrierTool) && Tool!=RoadTool)) continue;
         if (Focus==TimingLine && (I==Insert || I==Remove))
         {
             Paint.Button(Boxes[I],I==Insert ? TEXT("Use point") : TEXT("Reset"),false);
@@ -1358,7 +1371,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Last = End;
         }
     }
-    if (Tool!=RoadTool) Paint.Label(bValid ? D.bClosed ? TEXT("Closed loop") : TEXT("Open road") : TEXT("Check length and tight turns"),
+    if (Tool!=RoadTool && Tool!=KerbTool) Paint.Label(bValid ? D.bClosed ? TEXT("Closed loop") : TEXT("Open road") : TEXT("Check length and tight turns"),
                 Side+18,H-70,16,bValid ? T.Text : T.Highlight,254);
     const TCHAR* Help = bDragging ? TEXT("Release to move    /    Shift  10 m snap    /    Esc  Cancel") :
         Focus==TimingLine ? (bPad ? TEXT("LB / RB   Choose point     X   Use     Y   Reset") :
@@ -1390,6 +1403,153 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         W-166,H-19,15,T.Muted,575,1.f);
 
     if (Dialog == EDialog::None) return;
+    if (Dialog==EDialog::KerbPaint)
+    {
+        auto& Ink=Draft.KerbPaint;
+        const auto Before=Ink;
+        const bool Click=bModal && bClick, Enter=bModal && bEnter;
+        const auto Cue=[&](EMenuCue Sound){ if (!bLost && Run.Audio) Run.Audio->MenuCue(Sound); };
+        const auto Dismiss=[&]()
+        {
+            Venue->PreviewKerbs(D.KerbPaint);
+            Dialog=EDialog::None;
+            Draft={};
+            if (Tool==KerbTool) Focus=PaintTool;
+        };
+        if (bModal && (bLost || bBack)) { Cue(EMenuCue::Back); Dismiss(); return; }
+
+        const float X=W-706, Y=.5f*H-284;
+        Paint.Rect({X-2,Y-2,684,572},T.Divider);
+        Paint.Rect({X,Y,680,568},T.Base);
+        Paint.Label(TEXT("Kerb paint"),X+24,Y+34,24,T.Text,240);
+        Paint.Label(bPad ? TEXT("D-pad    Choose     A    Next     B    Cancel") :
+                           TEXT("Arrows    Choose     Enter    Next     Esc    Cancel"),X+656,Y+34,16,T.Muted,395,1.f);
+        const int32 OldRow=SurfaceRow, OldAction=SurfaceAction;
+        const int32 Step=bModal ? Horizontal : 0;
+        if (bModal && Vertical)
+        {
+            SurfaceRow=(SurfaceRow+Vertical+6)%6;
+            if (SurfaceRow==3 && Ink.Pattern==EKerbPattern::Classic) SurfaceRow+=Vertical;
+        }
+        // Clicks and directional steps share a single selection per row.
+        auto Choice=[&](int32 Row,int32 N,int32 Pick,float Top,float Pitch,const TCHAR* const* Names)
+        {
+            if (Row==SurfaceRow && Step) Pick=(Pick+Step+N)%N;
+            for (int32 I=0; I<N; ++I)
+            {
+                const FBox2 B{X+24+I*Pitch,Top,Pitch-5,42};
+                if (Click && B.Has(MX,MY)) { SurfaceRow=Row; Pick=I; }
+                Paint.Button(B,Names[I],SurfaceRow==Row && I==Pick,I==Pick);
+            }
+            return Pick;
+        };
+        const TCHAR* Patterns[]={TEXT("Classic"),TEXT("Tricolour"),TEXT("Grouped  4 + 1")};
+        const TCHAR* Marks[]={TEXT("Off"),TEXT("Slashes"),TEXT("Chevron"),TEXT("Diamond"),TEXT("Bolt"),TEXT("Chequer"),TEXT("Ring")};
+        Ink.Pattern=EKerbPattern(Choice(0,3,int32(Ink.Pattern),Y+62,212,Patterns));
+        Paint.Label(TEXT("Emblem"),X+24,Y+373,17,SurfaceRow==4 ? T.Highlight : T.Text,140);
+        const int32 EmblemPick=Choice(4,7,Ink.bEmblem ? int32(Ink.Mark)+1 : 0,Y+390,91,Marks);
+        Ink.bEmblem=EmblemPick!=0;
+        if (EmblemPick) Ink.Mark=EKerbMark(EmblemPick-1);
+
+        constexpr uint32 RGB[]={0xf03029,0x1464da,0x161b22,0xfcf7eb,0xffd833,0xff8126,
+                                0x17865e,0x00bfb6,0x6ac9ff,0x793acf,0xf34691,0xa9b8c2};
+        const TCHAR* Names[]={TEXT("Red"),TEXT("Blue"),TEXT("Black"),TEXT("White"),TEXT("Yellow"),TEXT("Orange"),
+                              TEXT("Green"),TEXT("Teal"),TEXT("Sky"),TEXT("Purple"),TEXT("Pink"),TEXT("Silver")};
+        auto Colour=[](uint32 V){ return FLinearColor::FromSRGBColor(FColor(uint8(V>>16),uint8(V>>8),uint8(V))); };
+        auto Swatches=[&](int32 Row,const TCHAR* Name,uint32& Value)
+        {
+            constexpr int32 N=UE_ARRAY_COUNT(RGB);
+            const float Top=Y+136+Row*58;
+            int32 Pick=INDEX_NONE;
+            for (int32 I=0; I<N; ++I) if (RGB[I]==Value) Pick=I;
+            if (Row==SurfaceRow && Step)
+                Pick=Pick<0 ? (Step<0 ? N-1 : 0) : (Pick+Step+N)%N;
+            for (int32 I=0; I<N; ++I)
+            {
+                const FBox2 B{X+128+44.f*I,Top,41,43};
+                if (Click && B.Has(MX,MY)) { SurfaceRow=Row; Pick=I; }
+                Paint.Rect(B,I==Pick ? T.Text : B.Has(MX,MY) ? T.Highlight : T.Surface);
+                Paint.Rect({B.X+3,B.Y+3,B.W-6,B.H-6},Colour(RGB[I]));
+                if (I==Pick && Row==SurfaceRow) Paint.Flat({B.X,Top+46,B.W,3},T.Highlight);
+            }
+            if (Pick>=0) Value=RGB[Pick];
+            Paint.Label(Name,X+24,Top+11,17,Row==SurfaceRow ? T.Highlight : T.Text,99);
+            Paint.Label(Pick>=0 ? FString(Names[Pick]) : FString::Printf(TEXT("#%06X"),Value),X+24,Top+33,15,T.Muted,99);
+        };
+        Swatches(1,TEXT("Stripe"),Ink.Stripe);
+        Swatches(2,TEXT("Band"),Ink.Band);
+        if (Ink.Pattern!=EKerbPattern::Classic) Swatches(3,TEXT("Accent"),Ink.Accent);
+        else Paint.Label(TEXT("Tricolour and Grouped use a third colour."),X+24,Y+332,16,T.Muted,632);
+
+        // Three complete repeats, with the same metre intervals as the road.
+        const auto Stripe=Colour(Ink.Stripe), Band=Colour(Ink.Band), Accent=Colour(Ink.Accent);
+        const float Metre=210.f/(Ink.Pattern==EKerbPattern::Classic ? 8.f : 12.f);
+        Paint.Flat({X+24,Y+121,630,56},Band);
+        for (int32 I=0; I<3; ++I)
+        {
+            const float Left=X+24+210*I;
+            auto Bar=[&](float From,float Length,FLinearColor C){ Paint.Flat({Left+From*Metre,Y+121,Length*Metre,56},C); };
+            if (Ink.Pattern==EKerbPattern::Classic) Bar(4,4,Stripe);
+            else if (Ink.Pattern==EKerbPattern::Tricolour) { Bar(0,4,Stripe); Bar(8,4,Accent); }
+            else { for (int32 J=0; J<4; ++J) Bar(1.5f*J,.85f,Stripe); Bar(7,3,Accent); }
+            if (!Ink.bEmblem) continue;
+            const bool Classic=Ink.Pattern==EKerbPattern::Classic;
+            const float CX=Left+Metre*(Classic ? 2.f : Ink.Pattern==EKerbPattern::Tricolour ? 10.f : 8.5f), CY=Y+149;
+            const auto C=(Classic ? Band : Accent).GetLuminance()>.55f ? FLinearColor::Black : FLinearColor::White;
+            auto Stroke=[&](double A,double B,double U,double V){ Paint.Line({CX+A,CY+B},{CX+U,CY+V},C,4); };
+            switch (Ink.Mark)
+            {
+                case EKerbMark::Chevron: Stroke(-7,-12,6,0); Stroke(6,0,-7,12); break;
+                case EKerbMark::Diamond:
+                    Stroke(-10,0,0,-11); Stroke(0,-11,10,0); Stroke(10,0,0,11); Stroke(0,11,-10,0); break;
+                case EKerbMark::Bolt: Stroke(9,-12,-6,0); Stroke(-6,0,6,0); Stroke(6,0,-9,12); break;
+                case EKerbMark::Chequer: Paint.Flat({CX-10,CY-10,10,10},C); Paint.Flat({CX,CY,10,10},C); break;
+                case EKerbMark::Ring:
+                    for (int32 J=0; J<16; ++J)
+                    {
+                        const double A=J*UE_DOUBLE_PI/8., B=(J+1)*UE_DOUBLE_PI/8.;
+                        Stroke(9*std::cos(A),9*std::sin(A),9*std::cos(B),9*std::sin(B));
+                    }
+                    break;
+                case EKerbMark::Slashes: Stroke(-11,12,0,-12); Stroke(0,12,11,-12); break;
+            }
+        }
+        const bool Valid=Ink.Stripe!=Ink.Band;
+        const bool LowContrast=FMath::Abs(Stripe.GetLuminance()-Band.GetLuminance())<.2f;
+        Paint.Label(!Valid ? TEXT("Choose different colours for the stripe and band.") :
+                    LowContrast ? TEXT("Low contrast. Try a lighter stripe or band.") :
+                    TEXT("Paint leaves the track limit and grip unchanged."),X+24,Y+461,17,LowContrast ? T.Highlight : T.Text,632);
+        if (SurfaceRow==5 && Step) SurfaceAction=(SurfaceAction+Step+3)%3;
+        const TCHAR* Options[]={TEXT("Reset paint"),TEXT("Cancel"),TEXT("Apply to circuit")};
+        for (int32 I=0; I<3; ++I)
+        {
+            const FBox2 B{X+24+212.f*I,Y+496,207,48};
+            const bool Focused=SurfaceRow==5 && SurfaceAction==I;
+            Paint.Button(B,Options[I],Focused,I==2 && Valid,I!=2 || Valid);
+            if (!(Click && B.Has(MX,MY)) && !(Enter && Focused)) continue;
+            if (I==0)
+            {
+                Ink={};
+                Ink.bDaytona=D.KerbPaint.bDaytona;
+                SurfaceRow=0;
+                SurfaceAction=2;
+                break;
+            }
+            if (I==2 && !Valid) return;
+            if (I==2 && !Document.SetKerbPaint(Ink)) { Report(false); return; }
+            Cue(I==2 ? EMenuCue::Confirm : EMenuCue::Back);
+            Dismiss();
+            return;
+        }
+        if (Enter && SurfaceRow==OldRow && OldRow<5)
+        {
+            ++SurfaceRow;
+            if (SurfaceRow==3 && Ink.Pattern==EKerbPattern::Classic) ++SurfaceRow;
+        }
+        if (Ink!=Before) Venue->PreviewKerbs(Ink);
+        if (OldRow!=SurfaceRow || OldAction!=SurfaceAction || Ink!=Before) Cue(EMenuCue::Focus);
+        return;
+    }
     if (Dialog==EDialog::Pits)
     {
         const float X=W*.5f-440, Y=H*.5f-226;

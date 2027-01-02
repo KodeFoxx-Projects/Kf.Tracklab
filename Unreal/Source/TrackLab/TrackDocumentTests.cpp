@@ -29,6 +29,13 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         TestTrue(Route.Name,Scratch.SetWidth(Original.Width+.1) && Scratch.Dirty() && !Scratch.OpenStock(Route.Id) &&
                             Scratch.Undo() && !Scratch.Dirty() && Scratch.Get()==Original);
     }
+    FTrackDocument Colours;
+    TestTrue(TEXT("Kerb paint follows the selected venue without inheriting the last palette"),
+        Colours.OpenStock(TEXT("HeathrowClub")) && Colours.Get().KerbPaint.Pattern==EKerbPattern::Grouped &&
+        Colours.Get().KerbPaint.bEmblem && Colours.Get().KerbPaint.Stripe==0x1464da &&
+        Colours.OpenStock(TEXT("MonzaGP")) && Colours.Get().KerbPaint.Pattern==EKerbPattern::Tricolour &&
+        !Colours.Get().KerbPaint.bEmblem && Colours.Get().KerbPaint.Accent==0x00875c &&
+        Colours.OpenStock(TEXT("SilverBasin")) && Colours.Get().KerbPaint==FKerbPaint{});
     FTrackDocument Lakes;
     for (const TCHAR* Id : {TEXT("KestrelRidgeGP"),TEXT("KestrelRidgeClub"),TEXT("BriarfallPark"),TEXT("SilverBasin")})
     {
@@ -182,6 +189,16 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     TestTrue(TEXT("Pit stations wrap independently of timing, survive undo and stay paired"),
              !Doc.SetPit(1,FPitAnchors{4.,75.},900.) && Doc.SetPit(-1,FPitAnchors{850.,200.},900.) &&
              Doc.Get().StartDistance.Get(-1.)==152.25 && Doc.Undo() && !Doc.Get().Pit.IsSet() && Doc.Redo());
+    auto Paint=Doc.Get().KerbPaint;
+    Paint.Stripe=Paint.Band;
+    TestFalse(TEXT("Reject indistinguishable colours"),Doc.SetKerbPaint(Paint));
+    Paint.Stripe=0x1464da;
+    Paint.Pattern=EKerbPattern::Grouped;
+    Paint.bEmblem=true;
+    Paint.Mark=EKerbMark::Ring;
+    TestTrue(TEXT("A paint change is one edit and preserves the imported accent"),
+        Doc.SetKerbPaint(Paint) && Doc.Undo() && !Doc.Get().KerbPaint.bEmblem &&
+        Doc.Redo() && Doc.Get().KerbPaint==Paint && Paint.Accent==0x123456);
     TestTrue(TEXT("Refuse to replace source"),!Doc.ExportNew(Input) && Doc.Dirty());
     FString Text;
     TestTrue(TEXT("Source bytes preserved"),FFileHelper::LoadFileToString(Text,*Input) && Text.Equals(Fixture,ESearchCase::CaseSensitive));
@@ -201,7 +218,7 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     Text.ParseIntoArray(Matches,TEXT("steelRail"),false);
     TestEqual(TEXT("A split must not duplicate track furniture"),Matches.Num()-1,2);
     FTrackDocument Reopened;
-    TestTrue(TEXT("Reopen path and banked corner"),Reopened.Import(Output) && Reopened.Get().Points.Num() == 5 &&
+    TestTrue(TEXT("Reopen path and banked corner"),Reopened.Import(Output) && Reopened.Get().KerbPaint==Paint && Reopened.Get().Points.Num() == 5 &&
              Reopened.Get().StartDistance.Get(-1.)==152.25 && Reopened.Get().PitSegment==3 &&
              !Reopened.Get().bAutoKerbs && Reopened.Get().Points[2].Kerb==ETrackKerb::Left &&
              Reopened.Get().Points[3].Kerb==ETrackKerb::None &&

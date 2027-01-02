@@ -45,6 +45,7 @@ class AWorkshopTerrain : public AActor
 public:
     AWorkshopTerrain();
     bool Build(const TrackLab::FTrackDesign& Design);
+    void PreviewKerbs(const TrackLab::FKerbPaint& Scheme);
     static double MakePath(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out);
     TArray<TrackLab::FRacePoint> Path;
     // Outgoing document knot for each sampled interval, including turn halves.
@@ -109,8 +110,10 @@ public:
     TrackLab::FRacePoint Project(double X, double Y, TrackLab::FRaceWheel* Wheel = nullptr) const;
     TrackLab::FRacePoint ApplySurface(TrackLab::FRaceDynamics& Car,double Dt=0.);
     double GroundZMetres(double X, double Y) const;
+    double PaintedHalf(const TrackLab::FRacePoint& P) const;
 
 private:
+    bool bBankedMonza = false;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Surface;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Trees;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rocks;

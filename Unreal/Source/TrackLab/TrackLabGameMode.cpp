@@ -785,7 +785,8 @@ void ATrackLabHUD::DrawHUD()
             const float Y = Canvas->SizeY-94*S;
             RoundPanel(20*S,20*S,610*S,40*S,10*S,Hint);
             RoundPanel(27*S,27*S,55*S,26*S,6*S,T.Primary);
-            Type(Run->bRaining ? TEXT("RAIN") : TEXT("DRY"),54*S,40*S,15*S,T.OnPrimary,48*S,.5f,true);
+            Type(Run->bRaining ? TEXT("RAIN") : Run->Wetness>.02f ? TEXT("DAMP") : TEXT("DRY"),
+                 54*S,40*S,15*S,T.OnPrimary,48*S,.5f,true);
             const TCHAR* Shortcuts = bUsingPad ?
                 TEXT("D-pad up   Weather     View   Workshop     Menu   Pause") :
                 TEXT("V   Weather     Esc   Pause     F4   Workshop     F6   Data     F7   FPS");

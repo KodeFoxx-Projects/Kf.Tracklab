@@ -139,6 +139,8 @@ constexpr const TCHAR* Finishes[] = {TEXT("auto"),TEXT("asphalt"),TEXT("fresh"),
 constexpr const TCHAR* Protection[]={TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
                                     TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")};
 constexpr const TCHAR* Runoffs[] = {TEXT("auto"),TEXT("paved"),TEXT("gravel")};
+constexpr const TCHAR* Patterns[] = {TEXT("classic"),TEXT("tricolour"),TEXT("grouped")};
+constexpr const TCHAR* Marks[] = {TEXT("slashes"),TEXT("chevron"),TEXT("diamond"),TEXT("bolt"),TEXT("chequer"),TEXT("ring")};
 constexpr const TCHAR* Strips[] = {TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")};
 
 template<class T, size_t N>
@@ -300,9 +302,7 @@ bool Attributes(const FJsonObject& O, bool bClosed)
              TEXT("indyUsGp"),TEXT("indySportsCar"),TEXT("indyRunoffs")})) &&
         !(Id == TEXT("daytona") && Choice(O,TEXT("speedway"),{TEXT("daytonaOval"),TEXT("daytonaSportsCar"),
              TEXT("daytonaNascar2021")}))) return false;
-    return Choice(O,TEXT("pattern"),{TEXT("classic"),TEXT("tricolour"),TEXT("grouped")}) &&
-        Choice(O,TEXT("kerbMark"),{TEXT("slashes"),TEXT("chevron"),TEXT("diamond"),TEXT("bolt"),TEXT("chequer"),TEXT("ring")}) &&
-        Choice(O,TEXT("flag"),{TEXT("none"),TEXT("vertical"),TEXT("horizontal"),TEXT("slashes"),TEXT("diamond"),
+    return Choice(O,TEXT("flag"),{TEXT("none"),TEXT("vertical"),TEXT("horizontal"),TEXT("slashes"),TEXT("diamond"),
             TEXT("chevron"),TEXT("cross"),TEXT("chequer"),TEXT("belgium"),TEXT("netherlands"),TEXT("france"),
             TEXT("germany"),TEXT("italy"),TEXT("austria"),TEXT("ireland"),TEXT("japan"),TEXT("sweden"),TEXT("finland"),
             TEXT("denmark"),TEXT("switzerland"),TEXT("uk"),TEXT("apex"),TEXT("wings"),TEXT("split"),TEXT("bullseye"),
@@ -380,7 +380,15 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
         !Number(O,TEXT("pitSegment"),Segment) || !In(Segment,-1.,MaxPoints) || std::trunc(Segment) != Segment ||
         !O.TryGetArrayField(TEXT("points"),Points) || Points->Num() > MaxPoints ||
         !ReadEnum(O,TEXT("paving"),D.Paving,Finishes) || !ReadEnum(O,TEXT("venuePaving"),D.VenuePaving,Finishes) ||
+        !ReadEnum(O,TEXT("pattern"),D.KerbPaint.Pattern,Patterns) ||
+        !ReadEnum(O,TEXT("kerbMark"),D.KerbPaint.Mark,Marks) ||
         !Attributes(O,D.bClosed)) return false;
+    // Keep absent/default fields and original spellings in the source document.
+    auto& Paint=D.KerbPaint;
+    if (Present(O,TEXT("kerbStripe"))) Paint.Stripe=uint32(O.GetNumberField(TEXT("kerbStripe")));
+    if (Present(O,TEXT("kerbBand"))) Paint.Band=uint32(O.GetNumberField(TEXT("kerbBand")));
+    if (Present(O,TEXT("kerbAccent"))) Paint.Accent=uint32(O.GetNumberField(TEXT("kerbAccent")));
+    if (O.HasField(TEXT("kerbEmblem"))) Paint.bEmblem=O.GetBoolField(TEXT("kerbEmblem"));
     if (O.HasField(TEXT("patchSeed"))) D.PatchSeed = uint8(O.GetNumberField(TEXT("patchSeed")));
     if (O.HasField(TEXT("dressingSeed"))) D.DressingSeed = uint8(O.GetNumberField(TEXT("dressingSeed")));
     if (Present(O,TEXT("land")))
@@ -389,6 +397,7 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
     {
         const auto Id = O.GetStringField(TEXT("venueId"));
         D.bSpeedway = Id==TEXT("daytona") || Id==TEXT("indianapolis");
+        Paint.bDaytona=Id==TEXT("daytona");
         const TCHAR* Names[] = {TEXT("heathrow"),TEXT("antwerp"),TEXT("snetterton"),TEXT("kyalami"),TEXT("monza"),
                                 TEXT("kestrel-ridge"),TEXT("lommel"),TEXT("suzuka"),TEXT("fiorano")};
         for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I) if (Id==Names[I]) D.Venue=uint8(I+1);
@@ -425,6 +434,20 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
         C->SetBoolField(TEXT("pitEnabled"),true);
     }
     C->SetBoolField(TEXT("autoKerbs"),D.bAutoKerbs);
+    const auto& Paint=D.KerbPaint;
+    const FKerbPaint Default;
+    auto Swatch=[&](const TCHAR* Key,uint32 Value,uint32 Fallback)
+    {
+        if (Value!=Fallback || Present(*C,Key)) C->SetNumberField(Key,Value);
+    };
+    Swatch(TEXT("kerbStripe"),Paint.Stripe,Default.Stripe);
+    Swatch(TEXT("kerbBand"),Paint.Band,Default.Band);
+    Swatch(TEXT("kerbAccent"),Paint.Accent,Default.Accent);
+    if (Paint.Pattern!=Default.Pattern || C->HasField(TEXT("pattern")))
+        C->SetStringField(TEXT("pattern"),Patterns[int(Paint.Pattern)]);
+    if (Paint.Mark!=Default.Mark || C->HasField(TEXT("kerbMark")))
+        C->SetStringField(TEXT("kerbMark"),Marks[int(Paint.Mark)]);
+    if (Paint.bEmblem || C->HasField(TEXT("kerbEmblem"))) C->SetBoolField(TEXT("kerbEmblem"),Paint.bEmblem);
     C->SetStringField(TEXT("name"),D.Name);
     C->SetNumberField(TEXT("width"),D.Width);
     C->SetBoolField(TEXT("closed"),D.bClosed);
@@ -496,7 +519,7 @@ bool FTrackDesign::operator==(const FTrackDesign& Other) const
 {
     return Name.Equals(Other.Name, ESearchCase::CaseSensitive) && Width == Other.Width &&
            bClosed == Other.bClosed && bAutoKerbs == Other.bAutoKerbs && bSpeedway == Other.bSpeedway &&
-           Paving==Other.Paving && VenuePaving==Other.VenuePaving && Venue==Other.Venue &&
+           KerbPaint==Other.KerbPaint && Paving==Other.Paving && VenuePaving==Other.VenuePaving && Venue==Other.Venue &&
            PatchSeed==Other.PatchSeed && DressingSeed==Other.DressingSeed && LandSeed==Other.LandSeed &&
            PitSide == Other.PitSide && Pit == Other.Pit &&
            StartDistance == Other.StartDistance && PitSegment == Other.PitSegment && Points == Other.Points &&
@@ -597,6 +620,17 @@ bool FTrackDocument::SetBarriers(const FTrackDesign& Draft)
         Next.Points[I].LeftBarrier=Draft.Points[I].LeftBarrier;
         Next.Points[I].RightBarrier=Draft.Points[I].RightBarrier;
     }
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetKerbPaint(FKerbPaint Paint)
+{
+    if ((Paint.Stripe|Paint.Band|Paint.Accent)>0xffffff || Paint.Stripe==Paint.Band ||
+        Paint.Pattern>EKerbPattern::Grouped || Paint.Mark>EKerbMark::Ring)
+        return Fail(TEXT("Choose a valid kerb pattern with distinct stripe and band colours."));
+    auto Next=Current;
+    Paint.bDaytona=Current.KerbPaint.bDaytona;
+    Next.KerbPaint=Paint;
     return Change(MoveTemp(Next));
 }
 

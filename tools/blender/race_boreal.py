@@ -74,11 +74,51 @@ def _cab(scene,m):
 
 def _nose(scene,m):
     p=Part('Blade grille and nose beam')
-    p.box((2.834,0,.563),(.241,1.546,.826),m.paint,.052,radius=.102,n=4)
-    p.box((2.953,0,.547),(.084,1.479,.59),m.ink,.034,radius=.119,n=5)
+    # Keep the original nose beam envelope. Turn the painted outer skin
+    # back behind the grille instead of closing the aperture with a slab.
+    def ring(x,w,h,r,z=.547):
+        return [(x,y,z+v) for y,v in _parts['rounded'](w,h,r,4)]
+    body=[ring(*q) for q in (
+        (2.7135,1.457,.739,.064,.563),(2.766,1.546,.826,.102,.563),
+        (2.903,1.546,.826,.102,.563),(2.932,1.529,.802,.089,.563),
+        (2.952,1.481,.752,.078,.563),(2.955,1.449,.636,.112,.55),
+        (2.949,1.425,.567,.106),(2.917,1.418,.55,.102),
+        (2.769,1.402,.546,.102))]
+    p.loft(body+[body[0]],m.paint,caps=False)
+    # A rolled lip seals the bumper to the recessed cooling core.
+    # Open folds keep the fins light when the damage mesh is subdivided.
+    seal=[ring(*q) for q in (
+        (2.924,1.449,.549,.103),(2.946,1.475,.588,.123),
+        (2.961,1.477,.589,.124),(2.981,1.465,.577,.117),
+        (2.99,1.426,.544,.109),(2.988,1.395,.509,.097),
+        (2.974,1.383,.488,.093),(2.939,1.378,.481,.091),
+        (2.875,1.343,.441,.08),(2.839,1.324,.435,.076))]
+    p.loft(seal,m.ink,caps=False)
+    p.box((2.841,0,.547),(.025,1.368,.457),m.ink,.009,radius=.064,n=4)
+    for i in range(-9,10):
+        z=.547+.021*i
+        p.loft([[(2.851,y,z-.004),(2.868,y,z+.001),(2.851,y,z+.004)]
+                for y in (-.665,0,.665)],m.rim,closed=False,caps=False,flip=True)
+    for s in (-1,1):
+        p.box((2.879,s*.348,.547),(.062,.023,.446),m.black,.004)
+        p.box((2.909,0,.547+s*.187),(.043,1.348,.028),m.black,.005)
+    # Each bowed alloy blade hooks into both rails. Keep the nose of the
+    # section in the shared tear mask, including its folded trailing lip.
     for i in range(-7,8):
         y=i*.094
-        p.rod((2.993,y,.319),(3.001,y,.752),.021,m.alloy,8)
+        profile=((-.031,-.01),(.006,-.013),(.012,-.009),(.014,-.003),
+                 (.014,.003),(.011,.009),(.005,.012),(-.031,.011))
+        rows=[]
+        for t in (-1.,-.75,-.38,0.,.38,.75,1.):
+            x=3.003-.037*t*t-.004*(i/7)**2
+            rows.append([(x+dx,y+dy+.008*t*i/7,.547+t*.26) for dx,dy in profile])
+        p.loft(rows,m.alloy)
+    # Captive hex sockets on the service strip. Existing front materials
+    # carry the bracket and the separate failed-lamp components.
+    for y in (-.547,-.322,.322,.547):
+        for z in (.275,.819):
+            p.turn((2.974,y,z),(1,0,0),[(0,.012),(.014,.012),(.019,.009)],m.rim,10)
+            p.rod((2.991,y,z),(2.994,y,z),.005,m.ink,6)
     p.box((2.963,0,.883),(.045,1.378,.067),m.accent,.02)
     p.box((3.018,0,.557),(.042,.681,.191),m.black,.017,radius=.045)
     p.text('BOREAL',m.white,lambda u,v:(3.043,.527*u,.556+.104*v))

@@ -228,6 +228,8 @@ private:
     TWeakObjectPtr<UDirectionalLightComponent> CircuitSun;
     float DryIntensity = 0.f, DrySoftAngle = 0.f, DrySpecular = 1.f;
     TWeakObjectPtr<USkyLightComponent> CircuitSky;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CloudMaterial;
+    TWeakObjectPtr<AActor> SkyDome;
     TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
     UPROPERTY(Transient)
     TObjectPtr<UTextureCube> RainSky;

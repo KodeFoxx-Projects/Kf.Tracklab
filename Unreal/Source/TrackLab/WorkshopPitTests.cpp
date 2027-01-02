@@ -244,6 +244,13 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     Site->Build(Design);
     TestTrue(TEXT("Gravel on the same portal leaves the road clear"),
         AtOffset(2530.,15.)==ERaceSurface::Gravel && AtOffset(2530.,0.)==ERaceSurface::Asphalt);
+    FTrackDocument Historic;
+    if (!TestTrue(TEXT("Load the banked Monza layout"),Historic.OpenStock(TEXT("Monza1955")) &&
+        Site->Build(Historic.Get()))) return false;
+    TestTrue(TEXT("Historic approach narrows both kerb contacts without narrowing the bank or pit envelope"),
+        Site->Sample(2100.).HalfWidth==6. && Site->PaintedHalf(Site->Sample(2100.))<5.43 &&
+        Site->PaintedHalf(Site->Sample(0.))==6. && AtOffset(2100.,5.2)==ERaceSurface::Asphalt &&
+        AtOffset(2100.,5.7)==ERaceSurface::Kerb && AtOffset(3500.,-5.7)==ERaceSurface::Kerb);
     return true;
 }
 #endif

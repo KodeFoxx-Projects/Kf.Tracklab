@@ -6,8 +6,12 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## After Preview 8 in source
 
+- **Paint a circuit.** Select **Kerbs → Kerb paint** or press **Shift + K**. Choose a repeat, colours and an emblem. Save a copy and drive over the new paint. Try Kestrel Ridge Club and Heathrow Club to compare their kerbs.
+- **Look over the bonnet.** Rain brings an overcast sky. Water collects and runs back as you accelerate. The bonnet camera moves with the chassis. Turn on **Reduced motion** for a steadier horizon.
+- **Inspect the hardware.** Look into the GT’s open vents, check the Fun Cup bonnet clips and compare the Boreal truck’s recessed grille before and after a collision. In the TV view, listen to the tyre squeal change pitch as the car passes.
+
 - **Set barriers by side.** Choose **Road → Barriers** and select a section. Compare the length protected on each side before applying changes. Undo restores the previous pair.
-- **Check the crossings.** The car follows its own road at a bridge. Test the upper and lower roads separately at Suzuka.
+- **Check the crossings.** The car follows its own road at a bridge. Test the upper and lower roads separately at Suzuka. Stay on the road for this check. Driving into a bridge support from the grass can still put the car on the wrong level.
 - **Try the bonnet view in rain.** Watch beads and running water on painted surfaces with lens drops turned off. The Fun Cup camera now shows more of the bonnet.
 - **Compare gravel grip.** Wide tyres on Apex and the monster trucks lose less speed in a gravel trap. Listen for changes in the rolling sound over distance.
 - **Inspect the revised bodywork.** Compare the GT sill, Clio and M2 wheel openings, and the rear details on Apex, Aster and all ten monster trucks.

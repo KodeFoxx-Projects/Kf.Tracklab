@@ -15,6 +15,23 @@ enum class ETrackRunoff : uint8 { Auto, Paved, Gravel };
 enum class ETrackKerb : uint8 { Auto, None, Left, Right, Both };
 inline constexpr const TCHAR* KerbNames[] = {TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")};
 
+enum class EKerbPattern : uint8 { Classic, Tricolour, Grouped };
+enum class EKerbMark : uint8 { Slashes, Chevron, Diamond, Bolt, Chequer, Ring };
+
+struct FKerbPaint
+{
+    uint32 Stripe=0xf03029, Band=0xfcf7eb, Accent=0xffd833;
+    EKerbPattern Pattern=EKerbPattern::Classic;
+    EKerbMark Mark=EKerbMark::Slashes;
+    bool bEmblem=false, bDaytona=false;
+    bool VenuePaint() const
+    {
+        return bDaytona && Pattern==EKerbPattern::Classic && !bEmblem &&
+            ((Stripe==0x1363ba && Band==0xffce22) || (Stripe==0xffce22 && Band==0xfcf7eb));
+    }
+    bool operator==(const FKerbPaint&) const = default;
+};
+
 struct FTrackKnot
 {
     double X = 0., Y = 0., Radius = 30., Elevation = 0., Banking = 0., Width = 0.;
@@ -42,6 +59,7 @@ struct FTrackDesign
     TOptional<FPitAnchors> Pit;
     TOptional<double> StartDistance; // metres from the first fitted apex, independent of pit placement
     bool bAutoKerbs = true;
+    FKerbPaint KerbPaint;
     bool bSpeedway = false;
     double TerrainBase(double East, double South) const;
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
@@ -78,6 +96,7 @@ public:
     bool RemovePoint(int32 I);
     bool SetWidth(double Width);
     bool SetBarriers(const FTrackDesign& Draft);
+    bool SetKerbPaint(FKerbPaint Paint);
     bool SetPaving(const FTrackDesign& Draft);
     bool SetAutoKerbs(bool bEnabled);
     bool SetPit(int32 Side, TOptional<FPitAnchors> Anchors, double LengthM);

@@ -162,17 +162,50 @@ for side in [-1,1]:
             y = side*(y0-.068+t*(.098+.049*sin(u*pi))*max(.025,sin(pi*u))**.45)
             return x,y,.102+.118*u**2+.089*i+.018*t-.013*sin(u*pi)
         loft('Carbon dive plane',carbon,dive,60,8,.006,.002)
-    def vent(u,t):
-        x = 1.14+.62*u
-        width = (.097-.045*u)*(max(.001,sin(pi*u))**.3)
-        y = side*(.307+.045*u+(2*t-1)*width)
-        return x,y,z_at(x,y)+.005
-    loft('Bonnet extractor well',duct,vent,48,10,.002,0)
+    # Recessed radiator exits. Match the body cut in plan, then roll the
+    # carbon rim down to the core and taper the guides into both returns.
+    rail = body['gt_extractor']
+    def frame(edge, height, t):
+        a,b = cos(2*pi*t),sin(2*pi*t)
+        r = (a**4+b**4)**-.25
+        x = 1.45+(.31+edge)*r*a
+        axis,radius = rail(x)
+        y = side*axis+(radius+edge)*r*b
+        return x,y,z_at(x,y)+height
+
+    roll = ((.009,-.001),(.008,.002),(.006,.0032),(.003,.0036),
+            (.001,.003),(-.001,.001),(-.002,-.004),(-.004,-.026),
+            (-.009,-.051),(-.013,-.064))
+    loft('Bonnet extractor return',carbon,
+         lambda u,t:frame(*roll[round(t*(len(roll)-1))],u),104,len(roll)-1,0,0)
+    # A black tank behind the cooling stack prevents daylight passing through
+    # the shell. Its perimeter crosses the lower flange on every side.
+    def cooler(x,v,h):
+        axis,radius = rail(x)
+        y = side*axis+v*radius
+        return x,y,z_at(x,y)+h
+    loft('Bonnet extractor well',duct,
+         lambda u,t:cooler(1.14+.62*u,2*t-1,-.062),30,8,0,0)
+    for i in range(32):
+        loft('Extractor core',duct,
+             lambda u,t:cooler(1.164+.0183*i+.005*u,2*t-1,-.061+.009*sin(pi*u)),3,6,0,0)
+
+    # Anti-lift louvres span the aperture. Roll the trailing hem over the
+    # underside of each vane to give the thin edge a continuous highlight.
+    section = ((.043,-.043),(.022,-.025),(.007,-.009),(-.006,.005),
+               (-.015,.009),(-.020,.009),(-.022,.010),(-.022,.012),
+               (-.020,.013),(-.015,.013),(-.005,.009),(.007,-.004),
+               (.024,-.023),(.045,-.041),(.043,-.043))
     for blade in range(5):
         def vane(u,t):
-            x,y,z = vent(.18+.135*blade+.048*u,t)
-            return x,y,z+.004+.013*(1-u)*sin(pi*t)**.4
-        loft('Extractor vane',carbon,vane,5,16,.003,.001)
+            dx,h = section[round(u*(len(section)-1))]
+            q = 2*t-1
+            x = 1.213+.112*blade+dx+.009*q*q
+            axis,radius = rail(x)
+            width = radius*(1-((x-1.45)/.31)**4)**.25
+            y = side*axis+q*(width+.004)
+            return x,y,z_at(x,y)+h+.003*(1-q*q)-.015*abs(q)**8
+        loft('Extractor vane',carbon,vane,len(section)-1,20,0,0)
 
 
 def lip(u,t):
