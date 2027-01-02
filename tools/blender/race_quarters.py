@@ -227,6 +227,13 @@ def apply_rear(scene,model,pivots,crush):
         # Keep the compressed valance out of the swept rear tyre section.
         close = (w>0)&(abs(y-hub[1])<.58*radius)&(abs(z-hub[2])<radius+.02)
         limit = hub[0]-np.sqrt(np.maximum(0.,(radius+.018)**2-(world[:,2]-hub[2])**2))
+        if model=='FunCup' and crush==.30 and obj.name.startswith('Engine bay shoulder '):
+            # Leave room for a retained, straight wheel at full jounce.
+            # The liner spans the tread with one chord between inner and
+            # outer returns. Limit the fold at both ends of that chord.
+            band = (w>0)&(x<hub[0]-.21)&(z>hub[2])&(z<hub[2]+.22)
+            close |= band
+            limit[band] -= .004
         world[close,0] = np.minimum(world[close,0],np.maximum(x[close],limit[close]))
         if model in ('Clio','M2','FunCup'):
             # A wheel can hang below ride height after clearing a crest.

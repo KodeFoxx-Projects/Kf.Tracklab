@@ -10,6 +10,7 @@ class FJsonObject;
 
 namespace TrackLab
 {
+enum class ETrackRunoff : uint8 { Auto, Paved, Gravel };
 enum class ETrackKerb : uint8 { Auto, None, Left, Right, Both };
 inline constexpr const TCHAR* KerbNames[] = {TEXT("auto"),TEXT("none"),TEXT("left"),TEXT("right"),TEXT("both")};
 
@@ -22,6 +23,7 @@ struct FTrackKnot
     // A split inherits the old span's finish, never the corner's hardware.
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
     ERoadStrip Strip = ERoadStrip::Full;
+    ETrackRunoff Runoff = ETrackRunoff::Auto;
     bool operator==(const FTrackKnot&) const = default;
 };
 
@@ -32,10 +34,13 @@ struct FTrackDesign
     bool bClosed = true;
     TArray<FTrackKnot> Points;
     TArray<WorkshopWater::FBasin> Basins;
+    TArray<WorkshopWater::FRiverKnot> Rivers;
     int32 PitSegment = INDEX_NONE, PitSide = 1;
     TOptional<FPitAnchors> Pit;
     TOptional<double> StartDistance; // metres from the first fitted apex, independent of pit placement
     bool bAutoKerbs = true;
+    bool bSpeedway = false;
+    double TerrainBase(double East, double South) const;
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
     uint8 PatchSeed = 0, DressingSeed = 0, Venue = 10, LandSeed = 0;
     int32 Dressing() const { return LandSeed+17*Venue+DressingSeed; }
@@ -51,6 +56,8 @@ struct FTrackDesign
     }
     bool operator==(const FTrackDesign& Other) const;
 };
+
+namespace WorkshopRoad { const TCHAR* ValidateSpeedway(const FTrackDesign& Design); }
 
 // A portable circuit copy, independent of user profiles, autosaves and sessions.
 class FTrackDocument
@@ -81,8 +88,7 @@ public:
     void Cancel();
     bool ListFiles(const FString& Directory, TArray<FString>& Files);
     bool Import(const FString& Path);
-    enum class EStock { None, Inspect, Edit };
-    static EStock StockMode(const TCHAR* RouteId);
+    static bool HasStock(const TCHAR* RouteId);
     bool OpenStock(const TCHAR* RouteId);
     bool ExportNew(const FString& Path);
 

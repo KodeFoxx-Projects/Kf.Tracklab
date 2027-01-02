@@ -172,17 +172,56 @@ def _greenhouse(scene, m):
         for u in (0,1):
             p.hose([flank(s,u,t) for t in steps(24)],.029 if u==0 else .041,m.paint,12)
         for u in (.029,.965):
-            p.hose([flank(s,u,t) for t in steps(24)],.011,m.ink)
-        for u in (.074,.137,.203,.269,.328):
-            x,y,z = flank(s,u,.111)
-            p.rod((x,y,z),(x,y+.005*s,z),.004,m.alloy,8)
-        p.hose([flank(s,(front(t)+.199)/(front(t)-back(t)),t) for t in steps(22)],
-               .035,m.paint,12)
-        # A low mirror stalk grows from the A-pillar.
-        p.rod((.626,s*.62,.915),(.785,s*.774,.961),.015,m.alloy)
-        p.turn((.836,s*.774,.963),(-1,0,0),[(0,.015),(.023,.043),(.049,.059),
-                                         (.079,.061),(.085,.056)],m.accent,28)
-        p.turn((.750,s*.774,.963),(-1,0,0),[(0,.049),(.004,.047)],m.rim,28)
+            p.hose([flank(s,u,.092+.87*t) for t in steps(22)],.011,m.ink)
+        # A flush polycarbonate window needs a retainer along the roof
+        # and a continuous sill section around the base of the B pillar.
+        def seal(u,t,out):
+            x,y,z = flank(s,u,t)
+            return x,y+s*out,z
+        p.loft([[seal(u,t,d) for t,d in
+                 ((.061,-.005),(.067,.009),(.079,.014),(.112,.014),(.124,.007),(.121,-.005))]
+                for u in steps(36)],m.ink,flip=s>0)
+        p.hose([seal(u,.962,.002) for u in steps(36)],.007,m.ink,7)
+        for u in (.074,.137,.203,.269,.328,.59,.79,.917):
+            x,y,z = seal(u,.094,.013)
+            p.turn((x,y,z),(0,s,.028),[(0,.005),(.002,.005),(.003,.003)],m.alloy,8)
+        pillar = [(front(t)+.199)/(front(t)-back(t)) for t in steps(22)]
+        p.hose([flank(s,u,t) for u,t in zip(pillar,steps(22))],.035,m.paint,12)
+        for edge in (-1,1):
+            p.hose([seal(u+edge*.037/(front(t)-back(t)),t,.001)
+                    for u,t in zip(pillar,steps(22))],.008,m.ink,6)
+
+        # Mount the mirror on the outside of the A pillar. The curved
+        # stalk terminates at the lower swivel instead of piercing the face.
+        base = Vector(flank(s,0,.226))
+        p.turn(base,(0,s,.11),[(.014,.038),(.027,.036),(.031,.03),(.035,.022)],m.black,20)
+        p.turn(base,(0,s,.11),[(.034,.022),(.041,.02)],m.alloy,18)
+        p.hose([base+Vector((.0,s*.035,.004)),(.654,s*.687,.916),(.65,s*.699,.912),
+                (.638,s*.72,.906),(.627,s*.738,.903),(.613,s*.757,.902),
+                (.601,s*.773,.906),(.594,s*.783,.911),
+                (.59,s*.791,.917),(.59,s*.793,.927)],.011,m.black,10)
+        foot = (.59,s*.793,.913)
+        p.turn(foot,(0,0,1),[(0,.011),(.008,.015),(.013,.015),(.019,.023)],m.alloy,18)
+        p.turn(foot,(0,0,1),[(.016,.025),(.021,.028),(.034,.031)],m.ink,18)
+
+        # Tilt the convex insert towards the seat. The rolled edge and
+        # bedding share the same oval as the glass, including its rake.
+        def oval(x,y,z,w,h,rake):
+            return [(x-rake*w*cos(t),s*(y+w*cos(t)),z+h*sin(t)+.041*w*cos(t))
+                    for t in (tau*j/32 for j in range(32))]
+        body = ((.550,.793,.982,.071,.052,.315),(.556,.793,.982,.076,.056,.296),
+                (.566,.793,.982,.076,.058,.26),(.584,.792,.983,.074,.059,.202),
+                (.611,.788,.984,.064,.053,.106),(.631,.784,.986,.051,.041,.067),
+                (.648,.781,.984,.032,.026,.015),(.657,.78,.982,.012,.011,0.),
+                (.658,.78,.982,.004,.004,0.))
+        p.loft([oval(*r) for r in body],m.accent,flip=s<0)
+        def inset(d,w,h):
+            return oval(.55+d,.793,.982,w,h,.315)
+        p.loft([inset(*r) for r in ((.002,.071,.052),(-.003,.072,.054),
+                (-.007,.071,.051),(-.008,.065,.046),(-.004,.062,.044))],
+               m.ink,caps=False,flip=s>0)
+        p.loft([inset(-.011+.006*t*t,.064*t,.046*t) for t in (.124,.28,.53,.76,1.)],
+               m.rim,flip=s<0)
     def roof(k,u):
         x = front(1)+(back(1)-front(1))*k
         y = u*(belt(1)+.011*sin(pi*k))
@@ -367,6 +406,10 @@ def _rear_bumper(scene,p,m):
         w = .411+.34*(z-.241)
         p.loft([[(-x,y*w,z+d) for x,d in ((1.741,-.002),(1.765,-.004),
                 (1.768,-.002),(1.766,.002),(1.741,.007))] for y in (-1,1)],m.black)
+    # The return is part of the moulding. A flexible bedding strip seats
+    # the removable bumper beneath the rear clip and catches its shadow.
+    p.loft([ring(1.849,1.486,.273,.101),ring(1.847,1.506,.282,.107),
+            ring(1.833,1.549,.274,.106)],m.ink,caps=False,flip=True)
     # A recessed stainless shield, dark bore and rolled tailpipe.
     axis = (-1.,0.,.04)
     origin = (-1.75,0,.221)
@@ -378,6 +421,9 @@ def _rear_bumper(scene,p,m):
     # the manifold end behind the shield closes the tube.
     p.turn(origin,axis,[(.111,.049),(.105,.048),(.088,.047)],m.black,48,caps=False)
     p.turn(origin,axis,[(.088,.047),(.068,.046),(.037,.045)],m.ink,48,caps=False)
+    # Dark heat break inside the rolled lip, then a short sprung sleeve.
+    p.turn(origin,axis,[(.072,.057),(.077,.060),(.092,.061),(.095,.058)],m.black,40,caps=False)
+    p.turn(origin,axis,[(.116,.051),(.12,.05),(.12,.047),(.082,.045)],m.ink,40,caps=False)
     # Rising floor with diverging fences, rolled outboard corners and a
     # thin stripe that continues the colour of the sill and wing endplates.
     floor = []
@@ -403,6 +449,55 @@ def _rear_bumper(scene,p,m):
             p.turn((x,s*y,.248),(-1,s*y**3,0),[(-.013,.009),(.006,.009),(.008,.006)],m.alloy,8)
 
 
+def _deck_detail(scene,p,m):
+    # Fit the seal and two banks of engine-bay vents to the subdivided deck,
+    # including the compound curvature at the base of each rear stay.
+    bpy.context.view_layer.update()
+    shell = scene.objects['Centre tub and engine cover'].evaluated_get(
+        bpy.context.evaluated_depsgraph_get())
+    def skin(y,z,d=0.):
+        ok,hit,normal,_ = shell.ray_cast((-2.,y,z),(1,0,0))
+        if not ok:
+            raise ValueError('Rear engine cover fitting is outside the moulding')
+        return hit+normal*d
+    for s in (-1,1):
+        hip = scene.objects['Engine bay shoulder '+('L' if s<0 else 'R')]
+        def seam(y,z):
+            v = skin(s*y,z,.001)
+            hit,point,_,_ = hip.ray_cast((-2.,s*y,z),(1,0,0))
+            if hit:
+                v.x = min(v.x,point.x-.001)
+            return v
+        outline = [seam(y,.392) for y in (.0,.14,.245,.288,.311)]
+        outline += [seam(y,z) for y,z in (
+            (.332,.397),(.351,.411),(.364,.431),(.37,.45),(.375,.47),(.38,.49),(.387,.511),(.394,.535),
+            (.406,.58),(.419,.62),(.431,.66),(.438,.694),(.445,.723),(.447,.75),
+            (.447,.778),(.443,.8),(.438,.814),(.426,.824),(.407,.831),(.38,.834))]
+        outline.extend(skin(s*y,.834,.001) for y in (.323,.254,.146,0.))
+        p.hose(outline,.0033,m.ink,5)
+        for z,span in ((.677,.28),(.709,.263),(.739,.247)):
+            # Flared stamped outlet, with its opening facing down the lid.
+            rows = []
+            for t,depth in ((0,.12),(.018,.58),(.05,.95),(.14,1.),(.5,1.),
+                            (.82,.99),(.95,.90),(.982,.56),(1.,.12)):
+                y = s*(.027+t*span)
+                h = z-.006*t*t
+                rows.append([skin(y,h+dz*depth,d*depth) for dz,d in
+                             ((-.008,-.002),(-.007,.013),(-.004,.016),
+                              (.001,.013),(.009,.006),(.014,-.002))])
+            p.loft([row[1:] for row in rows],m.paint,caps=False,closed=False,flip=s<0)
+            p.loft([row[:2] for row in rows],m.ink,caps=False,closed=False,flip=s<0)
+        # Recessed latch socket and its hinged pull ring.
+        at = skin(s*.353,.568,.011)
+        a = Vector((-1.,s*.032,.423)).normalized()
+        p.turn(at,a,[(-.023,.024),(.001,.024),(.003,.021)],m.black,16)
+        p.turn(at,a,[(.003,.016),(.006,.013)],m.alloy,16)
+        p.rod(at+a*.006,at+a*.011,.006,m.ink,6)
+        down = Vector((-.391,0.,-.92))
+        p.hose([at+a*.009+down*(.017*(1-cos(t)))+
+                Vector((0,.013*sin(t),0)) for t in (tau*i/14 for i in range(15))],.0024,m.rim,5)
+
+
 def _rear_extractor(p,m):
     # Sloped deck, shaped against the evaluated rear surface. Offset d is
     # measured from the deck towards the rear, with a deeper return below.
@@ -425,12 +520,11 @@ def _rear_extractor(p,m):
         p.loft([[deck(y*w,h+z,d+.008*(1.-y*y)) for z,d in
                  ((-.004,.013),(-.012,.045),(-.01,.05),(-.006,.051),(.009,.032),(.008,.012))]
                 for y in (-1,-.77,-.44,0,.44,.77,1)],m.black)
+    # Two depth ribs support the louvres and catch the trailing edges.
     for s in (-1,1):
-        pivot = deck(.353*s,.568,.003)
-        a = (-1,s*.031,.423)
-        p.turn(pivot,a,[(-.016,.025),(.003,.025),(.006,.021)],m.black,20)
-        p.turn(pivot,a,[(.005,.016),(.008,.014)],m.alloy,16)
-        p.rod(Vector(pivot)+Vector(a)*.008,Vector(pivot)+Vector(a)*.013,.007,m.ink,6)
+        p.loft([[deck(s*.164+y,h,d) for y,d in
+                 ((-.004,.013),(-.004,.053),(-.002,.058),(.002,.058),(.004,.053),(.004,.013))]
+                for h in (.415,.447,.487,.529,.576,.607)],m.black,flip=True)
 
 
 def _rear_lamp(p,m,s):
@@ -450,9 +544,14 @@ def _rear_lamp(p,m,s):
     p.turn(pivot,a,[(.034,.036),(.041,.032),(.044,.018),(.045,.009)],m.amber,32)
     u = a.orthogonal().normalized()
     v = a.cross(u)
-    for j in range(16):
-        d = u*cos(tau*j/16)+v*sin(tau*j/16)
-        p.rod(pivot+a*.038+.061*d,pivot+a*.039+.076*d,.0016,m.ink,5)
+    # Cut the red optic into radial cells and give the indicator a
+    # Fresnel step. Use the existing emitters so broken units stay dark.
+    for j in range(12):
+        t = tau*j/12
+        d = u*cos(t)+v*sin(t)
+        p.rod(pivot+a*.036+.057*d,pivot+a*.040+.079*d,.0025,m.ink,5)
+    p.turn(pivot,a,[(.042,.027),(.046,.025),(.046,.022),(.041,.02)],m.black,32,caps=False)
+    p.turn(pivot,a,[(.041,.019),(.046,.017),(.049,.01),(.05,.005)],m.amber,24)
 
 
 def _rear(scene,m):
@@ -464,6 +563,7 @@ def _rear(scene,m):
     p.box((-1.904,0,1.301),(.022,1.526,.018),m.accent,.006)
     _rear_bumper(scene,p,m)
     _rear_extractor(p,m)
+    _deck_detail(scene,p,m)
     for s in (-1,1):
         p.box((-1.788,s*.766,1.246),(.276,.013,.149),m.accent,.005,axis=1,radius=.028,n=5)
         p.text('18',m.ink,lambda u,v:(-1.787-s*.133*u,s*.775,1.246+.094*v))

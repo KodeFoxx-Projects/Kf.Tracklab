@@ -382,6 +382,74 @@ return .83*(1.-smoothstep(Core,.97,sqrt(dot(sq,sq))));
     return save(m)
 
 
+def workshop_gravel():
+    """Generated aggregate. The coloured vertex fallback uses the same base tones."""
+    m = material('WorkshopGravel')
+    pins = []
+    for key in ('GroundCM', 'TrackUV', 'Wetness'):
+        arg = u.CustomInput()
+        arg.set_editor_property('input_name', key)
+        pins.append(arg)
+    field = node(m, u.MaterialExpressionCustom, -440, 0, inputs=pins,
+                 output_type=u.CustomMaterialOutputType.CMOT_FLOAT4, code="""
+// Fade pebble relief first, then rake lines. No moving noise at long range.
+float2 p = GroundCM.xy * .01;
+float px = max(length(ddx(p)),length(ddy(p)));
+float spread = .047*sin(dot(p,float2(.78,.32)))+.032*cos(dot(p,float2(-1.61,1.08)));
+float groove = (TrackUV.x + .028*sin(dot(p,float2(1.13,.97)))) * 32.;
+float furrow = .072*cos(groove)*(1.-smoothstep(.02,.11,px));
+float grain = 1.+spread+furrow;
+float2 slope = float2(0.,-.63*furrow);
+float nearRock = 1.-smoothstep(.006,.045,px);
+[branch] if (nearRock>.001)
+{
+    float2 q = p*float2(28.,33.);
+    float2 cell = floor(q), f = frac(q);
+    float best = 8., shade = 0.;
+    float2 delta = float2(0.,0.);
+    [unroll] for (int j=-1;j<=1;++j)
+    [unroll] for (int i=-1;i<=1;++i)
+    {
+        float2 id = cell+float2(i,j);
+        float3 h = frac(id.xyx*float3(.1031,.1030,.0973));
+        h += dot(h,h.yzx+33.33);
+        h = frac((h.xxy+h.yzz)*h.zyx);
+        float2 a = f-float2(i,j)-(.16+.68*h.xy);
+        float d = dot(a,a);
+        if (d<best) { best=d; delta=a; shade=h.z; }
+    }
+    float core = 1.-smoothstep(.055,.31,best);
+    grain *= lerp(1.,.51+core*(.35+.60*shade),nearRock);
+    slope += .93*nearRock*core*delta;
+}
+float wet = saturate(Wetness);
+return float4(grain*(1.-.41*wet),slope,clamp(.85+.07*spread-.28*wet,.48,.96));
+""")
+    wire(node(m, u.MaterialExpressionWorldPosition, -830, -200), field, 'GroundCM')
+    wire(node(m, u.MaterialExpressionTextureCoordinate, -830, 0), field, 'TrackUV')
+    wire(node(m, u.MaterialExpressionScalarParameter, -830, 200,
+              parameter_name='Wetness', default_value=0.), field, 'Wetness')
+
+    def mask(y, **channels):
+        part = node(m, u.MaterialExpressionComponentMask, -120, y,
+                    **{k: channels.get(k, False) for k in 'rgba'})
+        wire(field, part, '')
+        return part
+
+    base = node(m, u.MaterialExpressionMultiply, 240, -240)
+    wire(node(m, u.MaterialExpressionVertexColor, -120, -440), base, 'A')
+    wire(mask(-220, r=True), base, 'B')
+    output(base, MP.MP_BASE_COLOR)
+    normal = node(m, u.MaterialExpressionAppendVector, 230, 0)
+    wire(mask(0, g=True, b=True), normal, 'A')
+    wire(node(m, u.MaterialExpressionConstant, -120, 110, r=1.), normal, 'B')
+    unit = node(m, u.MaterialExpressionNormalize, 470, 0)
+    wire(normal, unit, '')
+    output(unit, MP.MP_NORMAL)
+    output(mask(250, a=True), MP.MP_ROUGHNESS)
+    return save(m)
+
+
 def workshop_water():
     """Lit, depth-tinted water. Use metre UVs so adjacent triangles share waves."""
     m = material('WorkshopWater')
@@ -492,6 +560,7 @@ def build():
     road = ground('TrackSurface', 'asphalt_01', 210)
     ground('WorkshopRoad', 'asphalt_01', 210)
     workshop_water()
+    workshop_gravel()
     ground('PitApron', 'asphalt_01', 137)
     contact_material()
     turf = ground('TrackVerge', 'grass_ground', 320)
@@ -556,7 +625,10 @@ def build():
 
 
 options = u.SystemLibrary.get_command_line().lower().split()
-if '-tracklabworkshopwateronly' in options:
+if '-tracklabgravelonly' in options:
+    workshop_gravel()
+    print('TrackLabWorkshopGravel ready')
+elif '-tracklabworkshopwateronly' in options:
     workshop_water()
     print('TrackLabWorkshopWater ready')
 elif '-tracklabworkshoproadonly' in options:

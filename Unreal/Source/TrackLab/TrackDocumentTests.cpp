@@ -17,21 +17,15 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     for (const auto& Route : Venues::Routes)
     {
         FTrackDocument Scratch;
-        using EStock = FTrackDocument::EStock;
-        const auto Mode = FTrackDocument::StockMode(Route.Id);
+        const bool bKnown = FTrackDocument::HasStock(Route.Id);
         if (Route.bFreeDrive)
         {
-            TestTrue(Route.Name,Mode==EStock::None && !Scratch.OpenStock(Route.Id));
+            TestTrue(Route.Name,!bKnown && !Scratch.OpenStock(Route.Id));
             continue;
         }
-        if (!TestTrue(Route.Name,Mode!=EStock::None && Scratch.OpenStock(Route.Id) &&
+        if (!TestTrue(Route.Name,bKnown && Scratch.OpenStock(Route.Id) &&
             Scratch.Get().Name==Route.Name && !Scratch.Dirty() && !Scratch.CanUndo() && Scratch.Get().Points.Num()>=3)) continue;
         const auto Original = Scratch.Get();
-        if (Mode==EStock::Inspect)
-        {
-            TestTrue(Route.Name,!Scratch.SetWidth(Original.Width+.1) && Scratch.Get()==Original);
-            continue;
-        }
         TestTrue(Route.Name,Scratch.SetWidth(Original.Width+.1) && Scratch.Dirty() && !Scratch.OpenStock(Route.Id) &&
                             Scratch.Undo() && !Scratch.Dirty() && Scratch.Get()==Original);
     }
@@ -99,12 +93,51 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
             Encoded.Contains(TEXT("\"props\""))!=Original[0].bDecorative);
         IFileManager::Get().Delete(*Output);
     }
-    const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto","paving":"worn","strip":"left","leftBarrier":"steelRail"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
+    for (const TCHAR* Id : {TEXT("DaytonaSpeedway"),TEXT("DaytonaSportsCar"),TEXT("DaytonaNASCARRoad2021")})
+    {
+        FTrackDocument Copy,Loaded;
+        if (!TestTrue(Id,Copy.OpenStock(Id) && Copy.Get().Pit.IsSet())) return false;
+        auto Ends=*Copy.Get().Pit;
+        const double Lap=Ends.Entry+245.;
+        Ends.Entry+=10.;
+        Ends.Exit-=1.;
+        auto First=Copy.Get().Points[0];
+        First.Banking=-17.9;
+        FString Encoded;
+        const auto* Identity=FCString::Strcmp(Id,TEXT("DaytonaSpeedway"))==0 ? TEXT("daytonaOval") :
+            FCString::Strcmp(Id,TEXT("DaytonaSportsCar"))==0 ? TEXT("daytonaSportsCar") : TEXT("daytonaNascar2021");
+        if (!TestTrue(Id,Copy.SetPoint(0,First) && Copy.SetWidth(12.292) && Copy.SetTimingLine(45.,Lap) &&
+            Copy.SetPit(-1,Ends,Lap) && Copy.ExportNew(Output) && Loaded.Import(Output) &&
+            Loaded.Get()==Copy.Get() && FFileHelper::LoadFileToString(Encoded,*Output) &&
+            Encoded.Contains(Identity) && Encoded.Contains(TEXT("\"rivers\"")))) return false;
+        IFileManager::Get().Delete(*Output);
+        auto Spike=Loaded.Get().Points[1];
+        Spike.Width=100.;
+        TestTrue(TEXT("Unsafe taper cannot leave a partial save"),Loaded.SetPoint(1,Spike) &&
+            !Loaded.ExportNew(Output) && !IFileManager::Get().FileExists(*Output) && Loaded.Undo() && !Loaded.Dirty());
+    }
+    const FString Fixture = TEXT(R"json({"version":1,"circuit":{"name":"Circuit Å","width":12,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":2,"forest":true,"woodlandStyle":2,"kerbAccent":1193046,"props":[{"kind":"tree","x":55,"y":88,"angle":20,"treeVariant":4}],"rivers":[[{"x":5,"y":80,"width":5},{"x":40,"y":90,"width":7}]],"land":{"version":1,"preset":"rolling","seed":77,"hills":1,"trees":1,"lakes":0,"size":1},"points":[{"x":-200,"y":-120,"radius":44,"kerb":"auto","paving":"worn","strip":"left","runoff":"gravel","leftBarrier":"steelRail"},{"x":200,"y":-120,"radius":42,"kerb":"both","leftBarrier":"steelRail","strip":"left","paving":"worn"},{"x":200,"y":120,"radius":47,"kerb":"none"},{"x":-200,"y":120,"radius":44,"kerb":"auto"}]}})json");
     const auto Write = [&](const FString& Text)
     {
         return FFileHelper::SaveStringToFile(Text,*Input,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     };
     const FString Namesake = TEXT(R"json({"version":1,"circuit":{"name":"Silver Basin","width":14,"closed":true,"autoKerbs":true,"pitEnabled":true,"pitSide":1,"pitSegment":-1,"points":[{"x":-200,"y":-120,"radius":40,"kerb":"auto"},{"x":200,"y":-120,"radius":40,"kerb":"auto"},{"x":200,"y":120,"radius":40,"kerb":"auto"},{"x":-200,"y":120,"radius":40,"kerb":"auto"}]}})json");
+    const auto Legacy=Namesake.Replace(TEXT("\"points\""),
+        TEXT(R"json("venueId":"daytona","venueName":"Daytona International Speedway","points")json"));
+    FTrackDocument Old;
+    if (!TestTrue(TEXT("Load a pre-ID oval"),Write(Legacy) && Old.Import(Input))) return false;
+    auto Moved=Old.Get().Points[0];
+    Moved.X=-120.;
+    FString OldText;
+    TestTrue(TEXT("An infield move cannot silently reassign a legacy layout"),
+        Old.SetPoint(0,Moved) && Old.Rename(TEXT("Practice")) && Old.ExportNew(Output) && FFileHelper::LoadFileToString(OldText,*Output) &&
+        OldText.Contains(TEXT("daytonaOval")));
+    IFileManager::Get().Delete(*Output);
+    TestTrue(TEXT("Reject a foreign speedway identifier"),
+        Write(Legacy.Replace(TEXT("\"points\""),TEXT("\"speedway\":\"indyOval\",\"points\""))) && !Old.Import(Input));
+    TestTrue(TEXT("Reject a mismatched venue without renaming the open layout"),
+        Write(Legacy.Replace(TEXT("Daytona International Speedway"),TEXT("Indianapolis Motor Speedway"))) &&
+        !Old.Import(Input) && Old.Get().Name==TEXT("Practice"));
     FTrackDocument Named;
     if (!TestTrue(TEXT("A matching title cannot generate scenery"),
         Write(Namesake) && Named.Import(Input) && Named.Get().Basins.IsEmpty())) return false;
@@ -121,6 +154,7 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     Surface.DressingSeed=23;
     Surface.Points[2].Paving=ERoadFinish::Concrete;
     Surface.Points[2].Strip=ERoadStrip::Right;
+    Surface.Points[2].Runoff=ETrackRunoff::Paved;
     TestTrue(TEXT("One paving edit, one undo and no change to imported geometry"),
              Doc.SetPaving(Surface) && Doc.Dirty() && Doc.Undo() && !Doc.Dirty() && Doc.Redo() && Doc.Get()==Surface);
     if (!TestTrue(TEXT("Insert before pit keeps original point identity"),
@@ -175,6 +209,8 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     const auto& R = Reopened.Get();
     if (!TestTrue(TEXT("Seeds and both strip overrides survive save, split and reopen"),
         R.Points.Num()==5 && R.PatchSeed==255 && R.DressingSeed==23 &&
+        R.Points[0].Runoff==ETrackRunoff::Gravel && R.Points[1].Runoff==ETrackRunoff::Gravel &&
+        R.Points[2].Runoff==ETrackRunoff::Auto && R.Points[3].Runoff==ETrackRunoff::Paved &&
         R.Finish(1,0.,0.,6.,-.7)==ERoadFinish::Worn && R.Finish(1,0.,0.,6.,.7)==ERoadFinish::Fresh &&
         R.Finish(3,0.,0.,6.,.7)==ERoadFinish::Concrete && R.Finish(3,0.,0.,6.,0.)==ERoadFinish::Fresh)) return false;
     TestTrue(TEXT("Only concrete joints pulse and the repair and look seeds are independent"),

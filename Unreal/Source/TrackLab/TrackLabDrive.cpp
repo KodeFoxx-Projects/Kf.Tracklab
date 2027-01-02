@@ -1892,7 +1892,7 @@ bool ATrackLabDrive::DecideRecovery(bool bAccept)
 {
     if (Recovery.Stage!=ERecoveryStage::Confirm) return false;
     ArmControls();
-    if (!Recovery.Decide(bAccept,CanRequestRecovery())) return false;
+    if (!Recovery.Decide(bAccept,CanRequestRecovery(),Car.SpeedMps)) return false;
     // A guide can request a tow. Only confirmation transfers control, so
     // both solo and paired driving now use the same recovery brake input.
     bDemo = false;
@@ -1982,19 +1982,20 @@ void ATrackLabDrive::StepRecovery(double Dt)
 {
     RecoveryCueSeconds = FMath::Max(0.,RecoveryCueSeconds-Dt);
     if (RecoveryCueSeconds<=0.) RecoveryCue = ERecoveryCue::Silent;
-    const auto Cue = Recovery.Step(Car,Dt,CanRequestRecovery());
+    const auto Event = Recovery.Step(Car,Dt,CanRequestRecovery());
     if (Recovery.Stage==ERecoveryStage::Garage)
     {
         ReturnToPit();
         return;
     }
-    if (Cue==ERecoveryCue::Flatbed)
+    if (Event==ERecoveryCue::Flatbed)
     {
         // The rig takes over after the last driving camera update. End the
         // cabin filter, show the helmet, and park the blade on the cut.
         HideLensDrops(true);
         PositionWiper();
         PositionCamera();
+        if (Effects) Effects->ResetEffects();
     }
     if (Recovery.Parked())
     {
@@ -2006,11 +2007,11 @@ void ATrackLabDrive::StepRecovery(double Dt)
             Recovery.Skip();
         }
     }
+    const auto Cue = Recovery.Radio(Event,RecoveryCueSeconds);
     if (Cue==ERecoveryCue::Silent) return;
     // Mirror the original dialogue lengths even with muted or unavailable audio.
     RecoveryCue = Cue;
     RecoveryCueSeconds = Cue==ERecoveryCue::Park ? 2.125 : Cue==ERecoveryCue::Flatbed ? 2.195 : 2.345;
-    if (Cue==ERecoveryCue::Flatbed && Effects) Effects->ResetEffects();
     if (Audio) Audio->Announce(Cue);
 }
 

@@ -224,14 +224,35 @@ def gt_aero():
     for i in range(6):
         z = .219+i*.028
         w = .468+i*.014
-        panel.loft([[(tail(y,z)-d, y, z+dz-.014*(y/w)**2) for d,dz in
-                     ((-.004,.003),(.026,.007),(.033,.003),(.032,-.001),(-.004,-.005))]
-                    for y in [j*w/18 for j in range(-18,19)]], satin)
+        # Raised trailing hems and a return at the outer end of each grille
+        # blade break up the reflection while keeping the open area dark.
+        def vane(y,d,dz):
+            u = abs(y)/w
+            h = z+dz-.017*u*u+.012*u**9
+            return (tail(y,z)-d+.016*u**8, y, h)
+        panel.loft([[vane(j*w/15,d,dz) for d,dz in
+                     ((-.004,.004),(.024,.009),(.033,.006),(.034,.003),
+                      (.031,-.001),(.021,.001),(-.004,-.006))]
+                    for j in range(-15,16)], satin)
     for i in (-2,-1,1,2):
         y = .245*i
         panel.loft([[(tail(y,z)-d, y+w, z) for d,w in
                      ((-.006,-.003),(.038,-.003),(.038,.003),(-.006,.003))]
                     for z in (.19,.25,.32,.346,.37,.391)], carbon)
+    # Two graphite support shoes tie the grille to the diffuser. Each
+    # follows the rake of the valance and includes a captive socket.
+    for side in (-1,1):
+        for centre in (.25,.49):
+            def shoe(z,y,d):
+                return tail(y,z)-d, side*y, z
+            panel.loft([[shoe(z,centre+w,d) for w,d in
+                         ((-.013,0),(-.010,depth-.003),(-.006,depth),(.006,depth),
+                          (.01,depth-.003),(.013,0))]
+                        for z,depth in ((.172,.083),(.185,.078),(.199,.043),(.225,.033))], carbon)
+            x,y,z = shoe(.185,centre,.079)
+            for r,d,mat in ((.009,.003,metal),(.004,.004,dark)):
+                panel.loft([[(x-q,y+r*cos(tau*j/8),z+r*sin(tau*j/8))
+                            for j in range(8)] for q in (-.009,d)],mat)
     panel.build()
     rain = Part("GT | Rain lamp")
     fascia(rain, [(-.068,.356),(.068,.356),(.06,.232),(-.06,.232)], (-2.306,-2.33), carbon)
@@ -265,11 +286,30 @@ def gt_aero():
                      (.58,.014),(.92,.013),(1,.006),(1,-.005),(.5,-.009),
                      (0,-.009),(-.5,-.009)) for z in (centre+v*span,)]
         lamp.loft([backing(i/64) for i in range(65)], smoke)
-        band(.157,.829,.535,.026,.012,lens)
-        band(.174,.813,.54,.008,.016,led)
-        band(.272,.806,.487,.014,.012,lens)
-        for j in range(15):
-            band(.291+j*.034,.318+j*.034,.487,.005,.016,led)
+        # The upper light guide sits under a cantilevered brow. Beneath
+        # it each swept prism carries its own recessed emitter and septum.
+        def optic(y,z,d):
+            h = z+.032*sin(3.6*y)-.069*(y/.85)**8
+            return tail(y,h)-d,side*y,h
+        lamp.loft([[optic(.122+.716*t,.514+w*(.023+.066*sin(pi*t)**.48),d)
+                    for w,d in ((.78,.008),(.92,.025),(.99,.026),(1.05,.020),(1.11,.002))]
+                   for t in (i/40 for i in range(41))], carbon)
+        band(.157,.829,.539,.024,.014,lens)
+        band(.174,.813,.543,.008,.018,led)
+        for j in range(12):
+            y = .245+j*.045
+            # Rake increases as the optic sweeps toward the wheel arch.
+            def prism(u,h,d):
+                return optic(y+u+h*(.57+j*.028),.483+h,d)
+            lamp.loft([[prism(u,h,d) for h,d in
+                        ((-.02,.012),(-.02,.024),(-.014,.028),(.012,.029),
+                         (.017,.025),(.017,.011))] for u in (-.019,.019)],lens)
+            lamp.loft([[prism(u,h,d) for h,d in
+                        ((-.01,.025),(-.008,.032),(.005,.033),(.008,.025))]
+                       for u in (-.015,.015)],led)
+            lamp.loft([[prism(u,h,d) for h,d in
+                        ((-.022,.01),(-.023,.031),(.016,.033),(.018,.009))]
+                       for u in (.019,.024)],edge)
         lamp.build()
 
         # A carbon return closes the gap between the kicked-up floor and
@@ -289,7 +329,17 @@ def gt_aero():
         ring([(-2.191,.089),(-2.291,.095),(-2.304,.089),(-2.301,.075),(-2.197,.070)], edge)
         ring([(-2.238,.066),(-2.343,.066),(-2.348,.064),(-2.349,.061),
               (-2.347,.058),(-2.341,.058),(-2.338,.061),(-2.238,.061)], metal)
+        # A slip joint and blackened inner sleeve give the exhaust a
+        # stepped bore. The fluted shield is fastened to the chassis.
         ring([(-2.229,.060),(-2.341,.060),(-2.342,.057),(-2.224,.055)], dark)
+        ring([(-2.305,.066),(-2.308,.071),(-2.32,.070),(-2.324,.065)], satin)
+        ring([(-2.296,.058),(-2.33,.056),(-2.331,.054),(-2.298,.052)], edge)
+        for k in range(8):
+            # Corrugations in the heat shield land between the fasteners.
+            t = tau*k/8
+            outlet.loft([[(x,side*.673+1.35*r*cos(t+u),.305+r*sin(t+u))
+                        for u,x in ((-.088,-2.299),(-.037,-2.307),(.037,-2.307),(.088,-2.299))]
+                        for r in (.076,.089)], satin)
         for k in range(8):
             t=tau*(k+.5)/8
             outlet.loft([[(x,side*.673+.111*cos(t)+.004*cos(tau*j/8),

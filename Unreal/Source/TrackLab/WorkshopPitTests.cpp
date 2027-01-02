@@ -57,6 +57,26 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     for (const auto& W : GT.Wheels)
         TestTrue(TEXT("Main road restores grip and retains film"),W.SurfaceGrip>.95 && W.Wetness>.7);
 
+    const auto AtOffset=[Site](double Station,double Offset)
+    {
+        FRaceWheel Probe;
+        const auto P=Site->Sample(Station,Offset);
+        Site->Project(P.X,P.Y,&Probe);
+        return Probe.Surface;
+    };
+    TestTrue(TEXT("Silver Basin transitions from apron through gravel to grass"),
+        Site->RunoffSections.IsEmpty() && AtOffset(0.,12.)==ERaceSurface::Asphalt && AtOffset(0.,18.)==ERaceSurface::Gravel &&
+        AtOffset(0.,27.)==ERaceSurface::Grass);
+    const auto Bed=Site->Sample(0.,18.);
+    GT.Reset(ERaceModel::GT,Bed.X,Bed.Y,Bed.YawRad);
+    GT.SetSpeed(14.);
+    Site->ApplySurface(GT,1./60.);
+    GT.Advance(1./60.,{},nullptr,0,Contacts);
+    for (const auto& W : GT.Wheels)
+        TestTrue(TEXT("Wet loaded tyres collect stones and dirt without grass"),
+            W.Surface==ERaceSurface::Gravel && W.Wetness==.75 && W.LoadN>0. &&
+            W.Pickup.Dirt>0. && W.Pickup.Grass==0.);
+
     FTrackDocument Loop;
     TArray<FRacePoint> Path;
     const double Lap = AWorkshopTerrain::MakePath(Loop.Get(),Path);
@@ -68,6 +88,41 @@ bool FTrackLabPitContacts::RunTest(const FString&)
         GT.Reset(ERaceModel::GT,At.X,At.Y,At.YawRad);
         TestTrue(TEXT("Seated wet axle pairs on both sides of the wrap"),OnLane(.75));
     }
+    FTrackDocument Speedway;
+    if (!TestTrue(TEXT("Editable banked pit wrap"),Speedway.OpenStock(TEXT("DaytonaSportsCar")) &&
+        Speedway.Get().Pit.IsSet())) return false;
+    const auto& Daytona=Speedway.Get();
+    TestTrue(TEXT("No invented hills between authored speedway heights"),
+        Daytona.TerrainBase(-432.,15.)==Daytona.TerrainBase(140.,-230.) &&
+        FTrackDesign{}.TerrainBase(-432.,15.)!=FTrackDesign{}.TerrainBase(140.,-230.));
+    auto Ends=*Speedway.Get().Pit;
+    const double OriginalLap=Ends.Entry+245.;
+    Ends.Entry+=10.;
+    Ends.Exit-=1.;
+    if (!TestTrue(TEXT("Edited anchors retain their own stripe"),Speedway.SetPit(-1,Ends,OriginalLap) &&
+        Speedway.SetTimingLine(45.,OriginalLap) && Site->Build(Speedway.Get()) &&
+        Site->StartDistanceM==45. && Site->Pit.Ends==Ends)) return false;
+    for (double D : {-2.,0.,2.})
+    {
+        const auto At=LaneAt(D);
+        GT.Reset(ERaceModel::GT,At.X,At.Y,At.YawRad);
+        const auto Road=Site->ApplySurface(GT);
+        TestTrue(TEXT("Left lane stays on station across banked seam"),
+            std::abs(std::remainder(Road.DistanceM-D,Site->LengthM()))<.02 && Road.OffsetM<-20.);
+        for (const auto& W : GT.Wheels)
+            TestTrue(TEXT("Four wet pit contacts"),W.Surface==ERaceSurface::Asphalt && W.SurfaceGrip==.88 && W.Wetness==.75);
+    }
+    // Lake Lloyd is one six-knot decorative stream. Its mask reserves
+    // both decks even when a user draws another river across the seam.
+    auto Rivers=Speedway.Get().Rivers;
+    if (!TestTrue(TEXT("Factory watercourse retained"),Rivers.Num()==6 && Rivers[0].bFirst)) return false;
+    const auto MainAtZero=Site->Sample(0.), PitAtZero=LaneAt(0.);
+    const FVector2D MainXY(MainAtZero.X,MainAtZero.Y), PitXY(PitAtZero.X,PitAtZero.Y);
+    Rivers.Add({MainXY,50.,true});
+    Rivers.Add({PitXY,50.,false});
+    const auto Mask=WorkshopWater::PaintRivers(Rivers,*Site,{},FVector2D(-1024.,-1024.),129,16.);
+    TestTrue(TEXT("No painted water on either driving surface"),!Mask.Near(MainXY,0.) && !Mask.Near(PitXY,0.) &&
+        Mask.Near({-120.,-226.},0.) && !Mask.Near({-120.,-130.},0.));
     FTrackDesign Compact;
     Compact.PitSegment = 1;
     Compact.Points = {{0.,0.},{50.,0.},{100.,0.},{100.,90.},{0.,90.}};
@@ -84,6 +139,19 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     TestTrue(TEXT("Reset restores the original generated pair in preview and on Apply"),
         Automatic && !Site->PreviewPit(Compact,Preview,Automatic.Get()) && Preview.Ends==Generated &&
         Site->Build(Compact) && Site->Pit.Ends==Generated);
+    // Only the lower approach at a crossing is eligible for the authored override.
+    FTrackDocument Crossing;
+    if (!TestTrue(TEXT("Suzuka lower approach"),Crossing.OpenStock(TEXT("Suzuka")) &&
+                  Crossing.Get().Points.IsValidIndex(9))) return false;
+    auto Design=Crossing.Get();
+    Design.Points[9].Runoff=ETrackRunoff::Paved;
+    Site->Build(Design);
+    TestTrue(TEXT("Runoff available on the lower approach when paved"),
+        Site->RunoffSections.Contains(9) && AtOffset(2530.,15.)!=ERaceSurface::Gravel);
+    Design.Points[9].Runoff=ETrackRunoff::Gravel;
+    Site->Build(Design);
+    TestTrue(TEXT("Gravel on the same portal leaves the road clear"),
+        AtOffset(2530.,15.)==ERaceSurface::Gravel && AtOffset(2530.,0.)==ERaceSurface::Asphalt);
     return true;
 }
 #endif

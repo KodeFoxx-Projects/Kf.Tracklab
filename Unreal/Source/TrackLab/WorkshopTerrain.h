@@ -11,7 +11,6 @@ class UProceduralMeshComponent;
 
 namespace TrackLab
 {
-double WorkshopHeight(double East, double South);
 namespace WorkshopRoad
 {
 struct FHandle
@@ -50,6 +49,7 @@ public:
     TArray<TrackLab::FRacePoint> Path;
     // Outgoing document knot for each sampled interval, including turn halves.
     TArray<int32> Sections;
+    TSet<int32> RunoffSections; // Lower bridge approaches with room outside the paved throat.
     TArray<TrackLab::WorkshopRoad::FHandle> Handles;
     const TrackLab::FRacePoint* Apex(int32 Knot) const
     {
@@ -112,9 +112,9 @@ private:
     TArray<FColor> Turf;
     TArray<int32> TreeIds;
     // First vertex in each ribbon material at a given path sample.
-    struct FRow { int32 First[5]; };
+    struct FRow { int32 First[6]; };
     TArray<FRow> Rows;
     bool bPlayable = false;
-    void BuildHills();
-    void BuildRibbon();
+    void BuildHills(const TArray<FVector2D>& Beds);
+    void BuildRibbon(const TArray<FVector2D>& Beds);
 };

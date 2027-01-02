@@ -53,7 +53,9 @@ struct FControls
     int32 Cylinders = 8, Gear = 1;
     bool bGT = false;
     struct FRevMatch { uint8 Milliseconds = 126, PerMille = 113; } Blip;
-    float Sweep = 0.f;
+    float Sweep = 0.f, FlowSpeed = 0.f;
+    uint8 Supported = 0, GravelLoad[4]{};
+    float ScrubPitch[2] = {1.f,1.f};
     struct FTripod { float Pitch=1.f, Level[2]={1.f,1.f}; } Tripod;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
@@ -63,6 +65,7 @@ enum class EDebris { Panel, Lens, Composite, Wheel };
 struct FStrikes
 {
     ERecoveryCue Cue = ERecoveryCue::Silent;
+    uint8 RailMask = 0;
     double Hit[2]{}, Tear[2]{}, Graze[2]{};
     double Attack[2]{}, Metal[2]{}, Knock[2]{}, Clink[2]{};
     double Flap[2]{}, Sheet[2]{}, Shards[2]{};
@@ -110,17 +113,40 @@ struct FGenerator
         FResonance Air;
         double Step(const FControls& Target, int32 S, double Noise, double Low, double Mid);
     };
+    struct FScatter
+    {
+        FResonance Liner;
+        uint8 LastWheels = 0, LastSupport = 0;
+        uint32 Sequence = 0;
+        int32 Left = 0;
+        double GapM = 3., StepM = 0., Strength = 0., Level = 0., Pitch = 0., Exit = 0.;
+        void Follow(const FControls& Target, int32 Side);
+        void Throw(double Force);
+        double Step(double Noise, double Grit);
+    };
+    struct FMetalRing
+    {
+        FResonance Bass, Mid, High;
+        int32 Left = 0;
+        bool bRail = false;
+        void Strike(double Strength, bool bSteel);
+        double Step();
+    };
     struct FChannel
     {
         double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
         double Skid = 0., Locked = 0., Water = 0., Wake = 0., Grass = 0., Gravel = 0., Kerb = 0.;
         double Hit = 0., Graze = 0., Stone = 0.;
+        double TyrePitch = 1.;
+        double Gust = 0., AirBand = 0.;
         double Roof = 0., RoofVelocity = 0., Wipe = 0.;
         double Scrape = 0., Attack = 0., Metal = 0.;
         double Grind = 0., Plough = 0., Ring = 0., RingVelocity = 0.;
         FDebrisSound Pieces;
+        FScatter Scatter;
         FPitTools Tools;
-        FResonance Tread, Rotor;
+        FMetalRing MetalRing;
+        FResonance Tread, Rotor, Friction;
         double Hub = 0., HubPhase = 0.;
         double Leaves = 0., Mud = 0., Grit = 0.;
     };
@@ -129,10 +155,12 @@ struct FGenerator
     double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0.;
     uint32 MotorSeed = 250633u;
     double Breath = 0., Flutter = 0.;
+    double Manifold = 0., Charge = 0., PressureTarget = 0.;
+    int32 FiringSlot = 0;
     FResonance Pipe, Intake;
     double IdlePosition = 0., IdleLevel = 0., IdlePitch = 1.;
     double Doppler = 1., Reception[2] = {1.,1.};
-    double KerbPhase = 0.;
+    double FlowSpeed = 0., KerbPhase = 0.;
     int32 Gear = 0, BlipLeft = 0;
     double BlipHeight = 0., BlipRate = 0.;
     FRecoveryVoice Radio;

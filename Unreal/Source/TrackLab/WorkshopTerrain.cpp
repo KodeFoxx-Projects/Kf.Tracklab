@@ -15,8 +15,11 @@
 
 namespace TrackLab
 {
-double WorkshopHeight(double East, double South)
+double FTrackDesign::TerrainBase(double East, double South) const
 {
+    // Speedway banking and heights are already authored relative to level ground.
+    // Adding the default rolling landscape also tilts the pit and return lanes.
+    if (bSpeedway) return 17.;
     return 17. + 4.8*std::sin(.011*East + .004*South) + 3.2*std::cos(.016*South - .003*East)
                + 1.4*std::sin(.021*East - .013*South);
 }
@@ -210,7 +213,7 @@ static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FR
             FRacePoint P;
             P.X = XYPoint.X;
             P.Y = XYPoint.Y;
-            P.Z = WorkshopHeight(P.X,P.Y)+Rise;
+            P.Z = Design.TerrainBase(P.X,P.Y)+Rise;
             P.YawRad = Yaw;
             P.HalfWidth = .5*RoadWidth;
             P.BankRad = FMath::DegreesToRadians(Bank);
@@ -443,6 +446,64 @@ const TCHAR* PitConflict(const TArray<FRacePoint>& Path,const FTrackDesign& Desi
     return nullptr;
 }
 
+// Validate a portable speedway copy on its fitted road. Editing may pass
+// through a temporary bad shape, but it must not be saved as a new layout.
+const TCHAR* ValidateSpeedway(const FTrackDesign& Design)
+{
+    TArray<FRacePoint> Path;
+    const double Lap=MakeRoad(Design,Path,nullptr);
+    if (Design.StartDistance.IsSet() && *Design.StartDistance>=Lap)
+        return TEXT("Move the timing line inside the lap.");
+    if (Design.Pit.IsSet())
+    {
+        FWorkshopPit Lane;
+        Lane.Fit(*Design.Pit,Design.PitSide,Lap);
+        if (const auto* Problem=PitConflict(Path,Design,Lane)) return Problem;
+    }
+    // Core/RoadProfile.cs caps each edge taper at 1:6 and roll at 0.9°/m.
+    const bool bTapered=Design.Points.ContainsByPredicate([](const FTrackKnot& K){return K.Width>0.;});
+    for (int32 I=1; I<Path.Num(); ++I)
+    {
+        const auto& A=Path[I-1];
+        const auto& B=Path[I];
+        const double Span=B.DistanceM-A.DistanceM;
+        if (std::abs(FMath::RadiansToDegrees(B.BankRad-A.BankRad))>.9*Span+.001)
+            return TEXT("Allow more distance for the banking change.");
+        if (2.*std::abs(B.HalfWidth-A.HalfWidth)>Span/3.+.001)
+            return TEXT("Allow more distance for the width change.");
+        if (bTapered && std::abs(B.Curvature)*(B.HalfWidth+.1)>=1.)
+            return TEXT("The selected width leaves too little clearance.");
+    }
+    if (!bTapered) return nullptr;
+
+    // Check non-adjacent widths only, including across the lap seam.
+    double Cell=Design.Width;
+    for (const auto& K:Design.Points) Cell=FMath::Max(Cell,K.Width);
+    TMultiMap<FIntPoint,int32> Nearby;
+    for (int32 I=0; I<Path.Num(); ++I)
+    {
+        const auto& A=Path[I];
+        const int32 X=FMath::FloorToInt(A.X/Cell), Y=FMath::FloorToInt(A.Y/Cell);
+        for (int32 U=X-1; U<=X+1; ++U)
+        for (int32 V=Y-1; V<=Y+1; ++V)
+        for (auto It=Nearby.CreateConstKeyIterator(FIntPoint(U,V)); It; ++It)
+        {
+            const auto& B=Path[It.Value()];
+            double Along=A.DistanceM-B.DistanceM;
+            if (Design.bClosed) Along=FMath::Min(Along,Lap-Along);
+            const double Width=A.HalfWidth+B.HalfWidth;
+            if (Along<=UE_DOUBLE_PI*.5*Width ||
+                FVector2D::DistSquared({A.X,A.Y},{B.X,B.Y})>=Width*Width) continue;
+            const double Gap=std::abs((A.Z-Design.TerrainBase(A.X,A.Y))-(B.Z-Design.TerrainBase(B.X,B.Y))) -
+                (A.HalfWidth+3.)*std::abs(std::tan(A.BankRad))-(B.HalfWidth+3.)*std::abs(std::tan(B.BankRad));
+            if (Gap<6. || std::abs(std::cos(A.YawRad-B.YawRad))>.94)
+                return TEXT("Move the widened road clear of the return leg.");
+        }
+        Nearby.Add(FIntPoint(X,Y),I);
+    }
+    return nullptr;
+}
+
 struct FEquipment
 {
     FWorkshopPit Pit;
@@ -595,6 +656,157 @@ TArray<FEdgeLimit> EdgeLimits(const TArray<FRacePoint>& Path, bool bClosed)
     }
     return Bounds;
 }
+
+// Scenery/ProtectionPlan and ClearanceMap. Each side stores the available
+// fraction of an 18 m bed. A missed left turn runs out to the right.
+// A negative value denotes just the 3 m paved portal shoulder.
+TArray<FVector2D> GravelBeds(const FTrackDesign& D,const TArray<FRacePoint>& Path,
+    const TArray<int32>& Sections,const TArray<FHandle>& Handles,const FWorkshopPit& Pit,
+    TSet<int32>& RunoffSections)
+{
+    RunoffSections.Reset();
+    TArray<FVector2D> Beds;
+    Beds.Init({0.,0.},Path.Num());
+    if (D.Venue==2 || Path.Num()<3 || Sections.Num()!=Path.Num()) return Beds;
+    int32 Corners=0;
+    double Sign=0.;
+    for (int32 I=0; I<Handles.Num(); ++I)
+    {
+        if (!Handles[I].Turn) continue;
+        const double Bank=D.Points[I].Banking;
+        if (std::abs(Bank)<9. || Sign*Bank<0.) { Corners=0; break; }
+        Sign=Bank;
+        ++Corners;
+    }
+    if (D.bClosed && Corners>=3) return Beds;
+
+    const int32 Count=Path.Num()-(D.bClosed ? 1 : 0);
+    const double Lap=Path.Last().DistanceM, Reach=FMath::Min(34.,Lap*.16);
+    const auto Limits=EdgeLimits(Path,D.bClosed);
+    auto Tile=[](double A){ return int32(FMath::FloorToInt(A/32.)); };
+    struct FProbe { FVector2D P; double Radius; int32 Index; };
+    TMultiMap<FIntPoint,FProbe> Cells;
+    double MaxRadius=6.;
+    for (int32 I=0; I<Count; ++I)
+    {
+        const auto& P=Path[I];
+        MaxRadius=FMath::Max(MaxRadius,P.HalfWidth+2.);
+        Cells.Add({Tile(P.X),Tile(P.Y)},FProbe{{P.X,P.Y},P.HalfWidth+2.,I});
+        const double Lane=Pit.Offset(P.DistanceM,P.HalfWidth);
+        if (Lane>0.)
+        {
+            const auto Q=Edge(P,Pit.Side*Lane);
+            Cells.Add({Tile(Q.X),Tile(Q.Y)},FProbe{{Q.X,Q.Y},6.,INDEX_NONE});
+        }
+    }
+    // A portal is measured along the lower approach, never across the map.
+    TArray<double> Portal;
+    TArray<uint8> Bridge;
+    Portal.Init(1.e20,Count);
+    Bridge.Init(0,Count);
+    const bool bRaised=D.Points.ContainsByPredicate([](const auto& K){ return K.Elevation!=0.; });
+    if (bRaised)
+    for (int32 I=0; I<Count; ++I)
+    {
+        const auto& P=Path[I];
+        const double Range=MaxRadius+1.;
+        for (int32 Y=Tile(P.Y-Range); Y<=Tile(P.Y+Range); ++Y)
+        for (int32 X=Tile(P.X-Range); X<=Tile(P.X+Range); ++X)
+        for (auto It=Cells.CreateConstKeyIterator(FIntPoint(X,Y)); It; ++It)
+        {
+            const int32 J=It.Value().Index;
+            if (J==INDEX_NONE || Path[J].Z<P.Z+6.) continue;
+            const auto& Q=Path[J];
+            const double Width=Q.HalfWidth+3.;
+            if (std::abs(std::cos(Q.YawRad-P.YawRad))>.94 ||
+                FVector2D::DistSquared({P.X,P.Y},{Q.X,Q.Y})>Width*Width) continue;
+            Portal[I]=0.;
+            Bridge[J]=1;
+        }
+    }
+    if (bRaised)
+    for (int32 Dir : {-1,1})
+    {
+        for (int32 K=1; K<Count*(D.bClosed ? 2 : 1); ++K)
+        {
+            const int32 J=Dir>0 ? K%Count : Count-1-K%Count;
+            const int32 I=(J-Dir+Count)%Count;
+            double Span=Dir*(Path[J].DistanceM-Path[I].DistanceM);
+            if (Span<0.) Span+=Lap;
+            if (!Bridge[J]) Portal[J]=FMath::Min(Portal[J],Portal[I]+Span);
+        }
+    }
+    auto Heading=[&](double Station){ return SampleRoad(Path,D.bClosed,Station,0.).YawRad; };
+    for (int32 I=0; I<Count; ++I)
+    {
+        if (Bridge[I]) continue;
+        const auto& P=Path[I];
+        const double At=P.DistanceM, Before=Heading(At-Reach), After=Heading(At+Reach);
+        const double Turn=std::remainder(Before-After,UE_DOUBLE_TWO_PI);
+        const double In=std::remainder(Before-P.YawRad,UE_DOUBLE_TWO_PI);
+        const double Out=std::remainder(P.YawRad-After,UE_DOUBLE_TWO_PI);
+        const double Curvature=FMath::Max(std::abs(Turn),FMath::Max(std::abs(In),std::abs(Out)));
+        if (Curvature<.0005 && Portal[I]>105.) continue;
+        double Run=0.;
+        for (double Back=40.; Back<=FMath::Min(640.,Lap*.49); Back+=40.)
+        {
+            if ((!D.bClosed && At-Reach-Back<0.) || std::cos(Before-Heading(At-Reach-Back))<.98) break;
+            Run=Back;
+        }
+        const double Approach=FMath::Min(88.,std::sqrt(900.+11.*Run));
+        const double Braking=FMath::Max(0.,Approach-std::sqrt(28.*Reach/FMath::Max(.01,Curvature)));
+        const double Crest=FMath::Max(0.,Path[FMath::Max(0,I-8)].Grade-Path[FMath::Min(Count-1,I+8)].Grade);
+        const double Demand=FMath::Clamp(.68+Braking/67.+Crest-P.Grade,1.,1.35);
+        const bool bPortal=Portal[I]<=42.+.65*Approach;
+        const double From=Pit.FromEntry(At);
+        const bool bPit=Pit.Length>0. && (From<=Pit.Length+20. || Lap-From<=20.);
+        for (int32 Side : {-1,1})
+        {
+            if (bPit && Pit.Side==Side) continue;
+            const double Bend=FMath::Max(0.,FMath::Max(Side*Turn,FMath::Max(Side*In,Side*Out)));
+            double Wanted=FMath::Min(1.,Bend*1.12*Demand);
+            if (bPortal)
+            {
+                (Side<0 ? Beds[I].X : Beds[I].Y)=-1.;
+                const auto Mode=D.Points[Sections[I]].Runoff;
+                const double Room=FMath::Clamp((Portal[I]-9.)/55.,0.,1.);
+                if (Room>.002) RunoffSections.Add(Sections[I]);
+                Wanted=Room*(Mode==ETrackRunoff::Paved ? 0. : Mode==ETrackRunoff::Gravel ? .55 :
+                    FMath::Max(Wanted,Bend>0. ? .24 : Approach>55. ? .13 : 0.));
+            }
+            if (Wanted<=.001) continue;
+            const double Half=P.HalfWidth;
+            double Far=FMath::Min(Half+7.5+21.*Wanted,(Side<0 ? Limits[I].L : Limits[I].R)-1.);
+            const FVector2D N(-Side*std::sin(P.YawRad),Side*std::cos(P.YawRad)), Origin(P.X,P.Y);
+            const auto End=Origin+N*(2.*Far);
+            // Bound the offset by the bisector and the nearest edge of a
+            // neighbouring road, avoiding a trap across a tight return leg.
+            for (int32 Y=Tile(FMath::Min(P.Y,End.Y)-MaxRadius); Y<=Tile(FMath::Max(P.Y,End.Y)+MaxRadius); ++Y)
+            for (int32 X=Tile(FMath::Min(P.X,End.X)-MaxRadius); X<=Tile(FMath::Max(P.X,End.X)+MaxRadius); ++X)
+            for (auto It=Cells.CreateConstKeyIterator(FIntPoint(X,Y)); It; ++It)
+            {
+                const auto& Q=It.Value();
+                if (bPortal && Q.Index>=0 && Bridge[Q.Index]) continue;
+                const auto Delta=Q.P-Origin;
+                const double Along=FVector2D::DotProduct(Delta,N);
+                if (Along<=Half || Along>2.*Far+1.) continue;
+                const double Across=Delta.X*N.Y-Delta.Y*N.X;
+                Far=FMath::Min(Far,Delta.SizeSquared()/(2.*Along)-.75);
+                const double Disc=Q.Radius*Q.Radius-Across*Across;
+                if (Disc>0.) Far=FMath::Min(Far,Along-std::sqrt(Disc));
+            }
+            // Keep the entire bed and its lip clear of authored banks.
+            for (double M=Half+4.; M<Far && !D.Basins.IsEmpty(); M+=2.)
+                if (WorkshopWater::Occupied(D.Basins,Origin+N*M,3.)) { Far=M; break; }
+            const double Strength=(Far-Half-7.5)/21.;
+            if (Strength>.001) (Side<0 ? Beds[I].X : Beds[I].Y)=Strength;
+        }
+    }
+    if (D.bClosed) Beds.Last()=Beds[0];
+    return Beds;
+}
+
+double BedEnd(double Strength) { return Strength>0. ? 4.5+21.*Strength : Runoff; }
 
 struct FSheet
 {
@@ -875,11 +1087,21 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
 #endif
             Surface->CreateDynamicMaterialInstance(8,Water);
         }
+        Surface->SetMaterial(10,Surface->GetMaterial(5));
+        if (auto* Gravel=LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Inspection/Range/WorkshopGravel.WorkshopGravel"),nullptr,LOAD_Quiet|LOAD_NoWarn))
+        {
+#if WITH_EDITOR
+            Gravel->EnsureIsComplete();
+#endif
+            Surface->CreateDynamicMaterialInstance(10,Gravel);
+        }
         Trees->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Tree.Tree"),nullptr,LOAD_Quiet|LOAD_NoWarn));
         Rocks->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
             TEXT("/Game/Inspection/Racers/Brands/StaticMeshes/Rock03.Rock03"),nullptr,LOAD_Quiet|LOAD_NoWarn));
     }
+    if (Cached.bSpeedway!=Design.bSpeedway) Cell=0.;
     Cached = Design;
     using namespace TrackLab::WorkshopRoad;
     TArray<FRun> Runs;
@@ -906,8 +1128,9 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
     FitHandles(Handles,Design.Points.Num(),Path,Sections,Runs,StartDistanceM);
     if (bRebuild)
     {
-        BuildHills();
-        BuildRibbon();
+        const auto Beds=GravelBeds(Cached,Path,Sections,Handles,Pit,RunoffSections);
+        BuildHills(Beds);
+        BuildRibbon(Beds);
     }
     if (Design.Pit.IsSet() && Pit.Length<=0.) bPlayable=false;
     // Keep poles and signs out of the apron even when a manual pit follows
@@ -930,7 +1153,7 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
     return bPlayable;
 }
 
-void AWorkshopTerrain::BuildHills()
+void AWorkshopTerrain::BuildHills(const TArray<FVector2D>& Beds)
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
@@ -968,7 +1191,7 @@ void AWorkshopTerrain::BuildHills()
         for (int32 I=0; I<Grid; ++I)
         {
             const double X = X0+I*Cell, Y = Y0+J*Cell;
-            Base[J*Grid+I] = WorkshopHeight(X,Y);
+            Base[J*Grid+I] = Cached.TerrainBase(X,Y);
             // The close grass texture averages away from the plan camera.
             // Break up the long mowing bands at two intermediate scales,
             // anchored in metres and cached across edits of the same patch.
@@ -990,7 +1213,10 @@ void AWorkshopTerrain::BuildHills()
         const auto& A = Path[K-1];
         const auto& B = Path[K];
         const double LaneA=Pit.Offset(A.DistanceM,A.HalfWidth), LaneB=Pit.Offset(B.DistanceM,B.HalfWidth);
-        const double Outside=FMath::Max(FMath::Max(A.HalfWidth,B.HalfWidth),FMath::Max(LaneA,LaneB)+1.);
+        const auto& BedA=Beds[K-1];
+        const auto& BedB=Beds[K];
+        const double Extra=BedEnd(FMath::Max(FMath::Max(BedA.X,BedA.Y),FMath::Max(BedB.X,BedB.Y)))-Runoff;
+        const double Outside=FMath::Max(FMath::Max(A.HalfWidth,B.HalfWidth)+Extra,FMath::Max(LaneA,LaneB)+1.);
         const double Pad = Outside+38.+2.*Cell;
         const int32 EndI = Index(FMath::Max(A.X,B.X)-X0+Pad), EndJ = Index(FMath::Max(A.Y,B.Y)-Y0+Pad);
         const int32 StartI = Index(FMath::Min(A.X,B.X)-X0-Pad), StartJ = Index(FMath::Min(A.Y,B.Y)-Y0-Pad);
@@ -1010,7 +1236,9 @@ void AWorkshopTerrain::BuildHills()
             const double Offset = C*V-S*U;
             const double Half = FMath::Lerp(A.HalfWidth,B.HalfWidth,T);
             const double Lane = Offset*Pit.Side>0. ? FMath::Lerp(LaneA,LaneB,T) : 0.;
-            const double Width = Lane>0. ? FMath::Max(Half+Runoff,Lane+5.) : Half+Runoff;
+            const double Trap=Offset<0. ? FMath::Lerp(BedEnd(BedA.X),BedEnd(BedB.X),T) :
+                                          FMath::Lerp(BedEnd(BedA.Y),BedEnd(BedB.Y),T);
+            const double Width = Lane>0. ? FMath::Max(Half+Trap,Lane+5.) : Half+Trap;
             const double Margin = std::sqrt(D2)-Width;
             if (Margin>1.5*Cell && D2>=Seat.D2) continue;
             const double Roll = FMath::Lerp(RollA,RollB,T);
@@ -1058,6 +1286,7 @@ void AWorkshopTerrain::BuildHills()
         Hills.N.Add(FVector(-DX,-DY,2.*Cell).GetSafeNormal());
     }
     Hills.Colors = Turf;
+    const auto Rivers = WorkshopWater::PaintRivers(Cached.Rivers,*this,Water,{X0,Y0},Grid,Cell);
     FVector2D ShadeDirection = FVector2D::ZeroVector;
     for (TActorIterator<ADirectionalLight> Sun(GetWorld()); Sun; ++Sun)
     {
@@ -1100,7 +1329,7 @@ void AWorkshopTerrain::BuildHills()
             const int32 Col = FMath::RoundToInt(U), Row = FMath::RoundToInt(V);
             if (Seats[Row*Grid+Col].Margin < 2.94*Size+Cell*.72+3.) continue;
             const double East = X0+U*Cell, South = Y0+V*Cell;
-            if (WorkshopWater::Occupied(Water,{East,South},Size+5.)) continue;
+            if (WorkshopWater::Occupied(Water,{East,South},Size+5.) || Rivers.Near({East,South},Size+5.)) continue;
             const double Height = GroundZMetres(East,South);
             Keep.Add(Stand*20+I);
             Keep.Add(FMath::RoundToInt(Height*20.));
@@ -1110,7 +1339,7 @@ void AWorkshopTerrain::BuildHills()
                 for (int32 K=1; K<=3; ++K)
                 {
                     const double RX = East+4.*std::cos(Twist+K*.94), RY = South+4.*std::sin(Twist+K*.94);
-                    if (WorkshopWater::Occupied(Water,{RX,RY},3.)) continue;
+                    if (WorkshopWater::Occupied(Water,{RX,RY},3.) || Rivers.Near({RX,RY},3.)) continue;
                     const double RZ = GroundZMetres(RX,RY);
                     Keep.Add(-K); // Different stones can share one rounded elevation.
                     Keep.Add(FMath::RoundToInt(RZ*20.));
@@ -1138,7 +1367,7 @@ void AWorkshopTerrain::BuildHills()
         }
     }
     Hills.Submit(Surface,0);
-    WorkshopWater::Draw(Water,*this,*Surface,Cell);
+    WorkshopWater::Draw(Water,Rivers,*this,*Surface,Cell);
     if (Keep==TreeIds && Trees->GetInstanceCount()==Forest.Num()) return;
     TreeIds = MoveTemp(Keep);
     Trees->ClearInstances();
@@ -1150,7 +1379,7 @@ void AWorkshopTerrain::BuildHills()
 double AWorkshopTerrain::GroundZMetres(double X, double Y) const
 {
     using namespace TrackLab::WorkshopRoad;
-    if (Land.IsEmpty()) return TrackLab::WorkshopHeight(X,Y);
+    if (Land.IsEmpty()) return Cached.TerrainBase(X,Y);
     const double U = FMath::Clamp((X-X0)/Cell,0.,double(Grid-1)), V = FMath::Clamp((Y-Y0)/Cell,0.,double(Grid-1));
     const int32 I = FMath::Min(int32(U),Grid-2), J = FMath::Min(int32(V),Grid-2);
     const int32 K = J*Grid+I;
@@ -1159,11 +1388,11 @@ double AWorkshopTerrain::GroundZMetres(double X, double Y) const
         (A+B-1.)*Land[K+Grid+1]+(1.-A)*Land[K+Grid]+(1.-B)*Land[K+1];
 }
 
-void AWorkshopTerrain::BuildRibbon()
+void AWorkshopTerrain::BuildRibbon(const TArray<FVector2D>& Beds)
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
-    FSheet Road, White, Kerbs, Grass, Apron;
+    FSheet Road, White, Kerbs, Grass, Apron, Gravel;
     const int32 Count = Path.Num();
     Rows.SetNum(Count);
     const auto Limits = EdgeLimits(Path,Cached.bClosed);
@@ -1181,7 +1410,7 @@ void AWorkshopTerrain::BuildRibbon()
     const FColor Teal = Tint(33,139,131), Paving = Tint(147,152,138);
     struct FProfile
     {
-        double Edge, Paved, Outer, Kerb, Crest;
+        double Edge, Paved, Outer, Kerb, Crest, Stop;
     };
     auto Profile = [&](int32 I, double Side)
     {
@@ -1190,14 +1419,18 @@ void AWorkshopTerrain::BuildRibbon()
         const bool bIn = Side<0. ? Previous.bLeftKerb : Previous.bRightKerb;
         const bool bOut = Side<0. ? P.bLeftKerb : P.bRightKerb;
         const double Space = FMath::Max(.01,(Side<0. ? Limits[I].L : Limits[I].R)-P.HalfWidth);
-        const double Width = bIn || bOut ? Runoff : Shoulder;
-        const double Scale = FMath::Min(1.,Space/(Width+Verge));
-        return FProfile{P.HalfWidth, Width*Scale, (Width+Verge)*Scale, Width*Scale*(KerbWidth/Runoff),
-                        bIn && bOut ? .085*Scale : 0.};
+        const double Bed=Side<0. ? Beds[I].X : Beds[I].Y;
+        const double Width = bIn || bOut ? Runoff : Bed<0. ? 3. : Shoulder;
+        const double Strength=FMath::Max(0.,Bed);
+        const double Start=Strength>0. ? 4.5+3.*Strength : Width;
+        const double Stop=Start+18.*Strength;
+        const double Scale = FMath::Min(1.,Space/(Stop+Verge));
+        return FProfile{P.HalfWidth, Start*Scale, (Stop+Verge)*Scale, Width*Scale*(KerbWidth/Runoff),
+                        bIn && bOut ? .085*Scale : 0., Stop*Scale};
     };
     for (int32 I=0; I<Count; ++I)
     {
-        Rows[I] = {{Road.P.Num(),White.P.Num(),Kerbs.P.Num(),Grass.P.Num(),Apron.P.Num()}};
+        Rows[I] = {{Road.P.Num(),White.P.Num(),Kerbs.P.Num(),Grass.P.Num(),Apron.P.Num(),Gravel.P.Num()}};
         if (I+1==Count) break;
         const auto& A = Path[I];
         const auto& B = Path[I+1];
@@ -1229,7 +1462,20 @@ void AWorkshopTerrain::BuildRibbon()
                     const FVector2D Repair(Cell%251,Cached.Dressing());
                     Road.RepairUV.Append({Repair,Repair,Repair,Repair});
                 }
-                else if (&Sheet!=&Grass) Sheet.Colors.Append({Color,Color,Color,Color});
+                else if (&Sheet!=&Grass)
+                {
+                    if (&Sheet==&Gravel)
+                    {
+                        // Consecutive rows share transverse UVs as the bed tapers.
+                        auto Lateral=[&B](const FVector& Q)
+                        {
+                            return (Q.Y-B.Y)*std::cos(B.YawRad)-(Q.X-B.X)*std::sin(B.YawRad);
+                        };
+                        Gravel.UV[Gravel.UV.Num()-2].X=Lateral(L1);
+                        Gravel.UV[Gravel.UV.Num()-1].X=Lateral(R1);
+                    }
+                    Sheet.Colors.Append({Color,Color,Color,Color});
+                }
             };
             // The painted line is part of the road, flush with the asphalt.
             const double LineA = FMath::Max(U.Edge-.71,.1*U.Edge);
@@ -1329,7 +1575,23 @@ void AWorkshopTerrain::BuildRibbon()
                 Q.Z = GroundZMetres(Q.X,Q.Y)-.08;
                 return Q;
             };
-            Strip(Grass,OuterA,Outside(A,U),OuterB,Outside(B,V),0.,0.,FColor::White);
+            FVector ToeA=OuterA, ToeB=OuterB;
+            if (U.Stop>U.Paved || V.Stop>V.Paved)
+            {
+                auto Lip=[](const FProfile& F,double D)
+                {
+                    return FMath::Min((F.Stop-F.Paved)*.28,.42+.16*std::sin(D*.51));
+                };
+                const double Start=U.Edge+U.Paved, End=U.Edge+U.Stop;
+                const double LA=Lip(U,A.DistanceM), LB=Lip(V,B.DistanceM);
+                const auto LipA=Edge(A,Side*(Start+LA),-.035);
+                const auto LipB=Edge(B,Side*(V.Edge+V.Paved+LB),-.035);
+                ToeA=Edge(A,Side*End,-.035);
+                ToeB=Edge(B,Side*(V.Edge+V.Stop),-.035);
+                Strip(Gravel,OuterA,LipA,OuterB,LipB,Start,Start+LA,Tint(156,133,101));
+                Strip(Gravel,LipA,ToeA,LipB,ToeB,Start+LA,End,Tint(196,174,136));
+            }
+            Strip(Grass,ToeA,Outside(A,U),ToeB,Outside(B,V),0.,0.,FColor::White);
         }
     }
     if (!Cached.bClosed && LengthM()>1.)
@@ -1345,6 +1607,7 @@ void AWorkshopTerrain::BuildRibbon()
     Kerbs.Submit(Surface,3);
     Grass.Submit(Surface,4);
     Apron.Submit(Surface,5);
+    Gravel.Submit(Surface,10);
 }
 
 TrackLab::FRacePoint AWorkshopTerrain::Sample(double DistanceM, double OffsetM) const
@@ -1369,7 +1632,7 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
     auto P = Sample(Station);
     // A circular bend's tangent differs from its nearest sampled chord.
     // Correct station before resolving crossfall at the edges of the asphalt.
-    const double Reach = Pit.Length>0. ? FMath::Max(P.HalfWidth+14.,Pit.Separation+5.) : P.HalfWidth+Runoff;
+    const double Reach=FMath::Max(P.HalfWidth+25.5,Pit.Separation+5.);
     for (int32 I=0; I<2 && Best<Reach*Reach; ++I)
     {
         const double C = std::cos(P.YawRad), S = std::sin(P.YawRad);
@@ -1413,12 +1676,12 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
         int32 Index = Segment+Shift;
         if (Cached.bClosed) Index = (Index+Count)%Count;
         if (Index<0 || Index>=Count) continue;
-        for (int32 Sheet=0; Sheet<5; ++Sheet)
+        for (int32 Sheet=0; Sheet<6; ++Sheet)
         {
             const int32 End = Rows[Index+1].First[Sheet];
             const int32 Start = Rows[Index].First[Sheet];
             if (Start==End) continue;
-            const auto& Vertices = Surface->GetProcMeshSection(Sheet+1)->ProcVertexBuffer;
+            const auto& Vertices = Surface->GetProcMeshSection(Sheet==5 ? 10 : Sheet+1)->ProcVertexBuffer;
             for (int32 I=Start; I<End; I+=4)
             {
                 const auto* Q = &Vertices[I];
@@ -1426,7 +1689,8 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
                     !Height(Q[2].Position,Q[1].Position,Q[3].Position,P.Z)) continue;
                 if (Wheel && Sheet!=3)
                 {
-                    Wheel->Surface = Sheet==2 ? TrackLab::ERaceSurface::Kerb : TrackLab::ERaceSurface::Asphalt;
+                    Wheel->Surface = Sheet==2 ? TrackLab::ERaceSurface::Kerb :
+                        Sheet==5 ? TrackLab::ERaceSurface::Gravel : TrackLab::ERaceSurface::Asphalt;
                     if (Sheet==2) Wheel->KerbHeightM = FMath::Clamp(P.Z-Plane,0.,.085);
                 }
                 if (Sheet!=3 && !Pit.Contains(P.DistanceM,P.HalfWidth,Across)) return P;
@@ -1472,6 +1736,8 @@ void AWorkshopTerrain::SetTestWater(bool bWet)
 {
     TestWater = bWet ? .75f : 0.f;
     if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(1)))
+        Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
+    if (auto* Material=Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(10)))
         Material->SetScalarParameterValue(TEXT("Wetness"),TestWater);
     TestClock.Begin(bGridPlaced,LengthM(),StartDistanceM);
 }

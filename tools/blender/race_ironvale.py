@@ -54,13 +54,62 @@ def _panels(scene, m):
                 mesh.update()
 
 
+def _backlight(p,m):
+    """Pressed rear wall and continuous gasket around the existing cab glass."""
+    def frame(x,w,h,r,z=2.025):
+        return [(x,y,z+t) for y,t in _parts['rounded'](w,h,r,5)]
+    # Walk from the inside of the aperture out to the door returns and
+    # back into the rebate. Nothing spans the opening except the pane.
+    rim = [frame(*row) for row in (
+        (-.584,1.204,.414,.057),(-.584,1.822,.681,.064,1.978),
+        (-.618,1.919,.754,.092,1.978),(-.699,1.92,.76,.093,1.978),
+        (-.739,1.892,.737,.088,1.978),(-.755,1.832,.702,.074,1.978),
+        (-.755,1.388,.551,.097),(-.762,1.354,.526,.089),
+        (-.767,1.298,.497,.08),(-.762,1.245,.456,.063),
+        (-.744,1.204,.414,.057))]
+    p.loft(rim+[rim[0]],m.paint,caps=False,flip=True)
+    seal = [frame(*row) for row in (
+        (-.761,1.291,.494,.079),(-.779,1.284,.487,.078),
+        (-.788,1.256,.465,.067),(-.787,1.205,.424,.06),
+        (-.781,1.187,.408,.055),(-.766,1.185,.403,.054),
+        (-.753,1.202,.42,.056))]
+    p.loft(seal+[seal[0]],m.ink,caps=False,flip=True)
+    # The retaining tabs straddle the gasket, clear of the driver aperture.
+    for y in (-.489,-.205,.205,.489):
+        p.box((-.784,y,1.783),(.024,.043,.061),m.black,.005,radius=.016)
+        p.rod((-.796,y,1.775),(-.8,y,1.775),.008,m.alloy,6)
+    for s in (-1,1):
+        # Folded shoulders transfer the vertical exhaust bracket loads.
+        p.loft([[(-x,s*(.727+off*amp),z) for x,off in
+                 ((.742,-.054),(.765,-.035),(.781,-.019),
+                  (.781,.019),(.765,.035),(.742,.054))]
+                for z,amp in ((1.687,.42),(1.72,.88),(1.805,1.),(2.149,1.),
+                              (2.189,.79),(2.21,.34))],m.paint,flip=s>0)
+        # Recessed pressure relief duct below the belt line. Its vanes
+        # are open underneath and sit behind a turned perimeter lip.
+        y=s*.53
+        p.box((-.762,y,1.473),(.058,.366,.269),m.black,.016,radius=.055,n=3)
+        p.box((-.78,y,1.473),(.034,.32,.227),m.ink,.009,radius=.037,n=3)
+        for z in (1.411,1.47,1.529):
+            p.loft([[(-x,y+t,z+h*w) for x,h in
+                     ((.786,.035),(.812,.033),(.848,.004),(.849,-.008),
+                      (.841,-.009),(.809,.023),(.786,.025))]
+                    for t,w in ((-.145,.47),(-.125,1.),(.125,1.),(.145,.47))],m.black,flip=True)
+        # A pressed rib either side of the umbilical sockets.
+        p.loft([[(-x,s*.233+off*w,z) for x,off in
+                 ((.758,-.049),(.78,-.032),(.786,-.02),
+                  (.786,.02),(.78,.032),(.758,.049))]
+                for z,w in ((1.372,.33),(1.398,.87),(1.424,1.),
+                            (1.555,1.),(1.587,.87),(1.609,.33))],m.paint,flip=True)
+    p.box((-.77,0,1.66),(.04,1.645,.021),m.ink,.006,radius=.009)
+
+
 def _cab(scene, m):
     cab = Part('Cab skin, screens and mirrors')
     cab.box((.158,0,1.103),(1.85,1.984,1.167),m.paint,.046,axis=1,radius=.098,n=5)
     if scene.get('race_seated',False):
         run_path(str(_here/'race_driver.py'))['seat_well'](cab,m,'Ironvale')
-    cab.box((-.669,0,1.978),(.17,1.92,.76),m.paint,.042)
-    cab.box((-.763,0,2.025),(.032,1.264,.481),m.ink,.01,radius=.076,n=5)
+    _backlight(cab,m)
     cab.box((-.778,0,2.025),(.008,1.217,.439),m.glass,.002,radius=.06,n=5)
     # Bowed windscreen and side glazing meet the compound radius of the header.
     def screen(u,v):
@@ -270,15 +319,39 @@ def _running_gear(scene, m):
                           (1.183,.604),(1.195,.584),(1.195,.575),(1.18,.576),
                           (1.164,.588),(.775,.588),(.762,.574))])
         arches.loft(rows,m.paint,flip=s<0)
+        # Shallow pressed beads follow the load-bearing hoop. Leave
+        # the lining and the original bump and droop envelope untouched.
+        for centre in (.837,1.084):
+            bead = []
+            for i in range(25):
+                a = .102+(pi-.204)*i/24
+                lift = min(1.,i/2,(24-i)/2)
+                bead.append([(-1.85+(.608+h*lift)*cos(a),s*(centre+t),
+                              .5+(.608+h*lift)*sin(a)+.061*sin(a)**2)
+                             for t,h in ((-.029,0.),(-.014,.014),(-.009,.016),
+                                         (.009,.016),(.014,.014),(.029,0.))])
+            arches.loft(bead,m.paint,closed=False,caps=False,flip=s<0)
         # Both ends of the stay engage the frame rail and inner return.
         for x in (-2.396,-1.304):
             arches.rod((x,s*.552,.698),(x,s*.763,.714),.019,m.alloy)
         rear.box((-2.434,s*.977,.338),(.039,.44,.454),m.rubber,.01)
         for j in range(3):
             y=s*(.646+j*.17)
-            rear.turn((-3.033,y,.577),(-1,0,0),[(0,.077),(.032,.077),(.041,.066)],m.rim,24)
-            rear.turn((-3.07,y,.577),(-1,0,0),[(0,.065),(.019,.065),(.027,.049)],
-                      (m.stop,m.stop,m.amber)[j],24)
+            # Separate polished bezel, dark seat, annular lens and
+            # stepped centre. Both optics use the existing failure channel.
+            origin,axis=(-3.07,y,.577),(-1,0,0)
+            light=m.amber if j==2 else m.stop
+            rear.turn(origin,axis,[(-.037,.077),(-.005,.077),(.005,.074),
+                     (.009,.07),(.009,.065),(.002,.063)],m.rim,24,caps=False)
+            rear.turn(origin,axis,[(0,.068),(.011,.064),(.012,.061)],m.black,24)
+            rear.turn(origin,axis,[(.008,.06),(.016,.061),(.022,.055),
+                     (.023,.038),(.018,.034),(.01,.033)],light,24,caps=False)
+            rear.turn(origin,axis,[(.011,.032),(.02,.031),(.025,.024),
+                     (.027,.016)],light,20)
+            for i in range(8):
+                t = tau*i/8
+                rear.rod((-3.092,y+.038*cos(t),.577+.038*sin(t)),
+                         (-3.091,y+.056*cos(t),.577+.056*sin(t)),.002,m.black,5)
         rear.box((-3.079,s*.804,.355),(.014,.416,.046),m.white,.006)
     rear.box((-2.929,0,.49),(.265,2.327,.446),m.paint,.042)
     rear.box((-2.93,0,.265),(.305,2.366,.091),m.alloy,.022)

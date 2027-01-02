@@ -1,20 +1,26 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.6)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.7)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## After Preview 6 in source
+## After Preview 7 in source
+
+- **Try all three Daytona layouts.** All 40 circuit roads now support **Edit copy**. The Daytona copies keep the original banking and pit anchors across the finish line. Look for Lake Lloyd in the infield. Both speedways now use their designed elevation without extra rolling hills.
+- **Choose runoff at Suzuka.** Select the highlighted lower approach in **Surface**. Choose **Auto**, **Paved** or **Gravel**. Drive onto a gravel bed to feel the drag, hear grit against the car and see the tyres pick up dirt.
+- **Try a moving recovery.** Confirm a flatbed while moving. The engineer asks you to stop before announcing dispatch. A stationary request goes straight to dispatch.
+- **Check the rear views.** Inspect the GT and Fun Cup lamp housings, mirror mounts and the cage through Ironvale’s rear window. These changes use the existing material slots.
+
+## In Windows Preview 7
+
+[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.7/TrackLab-0.8-Preview-7-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8295796631) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8295799808) · [Hands-on tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330#issuecomment-8295798296)
 
 - **Take a seat in Vela and Montier.** Both single-seaters have separate helmets, articulated arms and steering wheels. Compare the road through the halo or over the aeroscreen. Switch to trackside TV and listen for engine pitch and direction changing as the car passes.
-
 - **Lay out a pit lane.** Open Road on a closed design and choose Pit lane or press J. Set entry, exit and side on the diagram, apply them together and try the lane with F5. The lane has its own grip and follows the road in 3D. A test lap through it stays untimed.
 - **Read the dashboard.** Cycle C or RB to cockpit in the GT, Fun Cup, Kessel, Ironvale or Boreal. Speed, gear, shift lights and engine revs sit in a fixed instrument housing behind the wheel.
 - **Listen under braking.** The eight engine families now match revs on downshifts. The GT blends in [Joseph Sardin’s CC0 recording](docs/Unreal-Audio.md) near idle. In rain, listen for a soft rubber sound when the wiper changes direction.
 
-## In Windows Preview 6
-
-[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.6/TrackLab-0.8-Preview-6-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8295116264) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8295117973) · [Hands-on tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330#issuecomment-8295119360)
+## Also available since Preview 6
 
 - **Keep a custom corner width.** Open Road and adjust Width at point. Press Y or Delete on that row to use the default. B closes Road first.
 - **Watch the steering.** In the GT, Fun Cup, Kessel, Boreal and Ironvale, the driver turns the steering wheel with both hands. Try a turn in cockpit view and replay it from the chase camera. The Kessel now has a twin-fan radiator behind the cab. The Boreal has a vented rear deck and the Ironvale has a raised exhaust and tank fittings.

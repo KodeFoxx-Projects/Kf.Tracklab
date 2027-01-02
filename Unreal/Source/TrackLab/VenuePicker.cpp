@@ -83,7 +83,7 @@ void ATrackLabHUD::VenueAction(ATrackLabDrive& Run,int32 Slot)
     {
         if (!bVenueDetail) return;
         const auto& Route=Routes[Site.First+VenueLayout];
-        if (TrackLab::FTrackDocument::StockMode(Route.Id)==TrackLab::FTrackDocument::EStock::None) return;
+        if (!TrackLab::FTrackDocument::HasStock(Route.Id)) return;
         Cue(TrackLab::EMenuCue::Click);
         if (Workshop.HasUnsavedChanges()) Workshop.bOpen=true;
         else Workshop.OpenStock(Route.Id);
@@ -357,17 +357,13 @@ void ATrackLabHUD::DrawVenues(ATrackLabDrive& Run,int32 SlotBase)
             Label(FString::Printf(TEXT("%d / %d"),Step,Total),953,528,17,T.Text,95,.5f,true);
             Button(3,1009,508,111,TEXT("Next"));
         }
-        using EStock=TrackLab::FTrackDocument::EStock;
-        const auto Mode=bVenueDetail ? TrackLab::FTrackDocument::StockMode(Routes[Site.First+VenueLayout].Id) : EStock::None;
-        if (Mode!=EStock::None)
+        if (bVenueDetail && TrackLab::FTrackDocument::HasStock(Routes[Site.First+VenueLayout].Id))
         {
             const bool bDirty=Workshop.HasUnsavedChanges();
-            const bool bLocked=Mode==EStock::Inspect;
-            const TCHAR* Action=bDirty ? TEXT("Resume draft") : bLocked ? TEXT("Inspect copy") : TEXT("Edit copy");
+            const TCHAR* Action=bDirty ? TEXT("Resume draft") : TEXT("Edit copy");
             const FString Title=FString(bUsingPad ? TEXT("X    ") : TEXT("E    "))+Action;
             Button(WorkshopAction,24,508,190,*Title);
             Label(bDirty ? TEXT("Save or revert your Workshop draft before opening this road.") :
-                bLocked ? TEXT("Custom pit lane protects this road from geometry edits.") :
                 TEXT("Workshop copy with original road data. Scenery is simplified."),
                 230,528,17,T.Muted,536);
         }

@@ -122,6 +122,19 @@ void Decode(const FJsonObject& Document, FTrackDesign& Design, FStringView Stock
     auto& Out = Design.Basins;
     Out.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+    Design.Rivers.Reset();
+    if (Document.TryGetArrayField(TEXT("rivers"),Items))
+        for (const auto& River:*Items)
+        {
+            bool bFirst=true;
+            for (const auto& Value:River->AsArray())
+            {
+                const auto& O=*Value->AsObject();
+                Design.Rivers.Add({{O.GetNumberField(TEXT("x")),O.GetNumberField(TEXT("y"))},
+                    O.GetNumberField(TEXT("width"))*.5,bFirst});
+                bFirst=false;
+            }
+        }
     bool bClear = true;
     if (Document.TryGetArrayField(TEXT("props"),Items))
     {
@@ -256,6 +269,120 @@ bool Occupied(const TArray<FBasin>& Water, FVector2D P, double Margin)
     return false;
 }
 
+bool FRiverField::Near(FVector2D P, double Margin) const
+{
+    if (Depth.IsEmpty()) return false;
+    const int32 X=FMath::RoundToInt((P.X-Origin.X)/Step), Y=FMath::RoundToInt((P.Y-Origin.Y)/Step);
+    return X>=0 && Y>=0 && X<Columns && Y<Rows && Depth[Y*Columns+X]>=-Margin-.71*Step;
+}
+
+FRiverField PaintRivers(const TArray<FRiverKnot>& Knots,const AWorkshopTerrain& Site,
+    const TArray<FBasin>& Water,FVector2D Origin,int32 Grid,double Cell)
+{
+    FRiverField Field;
+    if (Knots.IsEmpty()) return Field;
+    FVector2D Low(Knots[0].P), High(Low);
+    double Target=4., StampArea=0.;
+    const FRiverKnot* Previous=nullptr;
+    for (const auto& K:Knots)
+    {
+        const double R=K.Radius+24.;
+        Low.X=FMath::Min(Low.X,K.P.X-R); Low.Y=FMath::Min(Low.Y,K.P.Y-R);
+        High.X=FMath::Max(High.X,K.P.X+R); High.Y=FMath::Max(High.Y,K.P.Y+R);
+        Target=FMath::Min(Target,K.Radius*.6);
+        if (!K.bFirst && Previous)
+        {
+            const double Width=2.*FMath::Max(K.Radius,Previous->Radius)+32.;
+            StampArea+=Width*Width*FMath::Max(4,FMath::CeilToInt((K.P-Previous->P).Size()*.25));
+        }
+        Previous=&K;
+    }
+    // Subdivide complete terrain cells, preserving both triangle diagonals.
+    // Bound a hostile or remote import without moving the editor terrain.
+    auto Lower=[&](double X){ return FMath::Clamp(FMath::FloorToInt(X/Cell),0,Grid-1); };
+    auto Upper=[&](double X){ return FMath::Clamp(FMath::CeilToInt(X/Cell),0,Grid-1); };
+    const int32 X0=Lower(Low.X-Origin.X), Y0=Lower(Low.Y-Origin.Y);
+    const int32 W=Upper(High.X-Origin.X)-X0, H=Upper(High.Y-Origin.Y)-Y0;
+    if (W<=0 || H<=0) return Field;
+    // A long, repeatedly folded channel must not force tiny texels over
+    // thousands of broad strokes. Reduce resolution for expensive imports.
+    const double Budget=std::sqrt(StampArea/900000.);
+    const int32 Desired=Budget>Target ? FMath::FloorToInt(Cell/Budget) : FMath::CeilToInt(Cell/Target);
+    const int32 N=FMath::Clamp(Desired,1,512/FMath::Max(W,H));
+    const double Step=Field.Step=Cell/N;
+    Field.Origin=Origin+FVector2D(X0,Y0)*Cell;
+    Field.Rows=H*N+1;
+    Field.Columns=W*N+1;
+    Field.Depth.Init(-1000000.f,Field.Columns*Field.Rows);
+    auto Stamp=[&](FVector2D A,FVector2D B,double R,double S,bool bRoad)
+    {
+        const FVector2D AB=B-A;
+        const double Inv=1./FMath::Max(AB.SizeSquared(),1.e-10);
+        const double Pad=FMath::Max(R,S)+2.*Step+(bRoad ? 0. : 12.);
+        const int32 X=FMath::Max(0,FMath::CeilToInt((FMath::Min(A.X,B.X)-Pad-Field.Origin.X)/Step));
+        const int32 Y=FMath::Max(0,FMath::CeilToInt((FMath::Min(A.Y,B.Y)-Pad-Field.Origin.Y)/Step));
+        const int32 EndX=FMath::Min(Field.Columns-1,FMath::FloorToInt((FMath::Max(A.X,B.X)+Pad-Field.Origin.X)/Step));
+        const int32 EndY=FMath::Min(Field.Rows-1,FMath::FloorToInt((FMath::Max(A.Y,B.Y)+Pad-Field.Origin.Y)/Step));
+        if (X>EndX || Y>EndY) return;
+        for (int32 J=Y; J<=EndY; ++J)
+        for (int32 I=X; I<=EndX; ++I)
+        {
+            const int32 K=J*Field.Columns+I;
+            auto& Depth=Field.Depth[K];
+            if (bRoad && Depth< -2.*Step) continue;
+            const FVector2D D=Field.Origin+FVector2D(I,J)*Step-A;
+            const double T=FMath::Clamp(FVector2D::DotProduct(D,AB)*Inv,0.,1.);
+            const float Inside=float(FMath::Lerp(R,S,T)-(D-AB*T).Size());
+            Depth=bRoad ? FMath::Min(Depth,-Inside) : FMath::Max(Depth,Inside);
+        }
+    };
+    // Core/Watercourse.Sample. Bound each tangent by its shorter chord.
+    auto Tangent=[&](int32 I)
+    {
+        if (Knots[I].bFirst) return Knots[I+1].P-Knots[I].P;
+        const auto A=Knots[I].P-Knots[I-1].P;
+        if (I+1==Knots.Num() || Knots[I+1].bFirst) return A;
+        const auto B=Knots[I+1].P-Knots[I].P;
+        return (A.GetSafeNormal()+B.GetSafeNormal())*(.5*FMath::Min(A.Size(),B.Size()));
+    };
+    for (int32 I=1; I<Knots.Num(); ++I)
+    {
+        const auto& A=Knots[I-1];
+        const auto& B=Knots[I];
+        if (B.bFirst) continue;
+        const auto U=Tangent(I-1), V=Tangent(I);
+        const int32 Count=FMath::Max(4,FMath::CeilToInt((A.P-B.P).Size()*.25));
+        auto From=A.P;
+        double R=A.Radius;
+        for (int32 J=1; J<=Count; ++J)
+        {
+            const double T=double(J)/Count, S=1.-T;
+            const auto To=A.P+(B.P-A.P)*(T*T*(3.-2.*T))+(U*S-V*T)*(S*T);
+            const double Radius=FMath::Lerp(A.Radius,B.Radius,T);
+            Stamp(From,To,R,Radius,false);
+            From=To;
+            R=Radius;
+        }
+    }
+    // DecorationField.Deck reserves the driving surface. Also cover this
+    // renderer's kerbs, runoff and the entire connecting pit apron.
+    auto Limit=[&](const FRacePoint& P)
+    {
+        return FMath::Max(P.HalfWidth+8.4,Site.Pit.Offset(P.DistanceM,P.HalfWidth)+5.)+.72*Step;
+    };
+    for (int32 I=1; I<Site.Path.Num(); ++I)
+    {
+        const auto& A=Site.Path[I-1];
+        const auto& B=Site.Path[I];
+        Stamp({A.X,A.Y},{B.X,B.Y},Limit(A),Limit(B),true);
+    }
+    if (!Water.IsEmpty())
+        for (int32 K=0; K<Field.Depth.Num(); ++K)
+            if (Field.Depth[K]>-Step && Occupied(Water,Field.Point(K),Step))
+                Field.Depth[K]=float(-Step);
+    return Field;
+}
+
 TArray<float> Carve(const TArray<FBasin>& Water, TArray<double>& Land, int32 Grid, double Cell, double X0, double Y0)
 {
     if (Water.IsEmpty()) return {};
@@ -351,9 +478,56 @@ FColor Tint(int32 Hex, float Fetch=1.f)
     Linear.A = Fetch;
     return Linear.ToFColor(false);
 }
+
+// Clip each painted triangle against the shore. Intersections lie on
+// the terrain itself, including on steep slopes and at edited road cuts.
+void DrawRivers(const FRiverField& Field,AWorkshopTerrain& Site,FLayer& Film)
+{
+    if (Field.Depth.IsEmpty()) return;
+    const auto& D=Field.Depth;
+    TArray<int32> Vertices;
+    Vertices.Init(INDEX_NONE,D.Num());
+    const FColor Bank=Tint(0x756849,.04f), Pool=Tint(0x27494f,.57f), Deep=Tint(0x1e3c4b,.72f);
+    auto Add=[&](FVector2D P,FColor TintColor)
+    {
+        return Film.Add(P,Site.GroundZMetres(P.X,P.Y)+.025,TintColor);
+    };
+    auto Triangle=[&](int32 A,int32 B,int32 C)
+    {
+        if (D[A]<=0.f && D[B]<=0.f && D[C]<=0.f) return;
+        int32 V[4], Count=0, Last=C;
+        for (int32 K : {A,B,C})
+        {
+            if (D[K]*D[Last]<0.f)
+            {
+                const double T=double(D[K])/(double(D[K])-D[Last]);
+                V[Count++]=Add(Field.Point(K)+(Field.Point(Last)-Field.Point(K))*T,Bank);
+            }
+            if (D[K]>=0.f)
+            {
+                auto& Vertex=Vertices[K];
+                if (Vertex==INDEX_NONE)
+                    Vertex=Add(Field.Point(K),D[K]<1.f ? Bank : D[K]<8.f ? Pool : Deep);
+                V[Count++]=Vertex;
+            }
+            Last=K;
+        }
+        Film.Indices.Append({V[0],V[1],V[2]});
+        if (Count==4) Film.Indices.Append({V[0],V[2],V[3]});
+    };
+    const int32 W=Field.Columns;
+    for (int32 Y=1; Y<Field.Rows; ++Y)
+    for (int32 X=1; X<W; ++X)
+    {
+        const int32 K=Y*W+X;
+        Triangle(K-W-1,K-1,K-W);
+        Triangle(K-W,K-1,K);
+    }
+}
 }
 
-void Draw(const TArray<FBasin>& Water, AWorkshopTerrain& Site, UProceduralMeshComponent& Mesh, double Cell)
+void Draw(const TArray<FBasin>& Water, const FRiverField& Rivers,
+          AWorkshopTerrain& Site, UProceduralMeshComponent& Mesh, double Cell)
 {
     FLayer Film, Bank;
     for (const auto& B : Water)
@@ -417,6 +591,7 @@ void Draw(const TArray<FBasin>& Water, AWorkshopTerrain& Site, UProceduralMeshCo
             }
         }
     }
+    DrawRivers(Rivers,Site,Film);
     Film.Submit(Mesh,8);
     Bank.Submit(Mesh,9);
 }

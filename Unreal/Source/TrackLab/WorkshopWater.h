@@ -28,11 +28,33 @@ struct FBasin
     double Ratio(FVector2D Point) const;
 };
 
+struct FRiverKnot
+{
+    FVector2D P;
+    double Radius;
+    bool bFirst;
+    bool operator==(const FRiverKnot&) const = default;
+};
+
+// Terrain-aligned visual coverage only. No river triangles enter tyre queries.
+struct FRiverField
+{
+    FVector2D Origin;
+    double Step = 0.;
+    int32 Columns = 0, Rows = 0;
+    TArray<float> Depth;
+    FVector2D Point(int32 K) const { return Origin+FVector2D(K%Columns,K/Columns)*Step; }
+    bool Near(FVector2D P, double Margin) const;
+};
+FRiverField PaintRivers(const TArray<FRiverKnot>& Knots,const AWorkshopTerrain& Site,
+    const TArray<FBasin>& Water,FVector2D Origin,int32 Grid,double Cell);
+
 void Decode(const FJsonObject& Document, FTrackDesign& Design, FStringView StockId);
 TArray<FBasin> Fit(const TArray<FBasin>& Source, const TArray<FRacePoint>& Road,
                    FVector2D& Low, FVector2D& High);
 TArray<float> Carve(const TArray<FBasin>& Water, TArray<double>& Land, int32 Grid, double Cell, double X0, double Y0);
 bool Occupied(const TArray<FBasin>& Water, FVector2D P, double Margin);
-void Draw(const TArray<FBasin>& Water, AWorkshopTerrain& Site, UProceduralMeshComponent& Mesh, double Cell);
+void Draw(const TArray<FBasin>& Water, const FRiverField& Rivers,
+          AWorkshopTerrain& Site, UProceduralMeshComponent& Mesh, double Cell);
 }
 }

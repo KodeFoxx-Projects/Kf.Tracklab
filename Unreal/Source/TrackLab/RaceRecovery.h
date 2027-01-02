@@ -14,6 +14,8 @@ struct FRaceRecovery
     ERecoveryStage Stage = ERecoveryStage::Driving;
     double Seconds = 0.; // local to Stage
     bool bSkip = false, bAdvised = false;
+    enum class ECall { None, Resume, Stop, Dispatch };
+    ECall Call = ECall::None;
 
     bool Committed() const { return Stage >= ERecoveryStage::Braking; }
     bool Parked() const { return Stage >= ERecoveryStage::Approach; }
@@ -25,12 +27,32 @@ struct FRaceRecovery
         return true;
     }
 
-    bool Decide(bool bAccept, bool bAllowed)
+    bool Decide(bool bAccept, bool bAllowed, double SpeedMps = 0.)
     {
         if (Stage != ERecoveryStage::Confirm) return false;
         Stage = bAccept && bAllowed ? ERecoveryStage::Braking : ERecoveryStage::Driving;
         Seconds = 0.;
+        if (Committed() && !bAdvised && SpeedMps>.15) Call = ECall::Resume;
         return Committed();
+    }
+
+    // DriverTowRadio: let the mix resume after either confirmation UI.
+    // Dispatch the truck immediately but never cut off the stop instruction.
+    ERecoveryCue Radio(ERecoveryCue Event, double VoiceLeft)
+    {
+        if (!Committed() || Event==ERecoveryCue::Cancel) return Event;
+        if (bSkip) return ERecoveryCue::Silent;
+        if (Event==ERecoveryCue::Flatbed) Call = ECall::Dispatch;
+        switch (Call)
+        {
+        case ECall::Resume: Call = ECall::Stop; return ERecoveryCue::Silent;
+        case ECall::Stop: Call = ECall::None; return ERecoveryCue::Park;
+        case ECall::Dispatch:
+            if (VoiceLeft>0.) return ERecoveryCue::Silent;
+            Call = ECall::None;
+            return ERecoveryCue::Flatbed;
+        default: return Event;
+        }
     }
 
     void Skip()

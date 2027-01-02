@@ -116,12 +116,15 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     C.Cabin = bCabin ? 1. : 0.;
     C.Gain = Unit(Level);
     C.Speed = Unit(Car.SpeedMps / 65.);
+    // The tyre and road controls saturate earlier than airflow on the straight.
+    C.FlowSpeed = float(std::clamp(Car.SpeedMps/85.,0.,1.2));
     for (int32 S = 0; S < 2; ++S) C.Scrape[S] = std::sqrt(Unit(Car.ScrapeW[S] / 70000.));
     const double Rolling = Unit(Car.SpeedMps / 12.);
     // Match TrackAudio.SprayLevel. Loose surfaces have their own contact noise.
     const double Pace = Unit((Car.SpeedMps-3.)/53.);
     const double Spray = Pace*Pace*(3.-2.*Pace);
     double Effort = 0.;
+    double ScrubLevel[2]{}, ScrubTone[2]{};
     for (int32 I = 0; I < 4; ++I)
     {
         const auto& W = Car.Wheels[I];
@@ -149,6 +152,11 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         if (W.LoadN <= 0.) continue;
         Effort += std::abs(W.DriveN);
         const double Weight = Unit(4. * W.LoadN / (Car.Spec.MassKg * 9.81));
+        if (Weight>.01)
+        {
+            C.Supported |= uint8(1u<<I);
+            if (W.Surface==ERaceSurface::Gravel) C.GravelLoad[I] = uint8(255.*Weight+.5);
+        }
         const double Slip = std::hypot(W.SlipAngleRad, W.SlipRatio);
         const double Sliding = Unit((Slip - .065) * 5.) * Unit(std::max(Car.SpeedMps, std::abs(W.RimMps)) / 6.);
         const double Scrub = Weight * Sliding * (bPaved ? 1. : .14) * (1. - .6 * W.Wetness);
@@ -166,7 +174,21 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
                 (bPaved ? 1. : .14) * (1. - .6 * W.Wetness) : Scrub;
             C.Locked[S] = std::max(C.Locked[S], Rasp);
         }
-        else C.Skid[S] = std::max(C.Skid[S], Scrub);
+        else if (Scrub>0. && W.GripN>0.)
+        {
+            // The tyres share a stereo side. Weight the pitch by loaded
+            // contact so an unloaded inside wheel cannot voice the axle.
+            const double Use = Unit(std::hypot(W.LongitudinalN,W.LateralN)/W.GripN);
+            const double Ring = Scrub * Unit((Use-.50)*2.5);
+            const double LongSlip = W.SlipRatio*(W.RimMps<0. ? -1. : 1.);
+            const double Spin = Unit((LongSlip-.16)/.70);
+            const double Brake = Unit((-LongSlip-.26)/.70);
+            const double Corner = Unit((std::abs(W.SlipAngleRad)-.035)/.165);
+            const double Tone = (I<2 ? 1.06 : .93) + .10*Spin + .06*Corner - .16*Brake - .09*W.Wetness;
+            ScrubLevel[S] += Ring;
+            ScrubTone[S] += Ring * Tone * (bPaved ? 1. : .78);
+            C.Skid[S] = std::max(C.Skid[S], Ring);
+        }
         const double Roll = bLocked ? 0. : Weight * Rolling * Unit(std::abs(W.RimMps) / 5.);
         // Only a retained, turning hub dissipates rotor power. Use the
         // stronger corner on each side so one rub never doubles in level.
@@ -213,6 +235,11 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         case ERaceSurface::Asphalt: break;
         }
     }
+    const double Size = Car.Chassis==ERaceModel::Ridgeback ? .68 : Car.Chassis==ERaceModel::Ironvale ? .78 :
+                        Car.Chassis==ERaceModel::Apex ? .89 : Car.Chassis==ERaceModel::Clio ? 1.10 :
+                        Car.Chassis==ERaceModel::Vela ? 1.05 : 1.;
+    for (int32 S=0; S<2; ++S)
+        if (ScrubLevel[S]>0.) C.ScrubPitch[S] = float(Size*ScrubTone[S]/ScrubLevel[S]);
     C.Load = Unit(Effort / std::min(Car.Spec.DriveN, Car.Spec.PowerW / std::max(Car.SpeedMps, 1.)));
     return C;
 }
@@ -231,6 +258,7 @@ void FStrikes::Add(const FRaceImpact& Impact)
     // rolled steel. Pit wall and range perimeter use the hard wall response.
     const bool bTyres = !Impact.bVehicle && Impact.BarrierId == 1;
     const bool bRail = !Impact.bVehicle && Impact.BarrierId >= 1000 && Impact.BarrierId < FRaceSafety::PitWall;
+    if (bRail) RailMask |= uint8(1u<<S);
     const double Body = bTyres ? .70 : bRail ? .82 : Impact.bVehicle ? .90 : 1.;
     const double Thud = Strength * Body * (1. - .66 * Glancing);
     const double Edge = std::sqrt(Unit(Impact.PeakLoadN / 180000.)) * Strength;
@@ -247,6 +275,7 @@ void FStrikes::MergeContact(const FStrikes& Other)
 {
     // One callback may span multiple captured frames. Preserve simultaneous
     // contacts on both sides without copying the live radio cue.
+    RailMask |= Other.RailMask;
     for (int32 S=0; S<2; ++S)
     {
         Hit[S] = std::max(Hit[S],Other.Hit[S]);
@@ -299,6 +328,30 @@ double FGenerator::FResonance::Step(double Excitation, double Pitch, double Damp
     Velocity += Pitch * (Excitation - Displacement - Damping * Velocity);
     Displacement += Pitch * Velocity;
     return Displacement;
+}
+
+void FGenerator::FMetalRing::Strike(double Strength, bool bSteel)
+{
+    if (Strength<=0.) return;
+    if (!Left || bRail!=bSteel) *this = {};
+    bRail = bSteel;
+    Left = Rate*2;
+    // Keep repeated contacts on one rail in phase. Bound the kick when
+    // adjoining barrier sections take load in quick succession.
+    Bass.Velocity = std::min(.14,Bass.Velocity + .088*Strength);
+    Mid.Velocity = std::min(.11,Mid.Velocity + .071*Strength);
+    High.Velocity = std::min(.08,High.Velocity + .045*Strength);
+}
+
+double FGenerator::FMetalRing::Step()
+{
+    if (!Left) return 0.;
+    --Left;
+    // CollisionSynth.Strike: 184/327/963 Hz on the rail, 211/577/1011 Hz
+    // with shorter decay on a vehicle. Pitch is 2*sin(pi*Hz/48000).
+    return bRail ?
+        Bass.Step(0.,.024085,.0094) + Mid.Step(0.,.042801,.0053) + High.Step(0.,.125974,.0018) :
+        Bass.Step(0.,.027619,.0302) + Mid.Step(0.,.075512,.0110) + High.Step(0.,.13224,.0063);
 }
 
 void FGenerator::FDebrisSound::Trigger(const FStrikes& Events, int32 S)
@@ -391,6 +444,59 @@ void FGenerator::FBladeFlex::Follow(const FControls& T)
     }
 }
 
+// GravelAudio.cs: a short arch strike on entry, smaller stones as
+// loaded tyres cover ground and a quieter last scatter on exit.
+void FGenerator::FScatter::Follow(const FControls& T, int32 S)
+{
+    const double SpeedMps = 85.*T.FlowSpeed;
+    if (T.Gain<=0. || SpeedMps<1.)
+    {
+        LastWheels = LastSupport = 0;
+        GapM = 3.;
+        Exit = StepM = 0.;
+        return;
+    }
+    const uint8 Wheels = uint8((T.GravelLoad[S] ? 1u<<S : 0u) | (T.GravelLoad[S+2] ? 4u<<S : 0u));
+    const double Fraction = (T.GravelLoad[S]+T.GravelLoad[S+2])/510.;
+    // A cold start or seek has no previous support. A wheel must stay
+    // loaded across the boundary, so lift-off and part loss stay silent.
+    if (!Wheels && (LastWheels & T.Supported)) Exit = .50*Strength;
+    Strength = (.42+.58*Unit(SpeedMps/38.))*std::sqrt(Fraction);
+    if (!LastWheels && (Wheels & LastSupport)) Throw(Strength);
+    if (!Wheels) GapM = 3.;
+    else Exit = 0.;
+    StepM = SpeedMps*Fraction/Rate;
+    LastWheels = Wheels;
+    LastSupport = T.Supported;
+}
+
+void FGenerator::FScatter::Throw(double Force)
+{
+    if (Left>0) return;
+    ++Sequence;
+    const double Variety = ((Sequence*59u)%97u)/96.;
+    GapM = 2.6+.073*((Sequence*43u)%67u);
+    Pitch = .105+.13*Variety;
+    Level = Force*(.85+.25*Variety);
+    Left = Rate*77/1000;
+    Liner = {};
+}
+
+double FGenerator::FScatter::Step(double Noise, double Grit)
+{
+    if (StepM>0.) GapM -= StepM;
+    if (Left<=0 && Exit>0.) { Throw(Exit); Exit = 0.; }
+    if (Left<=0 && StepM>0. && GapM<=0.) Throw(.48*Strength);
+    if (Left<=0) return 0.;
+    constexpr int32 Duration = Rate*77/1000;
+    const double Tail = double(Left)/Duration;
+    // A hard knock followed by smaller stones rattling against the liner.
+    const int32 Age = Duration-Left--;
+    const double Knock = Age==0 ? 3.1 : Age==int32(3200.*Pitch) ? 1.35 : 0.;
+    const double Arch = Liner.Step(Knock+.53*Grit,Pitch,.085);
+    return Level*Tail*Tail*(1.12*Arch+.32*Grit+.031*Noise);
+}
+
 double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, double Low, double Mid)
 {
     // Continuous controls follow the current pose. No queued gun burst
@@ -423,6 +529,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     if (Rpm == 0.)
     {
         Rpm = T.Rpm;
+        Manifold = T.Load;
         Doppler = T.Tripod.Pitch;
         for (int32 S=0; S<2; ++S) Reception[S] = T.Tripod.Level[S];
     }
@@ -456,12 +563,14 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     for (int32 S = 0; S < 2; ++S)
     {
         auto& C = Side[S];
+        C.Scatter.Follow(T,S);
         if (T.Gain <= 0.) continue;
         C.Hit = Unit(C.Hit + Events.Hit[S]);
         C.Pieces.Trigger(Events, S);
         C.Graze = Unit(C.Graze + Events.Graze[S]);
         C.Attack = Unit(C.Attack + Events.Attack[S]);
         C.Metal = Unit(C.Metal + Events.Metal[S]);
+        C.MetalRing.Strike(Events.Metal[S], (Events.RailMask & (1u<<S))!=0);
     }
     constexpr double Cycle = 6.283185307179586;
     for (int32 I = 0; I < Frames; ++I)
@@ -478,6 +587,8 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Rpm += .0013 * (T.Rpm + (Lift>0. ? Redline*std::min(Lift,1.-T.Rev) : 0.) - Rpm);
         Load += .001 * (T.Load - Load);
         Speed += .001 * (T.Speed - Speed);
+        FlowSpeed += .0004 * (T.FlowSpeed - FlowSpeed);
+        const double WindLevel = FlowSpeed*(.07+.315*FlowSpeed);
         Cabin += .001 * (T.Cabin - Cabin);
         Rain += .0002 * (T.Rain - Rain);
         Shift *= .9994;
@@ -509,20 +620,42 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         const bool bFour = T.Cylinders == 4;
         const double Bank = std::sin(.5 * T.Cylinders * Phase);
         const double Crank = std::sin(2. * Phase);
-        const double Fire = Phase * T.Cylinders + .13 * std::sin(Phase)
+        // Pick the next charge between firing peaks. Sample the engine
+        // stream once per event so callback size cannot change the rhythm.
+        const double Angle = Phase * T.Cylinders;
+        const int32 Slot = int32(Angle/Cycle+.5);
+        const int32 NextSlot = Slot==T.Cylinders ? 0 : Slot;
+        if (NextSlot!=FiringSlot)
+        {
+            FiringSlot = NextSlot;
+            PressureTarget = Air;
+        }
+        Charge += .12 * (PressureTarget - Charge);
+        Manifold += .00014 * (T.Load - Manifold);
+        const double Running = Unit((Rpm-1050.)/850.);
+        const double Opening = Running * std::max(0.,Load-Manifold);
+        const double Coast = Running * (1.-Unit(3.*Load)) * Unit(4.*Speed);
+        const double Variation = Running * Charge;
+        const double HalfOrder = std::sin(Phase);
+        const double Fire = Angle + .13 * HalfOrder + (.26+.09*Coast)*Variation
                           + (bFour ? .05 : .33) * Bank + .16 * Crank + 1.8 * Flutter;
         // The closed throttle softens the note and lets the uneven pulses through.
         const double Overrun = (1. - Load) * Speed;
         const double Pressure = 1. + .22 * Bank + .16 * Crank + .65 * Breath
-                              + (1.8 + 5. * Overrun) * Flutter;
+                              + (1.8 + 5. * Overrun) * Flutter
+                              + (.53+.33*Coast)*Variation - .17*Running;
         // A steep leading edge excites the exhaust and intake chambers.
         // Narrower pulses sharpen under load. Limit bandwidth at high revs.
         const double Shape = 4. + 5. * Load - 2. * T.Rev;
         const double Wave = std::sin(Fire);
-        const double Combustion = Pressure * (3.35 + Load) * Wave / (1. + Shape * (1. - std::cos(Fire)));
+        const double Combustion = std::max(.0,Pressure) * (3.35 + Load) * Wave / (1. + Shape * (1. - std::cos(Fire)));
         Pipe.Step(Combustion, bFour ? .038 : bSix ? .019 : .029, .58);
-        Intake.Step(Combustion + Breath * (1.1 + Load + 3. * Overrun), bFour ? .138 : bSix ? .076 : .109, .26);
-        const double Exhaust = .69 * Combustion + .44 * Pipe.Velocity + .25 * Intake.Velocity
+        // An opening throttle briefly brings out the intake before revs rise.
+        Intake.Step(Combustion + Breath * (1.1 + Load + 3. * Overrun + 1.15*Running + 4.*Opening),
+                    bFour ? .138 : bSix ? .076 : .109, .26);
+        const double Exhaust = (.69-.15*Running)*Combustion + (.44+.17*Running)*Pipe.Velocity
+                             + (.25+.29*Opening)*Intake.Velocity
+                             + Running*(.22*HalfOrder + .10*Crank)
                              + .23 * Crank + .17 * Bank + .36 * Flutter;
         double Engine = Exhaust * (.109 + .18 * Load + .058 * T.Rev - .044 * Overrun + .48 * Lift) * (1. - .68 * Shift)
                             + .015 * T.Rev * std::sin(22. * Phase);
@@ -550,8 +683,11 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             const double Noise = Seed / 2147483648. - 1.;
             C.Low += .014 * (Noise - C.Low);
             C.Mid += .21 * (Noise - C.Mid);
-            // Noise through a moving bandpass, excited by sliding tyres on this side.
-            const double Freq = .104 + .039 * C.Skid + .011 * C.Low + .004 * S;
+            // A shallow, irregular pitch drift on sustained slides. Use the
+            // existing stereo noise to keep the cue independent of buffer size.
+            C.TyrePitch += .0008 * (T.ScrubPitch[S] - C.TyrePitch);
+            const double Drift = C.Skid * std::clamp(2.4*C.Gust,-.05,.05);
+            const double Freq = (.104 + .039 * C.Skid + .011 * C.Low + .004 * S) * (C.TyrePitch+Drift);
             C.Band += Freq * (Noise - C.Squeal - .115 * C.Band);
             C.Squeal += Freq * C.Band;
             // Sparse grit against the wheel well, broad grass rustle, and a
@@ -570,6 +706,12 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             // Track each side separately. Only the rising edge adds energy.
             C.Wake += .00015 * (C.Water - C.Wake);
             const double Splash = std::max(0., C.Water - C.Wake);
+            // TrackAudio.Wind used a short loop. Shape the existing stereo
+            // noise instead, with slow fluctuations and a rising cutoff.
+            C.Gust += .00036 * (C.Low - C.Gust);
+            C.AirBand += (.039+.038*FlowSpeed) * (Noise - C.AirBand);
+            const double Wind = WindLevel * std::clamp(.84+11.*C.Gust,.55,1.15) *
+                (1.14*(C.AirBand-C.Low)+.20*(C.Mid-C.AirBand));
             const double Road = .165 * C.Skid * C.Band + C.Locked * (.73 * C.Low + .32 * C.Mid + .036 * C.Band)
                               + C.Grass * (.75 * C.Low + .21 * C.Mid + .028 * Noise)
                               + C.Gravel * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
@@ -593,13 +735,17 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             const double Rasp = std::max(C.Graze, C.Scrape);
             C.Grind += .002 * (T.Grind[S] - C.Grind);
             C.Plough += .002 * (T.Plough[S] - C.Plough);
+            // A scraping chassis and the rail do not follow the pitch of
+            // a sliding tyre, even on the same side of the car.
+            if (Rasp>.00001 || C.Grind>.00001) C.Friction.Step(Noise,.104+.004*S,.115);
+            else C.Friction = {};
             // Dry pavement throws short, bright ticks over a continuous rasp.
             // Soft ground displaces grit without exciting the metal resonance.
             const double Spark = std::abs(Noise) > .99975 ? T.Sparks[S] * Noise : 0.;
             const double Pitch = .49 + .045 * S;
             C.RingVelocity += Pitch * (Spark - C.Ring - .035 * C.RingVelocity);
             C.Ring += Pitch * C.RingVelocity;
-            const double Floor = C.Grind * (.46 * C.Low + .16 * C.Mid + .08 * (Noise - C.Mid) + .09 * C.Band)
+            const double Floor = C.Grind * (.46 * C.Low + .16 * C.Mid + .08 * (Noise - C.Mid) + .09 * C.Friction.Velocity)
                                + .42 * C.Ring + C.Plough * (.77 * C.Low + .13 * C.Mid + .32 * C.Stone);
             // Eccentric rotor contact sweeps past the pad once per turn.
             // Independent of the tyre patch, floor scrape and one-shot debris.
@@ -620,16 +766,16 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                 }
             }
             const double Contact = Rub + C.Hit * (4.1 * C.Low + .48 * C.Mid)
-                                 + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
+                                 + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Friction.Displacement)
                                  + C.Attack * (.38 * Noise + .32 * C.Mid)
-                                 + C.Metal * (.21 * C.Band + .31 * (C.Mid - C.Low))
+                                 + C.MetalRing.Step() + .31 * C.Metal * (C.Mid - C.Low)
                                  + C.Pieces.Step(Noise, C.Low, C.Mid, S);
             C.Attack *= .9987;
             C.Metal *= .99986;
             C.Hit *= .99979;
             C.Graze *= .99991;
             const double Mix = Engine + (.21 * Load + .05 * Speed) * C.Mid + .97 * Shift * C.Low + Road + Tread
-                             + Patter + Blade + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
+                             + C.Scatter.Step(Noise,Grit) + Wind + Patter + Blade + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Vehicle = Mix + Cabin * (.81 * C.Cabin - Mix);
             // Rain at the microphone and the engineer stay close as the car recedes.

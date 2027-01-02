@@ -206,15 +206,15 @@ FVector2D XY(const FTrackKnot& P) { return {P.X,P.Y}; }
 
 // A clicked shoulder includes crossfall and kerb height. Read the centre
 // of that station instead, then remove the Workshop's terrain datum.
-void InheritRoad(const AWorkshopTerrain& Venue, double Width, FTrackKnot& P)
+void InheritRoad(const AWorkshopTerrain& Venue, const FTrackDesign& D, FTrackKnot& P)
 {
     if (Venue.Path.Num()<2) return;
     const auto Road = Venue.Sample(Venue.Project(P.X,P.Y).DistanceM);
-    const double Rise = Road.Z-WorkshopHeight(Road.X,Road.Y);
+    const double Rise = Road.Z-D.TerrainBase(Road.X,Road.Y);
     // Linear interpolation of a sampled hill can differ by a millimetre.
     P.Elevation = std::abs(Rise)<.002 ? 0. : FMath::Clamp(Rise,-10000.,10000.);
     P.Banking = FMath::Clamp(FMath::RadiansToDegrees(Road.BankRad),-31.,31.);
-    P.Width = FMath::IsNearlyEqual(2.*Road.HalfWidth,Width) ? 0. : FMath::Clamp(2.*Road.HalfWidth,1.,100.);
+    P.Width = FMath::IsNearlyEqual(2.*Road.HalfWidth,D.Width) ? 0. : FMath::Clamp(2.*Road.HalfWidth,1.,100.);
 }
 
 void Pin(const FPaint& Paint, FVector2D P, float Radius, FLinearColor Colour)
@@ -351,9 +351,7 @@ void FTrackWorkshop::OpenStock(const TCHAR* RouteId)
     bOpen = true;
     if (!Document.OpenStock(RouteId)) { Report(false); return; }
     ResetView();
-    Report(true, FTrackDocument::StockMode(RouteId)==FTrackDocument::EStock::Inspect ?
-        TEXT("Custom pit lane locks road edits. Save makes a copy.") :
-        TEXT("Road copy. Save keeps the original scenery data."));
+    Report(true, TEXT("Road copy. Save keeps the original scenery data."));
 }
 
 void FTrackWorkshop::ResetView()
@@ -550,7 +548,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
                 P.Banking = (A.Banking+B.Banking)*.5;
                 P.Radius = 0.;
                 P.Kerb = ETrackKerb::Auto;
-                if (Venue.IsValid()) InheritRoad(*Venue.Get(),D.Width,P);
+                if (Venue.IsValid()) InheritRoad(*Venue.Get(),D,P);
             }
             else P.X += 80.;
         }
@@ -807,7 +805,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         if (Venue->Handles.Num()==D.Points.Num())
             if (const auto* P=Venue->Apex(I)) return FVector(P->X,P->Y,P->Z);
         const auto& K=D.Points[I];
-        return FVector(K.X,K.Y,WorkshopHeight(K.X,K.Y)+K.Elevation);
+        return FVector(K.X,K.Y,D.TerrainBase(K.X,K.Y)+K.Elevation);
     };
     const auto TurnAt = [&](int32 I)
     {
@@ -825,7 +823,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         {
             const FVector Hit = Ray + Axis*((GroundZ-Ray.Z)/Axis.Z);
             P = FVector2D(Hit.X,Hit.Y);
-            GroundZ = WorkshopHeight(P.X,P.Y)+Rise;
+            GroundZ = D.TerrainBase(P.X,P.Y)+Rise;
         }
         return P;
     };
@@ -914,7 +912,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 for (int Pass=0; Pass<3; ++Pass)
                 {
                     Hit = Venue->Project(Spot.X,Spot.Y);
-                    if (Pass<2) Spot=Ground(Hit.Z-WorkshopHeight(Spot.X,Spot.Y));
+                    if (Pass<2) Spot=Ground(Hit.Z-D.TerrainBase(Spot.X,Spot.Y));
                 }
                 // Distance to the fitted road, never its tangent extended past a bend.
                 const auto Mid=Venue->Sample(Hit.DistanceM);
@@ -984,7 +982,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                         const auto Mid=Venue->Sample(Hit.DistanceM);
                         Added.X=Mid.X;
                         Added.Y=Mid.Y;
-                        InheritRoad(*Venue.Get(),D.Width,Added);
+                        InheritRoad(*Venue.Get(),D,Added);
                     }
                     else
                     {
@@ -1098,7 +1096,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     const double Span = ViewWidth/Zoom;
     const FRotator Rotation(bTilt ? -51. : -90.,-90.,0.);
-    const FVector Aim = Origin+FVector(Centre.X+Span*87./W,Centre.Y+Span*12./W,WorkshopHeight(Centre.X,Centre.Y))*100.;
+    const FVector Aim = Origin+FVector(Centre.X+Span*87./W,Centre.Y+Span*12./W,D.TerrainBase(Centre.X,Centre.Y))*100.;
     // The tight flyover lens used to put the plan camera over a kilometre
     // above a short loop. Keep the same ground span with less air in view.
     auto* MapLens = Camera->GetCameraComponent();
@@ -1130,7 +1128,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         FTrackKnot Anchor;
         Anchor.X=std::round(Centre.X/Pitch)*Pitch;
         Anchor.Y=std::round(Centre.Y/Pitch)*Pitch;
-        const FVector2D Zero = Mark({Anchor.X,Anchor.Y,WorkshopHeight(Anchor.X,Anchor.Y)});
+        const FVector2D Zero = Mark({Anchor.X,Anchor.Y,D.TerrainBase(Anchor.X,Anchor.Y)});
         const double Spacing = Pitch*W/Span;
         // The canvas line primitive ignores opacity. Translucent strips keep
         // road markings visible through the grid at every viewport scale.
@@ -1579,7 +1577,13 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 (FVector2D(Path[I].X,Path[I].Y)-Bounds.GetCenter())*Scale;
         };
         const int32 End=Path.Num()-1, Skip=FMath::Max(1,End/350);
-        for (int32 I=0; I<End; I+=Skip) Paint.Line(AtPoint(I),AtPoint(FMath::Min(End,I+Skip)),T.Muted,2.f);
+        auto Underpass=[&](int32 Span) { return Venue->RunoffSections.Contains(Venue->Sections[Starts[Span]]); };
+        const bool bWasUnderpass=Underpass(OldSection);
+        for (int32 I=0; I<End; I+=Skip)
+        {
+            const bool bMarked=Venue->RunoffSections.Contains(Venue->Sections[I]);
+            Paint.Line(AtPoint(I),AtPoint(FMath::Min(End,I+Skip)),bMarked ? T.Highlight : T.Muted,bMarked ? 4.f : 2.f);
+        }
         if (Click && Course.Has(MX,MY))
         {
             double Best=1.e30;
@@ -1603,9 +1607,17 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Paint.Label(TEXT("Travel up    /    Left     Centre     Right"),Sample.Centre(),Y+289,16,T.Muted,Sample.W,.5f);
 
         const bool Override = Knot.Paving!=ERoadFinish::Auto;
+        const bool bUnderpass=Underpass(Section);
+        const int32 ApplyRow=bUnderpass ? 4 : 3;
+        // Changing sections never converts a focused setting into an Apply action.
+        if (Section!=OldSection)
+        {
+            if (OldRow==(bWasUnderpass ? 4 : 3)) SurfaceRow=ApplyRow;
+            else if ((OldRow==3 && !bUnderpass) || (OldRow==2 && !Override)) SurfaceRow=1;
+        }
         if (bModal && Vertical)
         {
-            SurfaceRow=(SurfaceRow+Vertical+4)%4;
+            SurfaceRow=(SurfaceRow+Vertical+ApplyRow+1)%(ApplyRow+1);
             if (!Override && SurfaceRow==2) SurfaceRow=Vertical>0 ? 3 : 1;
         }
         const int32 Nav=bModal ? Horizontal : 0;
@@ -1618,18 +1630,19 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             SurfaceRow=2;
             Refresh=true;
         }
-        for (int32 Row=0; Row<3; ++Row)
+        for (int32 Row=0; Row<ApplyRow; ++Row)
         {
-            const float Top=Y+315+Row*62;
-            Paint.Label(Row==0 ? TEXT("Whole circuit") : Row==1 ? TEXT("This section") : TEXT("Strip"),
+            const float Top=Y+(bUnderpass ? 307+Row*49 : 315+Row*62);
+            Paint.Label(Row==0 ? TEXT("Whole circuit") : Row==1 ? TEXT("This section") : Row==2 ? TEXT("Strip") : TEXT("Runoff"),
                         X+28,Top+21,18,SurfaceRow==Row ? T.Highlight : T.Text,143);
             if (Row==2 && Knot.Paving==ERoadFinish::Auto)
             {
                 Paint.Label(TEXT("Choose a section finish to apply a strip."),X+180,Top+21,17,T.Muted,640);
                 continue;
             }
-            const int32 N=Row==2 ? 4 : 6;
-            int32 Current=Row==0 ? int32(Draft.Paving) : Row==1 ? int32(Knot.Paving) : int32(Knot.Strip);
+            const int32 N=Row==2 ? 4 : Row==3 ? 3 : 6;
+            const int32 Current=Row==0 ? int32(Draft.Paving) : Row==1 ? int32(Knot.Paving) :
+                Row==2 ? int32(Knot.Strip) : int32(Knot.Runoff);
             const float Cell=678.f/N;
             int32 New=Current;
             if (SurfaceRow==Row && Nav) New=(Current+Nav+N)%N;
@@ -1638,7 +1651,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 const FBox2 R{X+180+I*Cell,Top,Cell-6,42};
                 if (Click && R.Has(MX,MY)) { SurfaceRow=Row; New=I; }
                 const TCHAR* Strips[]={TEXT("Full width"),TEXT("Left"),TEXT("Centre"),TEXT("Right")};
-                const TCHAR* Title=Row==2 ? Strips[I] : Row==1 && !I ? TEXT("Inherit") : FinishLabels[I];
+                const TCHAR* Runoff[]={TEXT("Auto"),TEXT("Paved"),TEXT("Gravel")};
+                const TCHAR* Title=Row==3 ? Runoff[I] : Row==2 ? Strips[I] :
+                    Row==1 && !I ? TEXT("Inherit") : FinishLabels[I];
                 Paint.Button(R,Title,SurfaceRow==Row && New==I,New==I);
             }
             if (Current!=New)
@@ -1646,25 +1661,29 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
                 Play(EMenuCue::Click);
                 if (Row==0) Draft.Paving=ERoadFinish(New);
                 else if (Row==2) Knot.Strip=ERoadStrip(New);
+                else if (Row==3) Knot.Runoff=ETrackRunoff(New);
                 else
                 {
                     Knot.Paving=ERoadFinish(New);
                     if (!New) Knot.Strip=ERoadStrip::Full;
                 }
-                Refresh=true;
+                if (Row!=3) Refresh=true;
             }
         }
-        if (SurfaceRow==3) SurfaceAction=(SurfaceAction+Nav+4)%4;
+        if (SurfaceRow==ApplyRow) SurfaceAction=(SurfaceAction+Nav+4)%4;
         const TCHAR* Buttons[]={TEXT("Shuffle repairs"),TEXT("Shuffle look"),TEXT("Cancel"),TEXT("Apply")};
         Paint.Flat({X+28,Y+502,824,1},T.Divider);
-        Paint.Label(TEXT("Repairs move wet-grip patches. Look only changes the finish."),X+28,Y+527,16,T.Muted,820);
+        const TCHAR* Hint=bUnderpass ? TEXT("Underpass runoff affects both sides. Gravel tapers to pavement under the bridge.") :
+            !Venue->RunoffSections.IsEmpty() ? TEXT("Select a highlighted approach to edit underpass runoff. Other bends use Auto.") :
+            TEXT("Repairs move wet-grip patches. Look only changes the finish.");
+        Paint.Label(Hint,X+28,Y+527,16,T.Muted,820);
         for (int32 I=0; I<4; ++I)
         {
             const FBox2 R{X+28+I*210,Y+549,194,44};
-            const bool Focused=SurfaceRow==3 && SurfaceAction==I;
+            const bool Focused=SurfaceRow==ApplyRow && SurfaceAction==I;
             Paint.Button(R,Buttons[I],Focused,I==3);
             if (!(Click && R.Has(MX,MY)) && !(Choose && Focused)) continue;
-            SurfaceRow=3;
+            SurfaceRow=ApplyRow;
             SurfaceAction=I;
             if (I==0) ++Draft.PatchSeed;
             if (I==1) ++Draft.DressingSeed;
@@ -1683,7 +1702,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Play(EMenuCue::Click);
             Refresh=true;
         }
-        if (Choose && SurfaceRow!=3)
+        if (Choose && SurfaceRow!=ApplyRow)
         {
             ++SurfaceRow;
             if (SurfaceRow==2 && Knot.Paving==ERoadFinish::Auto) ++SurfaceRow;

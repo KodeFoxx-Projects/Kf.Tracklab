@@ -348,21 +348,69 @@ def _gt_build_body():
             line('GT | Projector ring',[optic(t+.027*cos(2*pi*q),.519+.111*sin(2*pi*q),.012)
                                         for q in seq(22)[:-1]],.0033,alloy,True)
             line('GT | Projector element',[optic(t+q,.512,.013) for q in (-.009,.009)],.005,lamp)
-        # Tapered wing mirrors and inset reflecting faces.
-        for x,y,z in ((.491,.781,.718),(.515,.786,.72)):
-            line('GT | Mirror stanchion',route([(x,side*y,z),(x-.013,side*.85,.775),
-                  (x-.035,side*.944,.854)]),.018,carbon)
-        def mirror_ring(x,y,z,sy,sz):
-            return [(x,side*(y+sy*cos(q*2*pi)),z+sz*sin(q*2*pi)+.005*cos(q*2*pi)) for q in seq(49)]
-        rings = route([(.404,.986,.88,.084,.043),(.411,.986,.88,.096,.051),
-                       (.449,.986,.88,.102,.056),(.51,.98,.882,.086,.044),
-                       (.55,.965,.879,.048,.025),(.563,.961,.878,.001,.001)],9)
+        # Bolted lower rear quarterlight and its turned-over seal.
+        def reveal(u,v,d):
+            return side_glass(u,v)+Vector((0.,side*d,0.))
+        grid('GT | Window retainer',[[reveal(.144+.79*t,v,d) for v,d in
+             ((.075,.001),(.085,.007),(.121,.007),(.131,.002))]
+             for t in seq(48)],carbon,side>0)
+        line('GT | Upper window edge',[reveal(.169+.74*t,.882,.002)
+             for t in seq(52)],.004,rubber)
+        for u in (.187,.251,.303,.368,.517,.717,.807,.871):
+            at = reveal(u,.107,.006)
+            grid('GT | Flush retainer stud',[[at+Vector((r*cos(2*pi*q),side*h,r*sin(2*pi*q)))
+                 for q in seq(8)] for h,r in ((-.002,.005),(.002,.005),(.0028,.0032),(.003,.0001))],
+                 alloy,side<0)
+
+        # A cast socket is seated on the shoulder. The elliptical stanchion
+        # and the swivel are in the same flex group as the pod on impact.
+        def mount(x,y,z,rx,ry):
+            return [(x+rx*cos(q*2*pi),side*(y+ry*sin(q*2*pi)),z) for q in seq(24)]
+        grid('GT | Mirror stanchion base',[mount(*r) for r in (
+            (.506,.792,.708,.062,.047),(.506,.792,.738,.058,.043),
+            (.506,.792,.749,.049,.034),(.506,.792,.753,.037,.025))],rubber,side>0)
+        grid('GT | Mirror stanchion',[mount(*r) for r in route([
+            (.506,.792,.747,.037,.025),(.505,.802,.758,.033,.024),
+            (.501,.843,.778,.024,.021),(.485,.902,.797,.022,.024),
+            (.47,.942,.813,.023,.022),(.466,.943,.829,.021,.022)],5)],carbon,side>0)
+        grid('GT | Mirror stanchion pivot',[mount(.466,.943,z,r,r) for z,r in
+            ((.814,.022),(.817,.024),(.822,.024),(.825,.022))],alloy,side>0)
+        grid('GT | Mirror stanchion seat',[mount(.466,.943,z,r,r) for z,r in
+            ((.822,.022),(.826,.032),(.837,.037),(.851,.03))],rubber,side>0)
+        def mirror_ring(x,y,z,w,h,rake):
+            ring=[]
+            for q in seq(40):
+                u,v = cos(q*2*pi),sin(q*2*pi)
+                a = w*u*(1.+.14*v*v)
+                b = h*v*(1.+.23*u*u)*(1.-.086*u)
+                ring.append((x-rake*a,side*(y+a),z+b+.061*a))
+            return ring
+        rings = route([(.411,.986,.88,.089,.045,.36),(.416,.986,.88,.098,.052,.34),
+                       (.437,.986,.881,.102,.056,.285),(.468,.983,.882,.099,.056,.199),
+                       (.509,.98,.882,.084,.044,.126),(.55,.965,.879,.048,.025,.052),
+                       (.562,.961,.878,.007,.004,.0),(.5622,.961,.878,.0002,.0002,.0)],5)
         grid('GT | Aerodynamic mirror pod',[mirror_ring(*r) for r in rings],paint,side>0)
-        grid('GT | Convex mirror',[mirror_ring(.402+.002*t,.986,.88,.084*t,.043*t)
-                                    for t in seq(11)],alloy,side>0)
-        line('GT | Mirror trim',mirror_ring(.405,.986,.88,.084,.043)[:-1],.004,rubber,True)
-        line('GT | Mirror ribbon',[(.418+.116*t,side*(1.083-.062*t*t),.88)
-                                    for t in seq(28)],.0024,ice)
+        # Scale the cant with radial distance so the centre of the convex
+        # insert converges to a point without a vertical ridge.
+        def inset(d,w,h):
+            return mirror_ring(.411+d,.986,.88,w,h,.36)
+        grid('GT | Mirror trim',[inset(*r) for r in (
+            (.002,.09,.046),(-.003,.094,.049),(-.009,.092,.047),
+            (-.011,.088,.044),(-.008,.085,.042),(.001,.084,.041))],rubber,side<0)
+        radii = (.12,.28,.46,.64,.78,.9,1.)
+        cap = [(.4,side*.986,.88)]
+        faces = [(0,i+1,(i+1)%40+1) for i in range(40)]
+        for t in radii:
+            start = len(cap)
+            cap.extend(inset(-.011+.006*t*t,.086*t,.043*t)[:-1])
+            if start>1:
+                for i in range(40):
+                    a,b = start+i,start+(i+1)%40
+                    faces.append((a-40,a,b,b-40))
+        mesh('GT | Convex mirror',cap,faces,alloy,side>0)
+        # Continue the ice-blue accent round the top of the outer cheek.
+        line('GT | Mirror ribbon',[Vector(mirror_ring(*r)[3])+Vector((0,side*.0006,.0004))
+                                    for r in rings[1:25]],.0022,ice)
         line('GT | Front parting seam',[top(2.242-.245*t**2,.913*t,.0015)
                                          for t in seq(64)],.0019,shadow)
 
