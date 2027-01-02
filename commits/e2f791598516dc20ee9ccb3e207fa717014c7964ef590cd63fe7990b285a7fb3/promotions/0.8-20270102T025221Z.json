@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "e2f791598516dc20ee9ccb3e207fa717014c7964ef590cd63fe7990b285a7fb3",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T025221Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows 34 Unreal tests, 3 import checks, 2 manifest rejections, paired wet Indy rigs, overpasses, kerb roundtrips and Range wetness. Shipping and hands-on QA remain open."
+}
