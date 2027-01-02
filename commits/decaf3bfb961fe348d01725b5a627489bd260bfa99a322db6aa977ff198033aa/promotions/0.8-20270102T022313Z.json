@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "decaf3bfb961fe348d01725b5a627489bd260bfa99a322db6aa977ff198033aa",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T022313Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "34 tests, 23 paint profiles, 3 import checks. Wet GT and Fun Cup, both Suzuka levels, Silver Basin barrier picker and wide-tyre gravel verified in source. Preview 8 linked. Abutments, paint and replay review continue."
+}
