@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "296dcede68abdb162d10f30885cc20f2fc786b3fe21c7cae7f9de92a6a92804c",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T013253Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows Preview 7 on ef2b834. New source passed 34 automation checks plus Daytona, Suzuka and wet crest probes. Hardware and Mac remain open."
+}
