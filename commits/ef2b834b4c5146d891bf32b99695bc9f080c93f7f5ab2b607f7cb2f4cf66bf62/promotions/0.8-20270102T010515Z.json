@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T010515Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Preview 6 is on GitHub. Following source checkpoint verified on Windows with 34 Unreal tests, 23 paint profiles, paired pit previews, cockpit and replay probes. Mac and physical devices pending."
+}
