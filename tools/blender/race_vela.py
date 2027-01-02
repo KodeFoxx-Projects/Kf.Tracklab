@@ -271,8 +271,7 @@ def _wings(scene,m):
     p.link(scene)
 
 
-def _driver(scene,m):
-    p = Part('Vela | Safety hoop and cockpit')
+def _fixed_driver(p,m):
     p.box((-.232,0,.557),(.18,.408,.414),m.ink,.065)
     p.box((.342,0,.592),(.126,.327,.105),m.black,.027)
     p.box((.186,0,.637),(.073,.261,.146),m.ink,.02,radius=.042)
@@ -302,6 +301,14 @@ def _driver(scene,m):
             for a in (tau*t for t in steps(36))],.006,m.paint)
     for s in (-1,1):
         p.rod((-.102,s*.161,.788),(-.102,s*.176,.788),.017,m.alloy,12)
+
+
+def _driver(scene,m):
+    p = Part('Vela | Safety hoop and cockpit')
+    if scene.get('race_seated',False):
+        run_path(str(Path(__file__).with_name('race_open.py')))['fit'](scene,m,'Vela')
+    else:
+        _fixed_driver(p,m)
     # Curved halo rail, rear anchor plates and front load post.
     rail = [(-.392,-.246,.723),(-.346,-.265,.782),(-.225,-.29,.892),(-.094,-.299,.926)]
     rail.extend([(.31*cos(t)+.019,.297*sin(t),.947+.015*cos(t))

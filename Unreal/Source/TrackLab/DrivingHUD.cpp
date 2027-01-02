@@ -241,7 +241,7 @@ void ATrackLabHUD::DrawDriving(const ATrackLabDrive& Run)
         }
     }
     DrawRaceFlag(Run,S,388*S);
-    DrawCluster(Run,S);
+    if (!bInstrumentsVisible) DrawCluster(Run,S);
     const auto& Car=Run.Car;
     const auto Label=[&](TrackLab::ERaceTyre Set)
     {

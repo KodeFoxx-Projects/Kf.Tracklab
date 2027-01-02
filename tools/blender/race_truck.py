@@ -20,6 +20,10 @@ def crown(scene,m,model):
         ring = half+[(-y,t) for y,t in reversed(half[1:-1])]
         rows.append([(-depth,y*w/2,b+t*(h-b)) for y,t in ring])
     p.loft(rows,m.paint)
+    if model=='Boreal':
+        # The HX fairing curls into the service deck. Carry the curved
+        # shading over the end cap through subdivision, past the deck line.
+        p.smooth[-1] = True
     mod = p.link(scene).modifiers.new('Rolled seams','SUBSURF')
     mod.levels = mod.render_levels = 2
 

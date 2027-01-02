@@ -94,8 +94,8 @@ ERaceBody BodyVariant(const FString& Id)
 
 // Centimetres in the intact shell's local frame (+X forward, -Y left).
 // Each eye clears its helmet/seat and looks below the windscreen banner.
-// Open formula cars use a high centre mount with a clear view over the hoop.
-FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id)
+// Open cars without a separate driver retain the high centre mount.
+FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id, bool bSeparateHelmet)
 {
     switch (Model)
     {
@@ -109,6 +109,13 @@ FVector CockpitEye(ERaceModel Model, ERaceBody Body, const FString& Id)
         return {24.5,-47.7,218.5};
     case ERaceModel::Vela:
         if (Body==ERaceBody::Aster) return {11.8,0.,80.1};
+        // Older cars carry the helmet in the body mesh. Keep their lens
+        // clear of its visor until the separate articulated driver is present.
+        if (bSeparateHelmet)
+        {
+            if (Body==ERaceBody::Montier) return {-8.4,0.,86.1};
+            return {-8.4,-3.4,81.1}; // Left eye keeps the halo post off the sight line.
+        }
         if (Body==ERaceBody::Montier) return {7.,0.,100.};
         return {7.5,0.,110.4};
     case ERaceModel::FunCup: return {1.5,-26.8,113.4};
@@ -1406,6 +1413,17 @@ void ATrackLabDrive::GradeCamera(FPostProcessSettings& P,int32 Era,int32 Tape) c
 
 // Keep the helmet in the recorded pose even when the driver's eye is inside
 // it. A chase replay of a cockpit run must show the complete driver.
+// Review moves the recorded mesh independently of the live chassis.
+bool ATrackLabDrive::InstrumentFrame(FTransform& Out) const
+{
+    if (!(Review.bActive ? Review.bCockpitView : bCockpit)) return false;
+    const auto* Pack = Visuals.Find(TEXT("Driver"));
+    if (!Pack || !IsValid(Pack->Mesh) || !Pack->Mesh->IsVisible()) return false;
+    Out = Pack->Mesh->GetComponentTransform();
+    Out.SetLocation(Out.TransformPosition(-Pack->Centre));
+    return true;
+}
+
 void ATrackLabDrive::HideHelmet(bool bHide)
 {
     if (const auto* Head = Visuals.Find(TEXT("DriverHead")))
@@ -1433,7 +1451,7 @@ void ATrackLabDrive::PositionCamera()
     if (bCockpit)
     {
         RefreshBroadcast();
-        const FVector Eye = ChassisFrame.TransformPosition(CockpitEye(Model,Car.BodyVariant,CarId));
+        const FVector Eye = ChassisFrame.TransformPosition(CockpitEye(Model,Car.BodyVariant,CarId,Visuals.Contains(TEXT("DriverHead"))));
         const FQuat Look = ChassisFrame.GetRotation()*FRotator(-3.,0.,0.).Quaternion();
         Camera->SetActorLocationAndRotation(Eye,Look);
         Lens->SetFieldOfView(90.f);

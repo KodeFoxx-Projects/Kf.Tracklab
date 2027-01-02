@@ -38,6 +38,7 @@ struct FMenuVoice
 };
 
 constexpr int32 Rate = 48000;
+constexpr int32 GTIdleFrames = 316663;
 
 struct FControls
 {
@@ -50,6 +51,10 @@ struct FControls
     double Hub[2]{}, HubStep[2]{};
     double Scrape[2]{}, Grind[2]{}, Sparks[2]{}, Plough[2]{};
     int32 Cylinders = 8, Gear = 1;
+    bool bGT = false;
+    struct FRevMatch { uint8 Milliseconds = 126, PerMille = 113; } Blip;
+    float Sweep = 0.f;
+    struct FTripod { float Pitch=1.f, Level[2]={1.f,1.f}; } Tripod;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
 };
 
@@ -91,6 +96,14 @@ struct FGenerator
         double Cross(const FControls::FFlatSpot& Patch);
     };
     FRotation Rotation[4];
+    struct FBladeFlex
+    {
+        static constexpr int32 Duration = 3120; // 65 ms at 48 kHz
+        bool bArmed = false, bFar = false;
+        int32 Left = 0;
+        FResonance Lip;
+        void Follow(const FControls& T);
+    } Flex;
     struct FPitTools
     {
         double Wrench = 0., Cloth = 0., Hammer = 0.;
@@ -117,10 +130,14 @@ struct FGenerator
     uint32 MotorSeed = 250633u;
     double Breath = 0., Flutter = 0.;
     FResonance Pipe, Intake;
+    double IdlePosition = 0., IdleLevel = 0., IdlePitch = 1.;
+    double Doppler = 1., Reception[2] = {1.,1.};
     double KerbPhase = 0.;
-    int32 Gear = 0;
+    int32 Gear = 0, BlipLeft = 0;
+    double BlipHeight = 0., BlipRate = 0.;
     FRecoveryVoice Radio;
-    void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech = nullptr);
+    void Render(const FControls& Target, const FStrikes& Events, int16* Out, int32 Frames,
+                const uint8* Speech = nullptr, const int16* Idle = nullptr);
 };
 }
 }
@@ -135,6 +152,7 @@ public:
     void Update(const TrackLab::MotorAudio::FControls& Input,
                 const TrackLab::MotorAudio::FStrikes* ReviewHits = nullptr);
     void LoadRadio();
+    void LoadEngine();
     void LoadMenuCues();
     void SetMenu(TrackLab::EMenuCue Cue, double Level);
     void Announce(TrackLab::ERecoveryCue Cue);
@@ -144,6 +162,7 @@ public:
 
 private:
     TArray<uint8> Speech;
+    TArray<int16> GTIdle;
     TArray<int16> MenuClips[TrackLab::MenuClipCount];
     TrackLab::MotorAudio::FMenuEvents MenuEvents;
     TrackLab::MotorAudio::FMenuVoice MenuVoices[TrackLab::MenuClipCount];

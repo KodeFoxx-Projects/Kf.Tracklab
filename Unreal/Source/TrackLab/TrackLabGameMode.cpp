@@ -685,6 +685,7 @@ void ATrackLabHUD::DrawHUD()
     }
     static const bool bPreviewCheck = FParse::Param(FCommandLine::Get(),TEXT("TrackLabPreviewCheck"));
     if (!bScripted && bPreviewCheck) TrackLab::TickPreviewCheck(*PlayerOwner,Run,bMenu,Workshop.bOpen && !Workshop.bTesting);
+    bInstrumentsVisible = Run && Run->bReady && DrawInstruments(*Run);
     if (bGraphicsTest)
     {
         DrawGraphicsTest();

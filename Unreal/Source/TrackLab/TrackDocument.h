@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "WorkshopPaving.h"
 #include "WorkshopWater.h"
+#include "WorkshopPit.h"
 
 class FJsonObject;
 
@@ -31,7 +32,8 @@ struct FTrackDesign
     bool bClosed = true;
     TArray<FTrackKnot> Points;
     TArray<WorkshopWater::FBasin> Basins;
-    int32 PitSegment = INDEX_NONE;
+    int32 PitSegment = INDEX_NONE, PitSide = 1;
+    TOptional<FPitAnchors> Pit;
     TOptional<double> StartDistance; // metres from the first fitted apex, independent of pit placement
     bool bAutoKerbs = true;
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
@@ -67,6 +69,7 @@ public:
     bool SetWidth(double Width);
     bool SetPaving(const FTrackDesign& Draft);
     bool SetAutoKerbs(bool bEnabled);
+    bool SetPit(int32 Side, TOptional<FPitAnchors> Anchors, double LengthM);
     bool SetClosed(bool bClosed);
     bool SetTimingLine(TOptional<double> Station,double LengthM);
     bool Rename(const FString& Name);

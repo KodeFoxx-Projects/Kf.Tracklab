@@ -24,6 +24,15 @@ struct FDriverSteeringPose
     }
     static FMount Fit(const FRaceDynamics& Car)
     {
+        if (Car.Chassis==ERaceModel::Vela &&
+            (Car.BodyVariant==ERaceBody::Default || Car.BodyVariant==ERaceBody::Montier))
+        {
+            // race_open.py spindle rake, with the cuff behind the grip.
+            double S,C;
+            FMath::SinCos(&S,&C,FMath::DegreesToRadians(14.));
+            const double Width = Car.BodyVariant==ERaceBody::Montier ? 16.4 : 15.3;
+            return {FVector(C,0.,-S), FVector(-4.5*S-5.4*C,Width,-4.5*C+5.4*S),4.5};
+        }
         if (Car.Chassis==ERaceModel::Ironvale)
         {
             if (Car.BodyVariant==ERaceBody::Kessel) return Truck(19.3,28.);

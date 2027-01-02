@@ -1,28 +1,31 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.5)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.6)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## Source changes after Preview 5
+## After Preview 6 in source
 
-- **Keep a custom corner width.** Open Road and adjust Width at point. Press Y or Delete on that row to use the default. B closes Road first. In the Preview 5 download, avoid X and Y outside Timing in this panel because they can change the number of corners.
+- **Take a seat in Vela and Montier.** Both single-seaters have separate helmets, articulated arms and steering wheels. Compare the road through the halo or over the aeroscreen. Switch to trackside TV and listen for engine pitch and direction changing as the car passes.
+
+- **Lay out a pit lane.** Open Road on a closed design and choose Pit lane or press J. Set entry, exit and side on the diagram, apply them together and try the lane with F5. The lane has its own grip and follows the road in 3D. A test lap through it stays untimed.
+- **Read the dashboard.** Cycle C or RB to cockpit in the GT, Fun Cup, Kessel, Ironvale or Boreal. Speed, gear, shift lights and engine revs sit in a fixed instrument housing behind the wheel.
+- **Listen under braking.** The eight engine families now match revs on downshifts. The GT blends in [Joseph Sardin’s CC0 recording](docs/Unreal-Audio.md) near idle. In rain, listen for a soft rubber sound when the wiper changes direction.
+
+## In Windows Preview 6
+
+[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.6/TrackLab-0.8-Preview-6-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8295116264) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8295117973) · [Hands-on tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330#issuecomment-8295119360)
+
+- **Keep a custom corner width.** Open Road and adjust Width at point. Press Y or Delete on that row to use the default. B closes Road first.
 - **Watch the steering.** In the GT, Fun Cup, Kessel, Boreal and Ironvale, the driver turns the steering wheel with both hands. Try a turn in cockpit view and replay it from the chase camera. The Kessel now has a twin-fan radiator behind the cab. The Boreal has a vented rear deck and the Ironvale has a raised exhaust and tank fittings.
 - **Listen to a lap again.** Review now plays the player car’s engine, tyres, rain and impacts. M toggles mute. The new [driving mix](docs/Unreal-Audio.md) also lets you hear a jammed hub and the change in engine load as you lift off.
-
 - **Review a wet lap.** Pause in chase view as water falls from the car. Review now keeps individual drips in place as you step through the recording. The overhead camera leaves room around the rear lights of long trucks, even on an ultrawide display.
 - **Listen for surface changes.** Spray builds as you accelerate through standing water and fades on grass. The wiper sound follows the cockpit when the flatbed takes over.
 - **Catch the details.** The front camera keeps paintwork sharper at speed. The GT dashboard has a stitched instrument hood and vents. Watch for jackdaws folding their wings on the verge and opening them in flight.
-
-- **Return to the pits in the rain.** Call a flatbed with **G**, confirm and release the controls. Your car returns on tyres selected for the track water and stays in the service box until you accelerate or reverse. In the Preview 5 download, check your compound manually after recovery and watch for drift on the slope.
+- **Return to the pits in the rain.** Call a flatbed with **G**, confirm and release the controls. Your car returns on tyres selected for the track water and stays in the service box until you accelerate or reverse.
 - **See the driver.** Look through the side window of the GT, Fun Cup, Ironvale, Kessel or Boreal. All five have fitted suits, helmets and harnesses. The helmet moves with the steering and acceleration. Reduced motion keeps it centred. Switch to cockpit view and back during review.
 - **Watch the GP crest.** The GT, Fun Cup, Kessel and Boreal have revised front wheel wells. The body follows the four tyre contact heights when one side crosses the verge.
 - **Read the quick check.** The benchmark now gives more precise results. Check its report for the time lost beyond 16.67 ms and the reason it kept or changed the preset.
-
-## In Windows Preview 5
-
-[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.5/TrackLab-0.8-Preview-5-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8293737453) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8293749433)
-
 - **Build on a familiar circuit.** Enlarge a layout and press **E** or **X**. The Workshop loads the original road data with simplified scenery. Of the 40 roads, 37 support editing and three with custom pits are inspection copies. The handling pad stays in the catalogue.
 - **Set the racing surface.** Press **S** to try a fresh section, worn strip or concrete. Apply the draft, use **Road** to place the timing line, then drive a warm-up and a flying lap. Use **V** during the test to compare a dry road with a fixed water film. Press **N** to start a local shower without changing grip or restarting the timer. [Workshop controls](docs/Unreal-Preview-Windows.md#workshop)
 - **Catch a rain shower.** In a race, small drops form around the edge of the camera lens. Use **Settings → Cameras → Drops** to switch them off for your driver. Low effects already skips them. The sky can clear while tyre spray continues. Press **C** or **RB** after aerial for the cockpit. Rain beads on paint and glass, then drains as you drive. Closed cockpits wipe automatically. The 21 enclosed cars use 39 moving 3D blades. Vela and Montier stay open. Drops run down upright panels and stream across the roof at speed. Reduced motion disables speed blur.

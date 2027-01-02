@@ -236,7 +236,18 @@ def _cabin(scene,m):
         p = Part('Cup steering wheel','Steering')
         p.hose([(.294+.054*sin(tau*t),-.268+.142*cos(tau*t),.926+.131*sin(tau*t))
                 for t in steps(40)],.013,m.ink)
-        p.rod((.294,-.41,.926),(.294,-.126,.926),.015,m.black)
+        # Dish the two side spokes towards the lower half of the rim, so
+        # the column display stays readable through both steering locks.
+        for side in (-1,1):
+            def spoke(u,v,d):
+                return (.294+.381*v+.925*d,-.268+side*u,.926+.925*v-.381*d)
+            def section(u,v,w):
+                return [spoke(u,v+a,b) for a,b in (
+                    (-w+.002,-.004), (w-.002,-.004), (w,-.002), (w,.002),
+                    (w-.002,.004), (-w+.002,.004), (-w,.002), (-w,-.002))]
+            p.loft([section(*k) for k in (
+                (.012,-.011,.019), (.041,-.027,.017), (.068,-.052,.012),
+                (.094,-.067,.011), (.113,-.086,.014))],m.black,flip=side<0)
         p.turn((.294,-.268,.926),(.925,0,-.381),[(-.024,.031),(-.019,.039),(.01,.039)],m.black,20)
         p.rod((.294,-.268,.926),(.246,-.268,.809),.013,m.black)
         p.hose([(.294+.054*cos(a),-.268+.142*sin(a),.926+.131*cos(a))

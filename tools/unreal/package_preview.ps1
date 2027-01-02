@@ -23,6 +23,12 @@ if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
     throw "Select Unreal $association to match TrackLab.uproject."
 }
 
+$idle = Join-Path $root 'Assets\Audio\GTIdle.ogg'
+if (-not (Test-Path -LiteralPath $idle -PathType Leaf) -or
+    (Get-FileHash -LiteralPath $idle -Algorithm SHA256).Hash -ne 'e315ac923fba4a610ac56a9c0e606e8bf1725c23ded4aa36e0c0605f1532433e') {
+    throw 'Missing or unreviewed GT idle recording.'
+}
+
 $content = Join-Path $root 'Unreal\Content\Inspection'
 foreach ($key in @('Range\DrivingRange.umap', 'Range\TrackSurface.uasset', 'Range\TrackVerge.uasset',
                    'Range\zwartkops_curve_afternoon_2k.uasset', 'Range\farmland_overcast_2k.uasset',

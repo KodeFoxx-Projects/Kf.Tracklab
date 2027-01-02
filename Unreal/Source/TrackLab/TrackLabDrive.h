@@ -67,6 +67,9 @@ public:
         bool bAvailable = false, bActive = false, bPlaying = false;
         int32 Frames = 0, Dropped = 0, Camera = 0; // recorded, chase, overhead
         double Seconds = 0., Duration = 0., SpeedMps = 0.;
+        bool bCockpitView = false;
+        int32 Gear = 0;
+        float Rpm = 0.f, Throttle = 0.f, Brake = 0.f;
         FString Reason = TEXT("Drive a little longer");
     } Review;
     bool BeginReview();
@@ -83,6 +86,7 @@ public:
     FString Status;
     int32 CameraMode = 0;
     static constexpr int32 CockpitMode = 5;
+    bool InstrumentFrame(FTransform& Out) const;
     bool CockpitActive() const { return bCockpit; }
     static bool HasScreen(const FString& Id) { return Id!=TEXT("Vela") && Id!=TEXT("Montier"); }
     bool CabinActive() const { return bCockpit && HasScreen(CarId); }

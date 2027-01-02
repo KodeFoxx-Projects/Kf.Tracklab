@@ -14,6 +14,8 @@ public class TrackLab : ModuleRules
                 "$(ProjectDir)/../Assets/CircuitCards/*.png", StagedFileType.UFS);
             RuntimeDependencies.Add("$(ProjectDir)/Content/Fonts/BarlowCondensed-SemiBoldItalic.ttf",
                 "$(ProjectDir)/../Assets/BarlowCondensed-SemiBoldItalic.ttf", StagedFileType.UFS);
+            RuntimeDependencies.Add("$(ProjectDir)/Content/Inspection/Audio/GTIdle.ogg",
+                "$(ProjectDir)/../Assets/Audio/GTIdle.ogg", StagedFileType.UFS);
             foreach (string cue in new[] { "focus", "click", "back", "confirm" })
                 RuntimeDependencies.Add($"$(ProjectDir)/Content/Inspection/Interface/{cue}.ogg",
                     $"$(ProjectDir)/../Assets/Interface/{cue}.ogg", StagedFileType.UFS);

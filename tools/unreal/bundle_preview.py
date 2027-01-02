@@ -152,7 +152,11 @@ def check_interface(entries: list[str]) -> set[str]:
     expected = {prefix + cue + ".ogg" for cue in ("focus", "click", "back", "confirm")}
     if {entry for entry in entries if entry.startswith(prefix)} != expected:
         raise ValueError("Missing or unexpected interface audio in the UFS manifest")
-    return expected
+    engine = "TrackLab/Content/Inspection/Audio/"
+    idle = engine + "GTIdle.ogg"
+    if [entry for entry in entries if entry.startswith(engine)] != [idle]:
+        raise ValueError("Missing or unexpected engine audio in the UFS manifest")
+    return expected | {idle}
 
 
 def check_gallery(catalogue: str, entries: list[str]) -> set[str]:

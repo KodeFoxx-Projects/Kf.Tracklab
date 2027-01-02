@@ -104,7 +104,7 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     bpy.context.view_layer.update()
     if quadrants and not crush and model not in ('Vela','Montier'):
         result['pivots'].update(script('race_wipers')['build'](scene,model,blade_rows))
-    if quadrants and not crush and model in ('FunCup',*TRUCKS):
+    if quadrants and not crush and model in ('FunCup','Vela','Montier',*TRUCKS):
         script('race_driver')['build'](model,articulated=True)
     if right:
         quadrants['reverse_jig'](scene)
@@ -891,10 +891,12 @@ def main():
         if (not crush and model!='Vela') or (model=='GT' and crush==.30):
             asset.add(prefix+'Glass',grouped['Body'],pivots['Body'],deps)
         if not crush:
-            if quadrants and model in ('GT','FunCup',*TRUCKS):
+            if quadrants and model in ('GT','FunCup','Vela','Montier',*TRUCKS):
                 for name in ('Driver','DriverHead'):
                     asset.add(name,grouped[name],(0,0,0),deps)
-                if model in TRUCKS:
+                if model in ('Vela','Montier'):
+                    hub = script('race_open')['HUB'][model]
+                elif model in TRUCKS:
                     hub = script('race_driver')['truck_hub'](model)
                 else:
                     hub = (.115,-.343,.699) if model=='GT' else (.294,-.268,.926)

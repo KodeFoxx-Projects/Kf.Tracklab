@@ -83,6 +83,8 @@ private:
     void ChooseFinish(ATrackLabDrive& Run, int32 Choice);
     void DrawFinish(ATrackLabDrive& Run);
     void DrawLapReview(ATrackLabDrive& Run);
+    bool DrawInstruments(const ATrackLabDrive& Run);
+    bool bInstrumentsVisible = false;
     void DrawCluster(const ATrackLabDrive& Run,float S);
     void DrawDriving(const ATrackLabDrive& Run);
     void DrawRaceFlag(const ATrackLabDrive& Run,float S,float Top);

@@ -49,11 +49,51 @@ FVector Edge(const FRacePoint& P, double Across, double Lift = 0.)
     return {P.X - std::sin(P.YawRad)*Across, P.Y + std::cos(P.YawRad)*Across,
             P.Z - std::tan(P.BankRad)*Across + Lift};
 }
+
+// Geometry.ReservePitStraight. Reclaim only as much as the two end turns
+// can spare. Do not edit the requested radii or split a collinear straight.
+void ReservePitStraight(TArray<FBend>& Bends,int32 Segment)
+{
+    const int32 N = Bends.Num();
+    constexpr double Target = 72.1;
+    double Best = Target;
+    int32 First = INDEX_NONE, Last = INDEX_NONE;
+    for (int32 I=0; I<N; ++I)
+    {
+        if (!Bends[I].Turn) continue;
+        int32 J = (I+1)%N;
+        bool Pinned = I==Segment;
+        while (!Bends[J].Turn)
+        {
+            Pinned |= J==Segment;
+            J = (J+1)%N;
+        }
+        if (J==I || (Segment>=0 && !Pinned)) continue;
+        const auto& A = Bends[I];
+        const auto& B = Bends[J];
+        const double Span = (B.P-A.P).Size();
+        if (Span-A.Trim-B.Trim>=72.) { First=INDEX_NONE; break; }
+        const double Usable = Span-FMath::Min(A.Minimum,A.Trim)-FMath::Min(B.Minimum,B.Trim);
+        if (Usable>Best) { Best=Usable; First=I; Last=J; }
+    }
+    if (First!=INDEX_NONE)
+    {
+        auto& A = Bends[First];
+        auto& B = Bends[Last];
+        const double SpareA = FMath::Max(0.,A.Trim-A.Minimum);
+        const double SpareB = FMath::Max(0.,B.Trim-B.Minimum);
+        const double Take = 1.-(Best-Target)/(SpareA+SpareB);
+        A.Trim -= SpareA*Take;
+        B.Trim -= SpareB*Take;
+    }
+}
+
 }
 }
 
 static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FRacePoint>& Out,
-                       TArray<TrackLab::WorkshopRoad::FRun>* Runs,TArray<int32>* Sections=nullptr)
+                       TArray<TrackLab::WorkshopRoad::FRun>* Runs,TArray<int32>* Sections=nullptr,
+                       TOptional<bool> ReservePit={})
 {
     using namespace TrackLab;
     using namespace TrackLab::WorkshopRoad;
@@ -107,6 +147,8 @@ static double MakeRoad(const TrackLab::FTrackDesign& Design, TArray<TrackLab::FR
             K->Trim = FMath::Min(K->Trim,Fit);
         }
     }
+    if (Design.bClosed && ReservePit.Get(!Design.Pit.IsSet()))
+        ReservePitStraight(Bends,Design.PitSegment);
     // Core/Geometry.cs limits roll on short fillets and carries common camber
     // and width through two bends separated by only a few metres of tangent.
     for (int32 I=0; I<N; ++I)
@@ -281,6 +323,39 @@ FRacePoint SampleRoad(const TArray<FRacePoint>& Path, bool bClosed, double Dista
     return P;
 }
 
+// A long road can have coarser rows than the entire merge. Split just
+// the two tapers, preserving stations, apex ownership and the fitted loop.
+void RefineMerges(TArray<FRacePoint>& Path,TArray<int32>& Sections,const FWorkshopPit& Lane)
+{
+    if (Lane.Length<=0. || Path.Num()!=Sections.Num()) return;
+    TArray<FRacePoint> Refined;
+    TArray<int32> Owners;
+    int32 From=0;
+    for (int32 I=0; I+1<Path.Num(); ++I)
+    {
+        const double Start=Path[I].DistanceM, Gap=Path[I+1].DistanceM-Start;
+        if (Gap<=2.) continue;
+        const double D=Lane.FromEntry(Start);
+        const bool bEntry=D<Lane.Ramp || D+Gap>=Lane.Lap;
+        const bool bExit=D<=Lane.Length && D+Gap>Lane.Length-Lane.Ramp;
+        if (!bEntry && !bExit) continue;
+        Refined.Append(Path.GetData()+From,I+1-From);
+        Owners.Append(Sections.GetData()+From,I+1-From);
+        From=I+1;
+        const int32 Count=FMath::CeilToInt(Gap/2.);
+        for (int32 K=1; K<Count; ++K)
+        {
+            Refined.Add(SampleRoad(Path,true,Start+Gap*K/Count,0.));
+            Owners.Add(Sections[I]);
+        }
+    }
+    if (!From) return;
+    Refined.Append(Path.GetData()+From,Path.Num()-From);
+    Owners.Append(Sections.GetData()+From,Sections.Num()-From);
+    Path=MoveTemp(Refined);
+    Sections=MoveTemp(Owners);
+}
+
 double Closest(const FRacePoint& A, const FRacePoint& B, double X, double Y, double& T)
 {
     const double DX = B.X-A.X, DY = B.Y-A.Y, U = X-A.X, V = Y-A.Y;
@@ -312,8 +387,65 @@ void FitHandles(TArray<FHandle>& Handles,int32 Count,const TArray<FRacePoint>& P
             if (H.Turn) H.Turn = (H.Turn-1+Bends-Before)%Bends+1;
 }
 
+// v0.7 Core/RoadProfile.cs. Work only while the road is being edited.
+// Compare nearby lane samples in 16 m cells, never every road/pit pair.
+const TCHAR* PitConflict(const TArray<FRacePoint>& Path,const FTrackDesign& Design,const FWorkshopPit& Lane)
+{
+    if (Design.Pit.IsSet() && !Lane.Ends.Fits(Lane.Lap))
+        return TEXT("Leave 72 m between pit entry and exit, and 144 m on the rest of the lap.");
+    if (Lane.Length<=0.) return TEXT("Choose a longer straight for the pits.");
+    constexpr auto Blocked = TEXT("Keep a clear pit lane, away from hairpins, other roads and water.");
+    struct FCentre { FVector2D XY; double Along; };
+    TMultiMap<FIntPoint,FCentre> Cells;
+    auto Tile = [](double X){ return FMath::FloorToInt(X/16.); };
+    auto Near = [&](FVector2D XYPoint,double Radius,double Along)
+    {
+        for (int32 X=Tile(XYPoint.X-Radius); X<=Tile(XYPoint.X+Radius); ++X)
+        for (int32 Y=Tile(XYPoint.Y-Radius); Y<=Tile(XYPoint.Y+Radius); ++Y)
+        for (auto It=Cells.CreateConstKeyIterator(FIntPoint(X,Y)); It; ++It)
+        {
+            if (Along>=0. && Along-It.Value().Along<UE_DOUBLE_PI*Radius*.5) continue;
+            if (FVector2D::DistSquared(XYPoint,It.Value().XY)<Radius*Radius) return true;
+        }
+        return false;
+    };
+    const int32 Count = FMath::Clamp(FMath::CeilToInt(Lane.Length/1.2),2,16000);
+    FVector2D Last(0.,0.);
+    double Distance = 0., LastBank = 0.;
+    for (int32 I=0; I<=Count; ++I)
+    {
+        const auto P = SampleRoad(Path,true,Lane.Ends.Entry+Lane.Length*I/Count,0.);
+        const double D = Lane.Offset(P.DistanceM,P.HalfWidth);
+        const auto World = Edge(P,Lane.Side*D);
+        const FVector2D XYPoint(World.X,World.Y);
+        const double Flat = FMath::Clamp((D-P.HalfWidth)*.25,0.,1.);
+        const double Bank = FMath::RadiansToDegrees(std::atan(std::tan(P.BankRad)*(1.-Flat)));
+        if (I)
+        {
+            const auto Gap = XYPoint-Last;
+            const double Step = Gap.Size();
+            if (Gap.X*std::cos(P.YawRad)+Gap.Y*std::sin(P.YawRad)<=0.) return Blocked;
+            if (std::abs(Bank-LastBank)>.9*Step+.001)
+                return TEXT("Move pit entry and exit to flatter sections.");
+            Distance += Step;
+        }
+        if (P.Curvature*Lane.Side*(D+5.)>=.99 || Near(XYPoint,8.,Distance) ||
+            WorkshopWater::Occupied(Design.Basins,XYPoint,6.)) return Blocked;
+        Cells.Add(FIntPoint(Tile(World.X),Tile(World.Y)),FCentre{XYPoint,Distance});
+        Last = XYPoint;
+        LastBank = Bank;
+    }
+    for (const auto& P : Path)
+    {
+        const double D = Lane.FromEntry(P.DistanceM), R = P.HalfWidth+4.;
+        if (D>Lane.Length+2.*R && Lane.Lap-D>2.*R && Near({P.X,P.Y},R,-1.)) return Blocked;
+    }
+    return nullptr;
+}
+
 struct FEquipment
 {
+    FWorkshopPit Pit;
     double Start = 0., Bridge = 0.;
     bool bGrid = false, bBridge = false;
     TArray<FMarker> Boards;
@@ -321,7 +453,7 @@ struct FEquipment
 
 // Core/TrackEquipment.cs. Measure from fitted turn-in, not from the knot or
 // the apex. A shallow kink is legal, but S-bends accumulate heading change.
-FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32 Pinned, TOptional<double> Start = {})
+FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32 Pinned, TOptional<double> Start = {}, int32 PitSide=1)
 {
     FEquipment E;
     if (Spans.Num()<3 || Path.Num()<3 || Path.Last().DistanceM<=100.) return E;
@@ -353,6 +485,9 @@ FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32
     if (Start.IsSet() && !(*Start>=0. && *Start<Length)) return E;
     E.Start = Start.IsSet() ? *Start : At(GridRun.Start+.6*GridRun.Length).DistanceM;
     // A generated pit lane in Geometry.BuildPit spans 90 percent of the straight.
+    if (GridRun.Length>=72.)
+        E.Pit.Fit({At(GridRun.Start+.05*GridRun.Length).DistanceM,At(GridRun.Start+.95*GridRun.Length).DistanceM},
+                  PitSide,Length,GridRun.Length);
     const double Offset = GridRun.Length>=72. ? FMath::Min(24.,.08*.9*GridRun.Length) : 0.;
     const auto Bridge = At(E.Start+Offset);
     E.Bridge = Bridge.DistanceM;
@@ -406,7 +541,7 @@ FEquipment Plan(const TArray<FRacePoint>& Path, const TArray<FRun>& Spans, int32
             if (std::abs(P.Grade)>.25 || (E.bBridge && Near(P,Bridge,10.)) || !Visible(P,Entry,Metres)) continue;
             for (int32 Side : {-1,1})
             {
-                const int32 Facing = bPit ? -1 : (Run.Turn>0. ? Side : -Side);
+                const int32 Facing = bPit ? -PitSide : (Run.Turn>0. ? Side : -Side);
                 auto B = SampleRoad(Path,true,P.DistanceM,Facing*(P.HalfWidth+4.25));
                 if (!Path.ContainsByPredicate([&](const FRacePoint& Q){return Near(B,Q,Q.HalfWidth+3.9);}))
                 {
@@ -671,6 +806,37 @@ AWorkshopTerrain::AWorkshopTerrain()
     }
 }
 
+TSharedPtr<TrackLab::WorkshopRoad::FPitAlternative> AWorkshopTerrain::AlternatePit() const
+{
+    using namespace TrackLab::WorkshopRoad;
+    // Fit only when the panel opens. No extra work per frame or nudge.
+    TArray<FRun> Runs;
+    TArray<int32> Owners;
+    auto Other = MakeShared<FPitAlternative>();
+    const bool bAuto = Cached.Pit.IsSet();
+    const double Lap = MakeRoad(Cached,Other->Path,&Runs,&Owners,bAuto);
+    if (Lap<=0. || Lap==LengthM()) return {};
+    if (bAuto)
+        Other->Automatic = Plan(Other->Path,Runs,Cached.PitSegment,Cached.StartDistance,Cached.PitSide).Pit;
+    FitHandles(Other->Handles,Cached.Points.Num(),Other->Path,Owners,Runs,0.);
+    return Other;
+}
+
+const TCHAR* AWorkshopTerrain::PreviewPit(const TrackLab::FTrackDesign& Draft,TrackLab::FWorkshopPit& Preview,
+                                          const TrackLab::WorkshopRoad::FPitAlternative* Other) const
+{
+    if (Cached.Pit.IsSet()==Draft.Pit.IsSet()) Other=nullptr;
+    const auto& Road = Other ? Other->Path : Path;
+    const double Lap = Other ? Road.Last().DistanceM : LengthM();
+    Preview = Other ? Other->Automatic : AutomaticPit;
+    Preview.Side = Draft.PitSide;
+    if (Draft.Pit.IsSet()) Preview.Fit(*Draft.Pit,Draft.PitSide,Lap);
+    else if (!Preview.Length) Preview.Ends={0.,Lap*.4};
+    if (Draft.StartDistance.IsSet() && *Draft.StartDistance>=Lap)
+        return TEXT("Move the timing line inside the shorter lap first.");
+    return TrackLab::WorkshopRoad::PitConflict(Road,Draft,Preview);
+}
+
 bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
 {
     // Only the equipment and turn numbers move when nudging the stripe.
@@ -720,14 +886,43 @@ bool AWorkshopTerrain::Build(const TrackLab::FTrackDesign& Design)
     bPlayable = MakeRoad(Design,Path,&Runs,&Sections) > 8.;
     for (const auto& P : Path)
         if (std::abs(P.Curvature)*(P.HalfWidth+.1) >= 1.) bPlayable = false;
-    auto Equipment = bPlayable ? Plan(Path,Runs,Cached.PitSegment,Cached.StartDistance) : FEquipment{};
+    auto Equipment = bPlayable ? Plan(Path,Runs,Cached.PitSegment,Cached.StartDistance,Cached.PitSide) : FEquipment{};
     if (Cached.StartDistance.IsSet() && !Equipment.bGrid) bPlayable=false;
     StartDistanceM = Equipment.Start;
+    const bool bRebuild = !bSameRoad || (!bGridPlaced && Equipment.bGrid);
+    if (bRebuild)
+    {
+        AutomaticPit = Equipment.Pit;
+        Pit = {};
+        PitWarning = Design.bClosed && bPlayable ? PreviewPit(Design,Pit) : nullptr;
+        if (PitWarning && !Design.Pit.IsSet() && Design.PitSegment==INDEX_NONE && Pit.Length>0.)
+        {
+            Pit.Side = -Pit.Side;
+            PitWarning = PitConflict(Path,Design,Pit);
+        }
+        if (PitWarning || !bPlayable) Pit.Length = 0.;
+    }
+    RefineMerges(Path,Sections,Pit);
     FitHandles(Handles,Design.Points.Num(),Path,Sections,Runs,StartDistanceM);
-    if (!bSameRoad)
+    if (bRebuild)
     {
         BuildHills();
         BuildRibbon();
+    }
+    if (Design.Pit.IsSet() && Pit.Length<=0.) bPlayable=false;
+    // Keep poles and signs out of the apron even when a manual pit follows
+    // a different bend, or the stripe is moved during an equipment-only edit.
+    if (Pit.Length>0.)
+    {
+        const auto Beam = Sample(Equipment.Bridge);
+        const double Away = Pit.Offset(Beam.DistanceM,Beam.HalfWidth);
+        if (Away>0. && std::abs(Away-Beam.HalfWidth-3.)<6.) Equipment.bBridge=false;
+        Equipment.Boards.RemoveAll([&](const FMarker& Board)
+        {
+            const auto& P = Board.Road;
+            const double D = Pit.Offset(P.DistanceM,P.HalfWidth);
+            return Board.Side==Pit.Side && D>0. && std::abs(D-P.HalfWidth-4.25)<7.;
+        });
     }
     DrawEquipment(*this,Equipment,Surface);
     bGridPlaced = Equipment.bGrid;
@@ -794,13 +989,15 @@ void AWorkshopTerrain::BuildHills()
     {
         const auto& A = Path[K-1];
         const auto& B = Path[K];
-        const double Pad = FMath::Max(A.HalfWidth,B.HalfWidth)+38.+2.*Cell;
+        const double LaneA=Pit.Offset(A.DistanceM,A.HalfWidth), LaneB=Pit.Offset(B.DistanceM,B.HalfWidth);
+        const double Outside=FMath::Max(FMath::Max(A.HalfWidth,B.HalfWidth),FMath::Max(LaneA,LaneB)+1.);
+        const double Pad = Outside+38.+2.*Cell;
         const int32 EndI = Index(FMath::Max(A.X,B.X)-X0+Pad), EndJ = Index(FMath::Max(A.Y,B.Y)-Y0+Pad);
         const int32 StartI = Index(FMath::Min(A.X,B.X)-X0-Pad), StartJ = Index(FMath::Min(A.Y,B.Y)-Y0-Pad);
         const double C = std::cos(A.YawRad), S = std::sin(A.YawRad);
         const double RollA = std::tan(A.BankRad), RollB = std::tan(B.BankRad);
         const double DX = B.X-A.X, DY = B.Y-A.Y, Inv = 1./FMath::Max(1.e-12,DX*DX+DY*DY);
-        const double Reach = FMath::Max(A.HalfWidth,B.HalfWidth)+Runoff+1.5*Cell;
+        const double Reach = Outside+Runoff+1.5*Cell;
         for (int32 J=StartJ; J<=EndJ; ++J)
         for (int32 I=StartI; I<=EndI; ++I)
         {
@@ -810,12 +1007,16 @@ void AWorkshopTerrain::BuildHills()
             const double D2 = (U-DX*T)*(U-DX*T)+(V-DY*T)*(V-DY*T);
             FSeat& Seat = Seats[J*Grid+I];
             if (D2>=Seat.D2 && D2>Reach*Reach) continue;
-            const double Width = FMath::Lerp(A.HalfWidth,B.HalfWidth,T)+Runoff;
+            const double Offset = C*V-S*U;
+            const double Half = FMath::Lerp(A.HalfWidth,B.HalfWidth,T);
+            const double Lane = Offset*Pit.Side>0. ? FMath::Lerp(LaneA,LaneB,T) : 0.;
+            const double Width = Lane>0. ? FMath::Max(Half+Runoff,Lane+5.) : Half+Runoff;
             const double Margin = std::sqrt(D2)-Width;
             if (Margin>1.5*Cell && D2>=Seat.D2) continue;
-            const double Offset = C*V-S*U;
             const double Roll = FMath::Lerp(RollA,RollB,T);
-            const double Z = FMath::Lerp(A.Z,B.Z,T)-FMath::Clamp(Offset,-Width,Width)*Roll;
+            const double Lever = Lane+5.>Half && Lane>0. ? Pit.Side*Pit.Lever(std::abs(Offset),Half) :
+                                                         FMath::Clamp(Offset,-Width,Width);
+            const double Z = FMath::Lerp(A.Z,B.Z,T)-Lever*Roll;
             if (Margin < 1.5*Cell)
             {
                 // Continue the grade past each short segment so neighbouring
@@ -1015,7 +1216,8 @@ void AWorkshopTerrain::BuildRibbon()
                     const auto Base = Cached.Base(J,A.Y,FMath::RadiansToDegrees(A.BankRad));
                     // Linear bytes, constant on each quad. Local station keeps
                     // half-precision UVs accurate far from the document seam.
-                    const FColor Code(uint8(Base)+8*uint8(Knot.Paving),uint8(Knot.Strip)+4*Cached.Venue,Cached.PatchSeed);
+                    const FColor Code = FMath::Min(Start,End)>=A.HalfWidth ? FColor(uint8(ERoadFinish::Asphalt),4*Cached.Venue,0) :
+                        FColor(uint8(Base)+8*uint8(Knot.Paving),uint8(Knot.Strip)+4*Cached.Venue,Cached.PatchSeed);
                     Road.Colors.Append({Code,Code,Code,Code});
                     const int32 Cell = int32(A.DistanceM/36.);
                     const double D0 = A.DistanceM-36.*Cell, D1 = B.DistanceM-36.*Cell;
@@ -1037,8 +1239,53 @@ void AWorkshopTerrain::BuildRibbon()
                 Strip(Sheet,Edge(A,Side*L),Edge(A,Side*R),Edge(B,Side*L1),Edge(B,Side*R1),L,R,Chalk);
             };
             Flat(Road,0.,LineA,0.,LineB);
-            Flat(White,LineA,U.Edge-.05,LineB,V.Edge-.05);
+            const double DA = Side==Pit.Side ? Pit.Offset(A.DistanceM,U.Edge) : 0.;
+            const double DB = Side==Pit.Side ? Pit.Offset(B.DistanceM,V.Edge) : 0.;
+            const bool bLane = (DA>0. && DA+5.>U.Edge) || (DB>0. && DB+5.>V.Edge);
+            const bool bMerge = bLane && (DA<U.Edge+5. || DB<V.Edge+5.);
+            Flat(bMerge && I%3 ? Road : White,LineA,U.Edge-.05,LineB,V.Edge-.05);
             Flat(Road,U.Edge-.05,U.Edge,V.Edge-.05,V.Edge);
+            if (bLane)
+            {
+                // Clip lane strips to the road edge, without coplanar faces
+                // through the merges. U and V are the two adjacent road rows.
+                auto At = [&](const FRacePoint& P,double D)
+                {
+                    FVector Q = Edge(P,Side*D);
+                    Q.Z = P.Z-Side*std::tan(P.BankRad)*Pit.Lever(D,P.HalfWidth);
+                    return Q;
+                };
+                double LA = U.Edge, LB = V.Edge;
+                auto LaneStrip = [&](FSheet& Sheet,double RA,double RB,FColor Ink)
+                {
+                    RA=FMath::Max(LA,RA);
+                    RB=FMath::Max(LB,RB);
+                    if (RA==LA && RB==LB) return;
+                    Strip(Sheet,At(A,LA),At(A,RA),At(B,LB),At(B,RB),LA,RA,Ink);
+                    LA=RA;
+                    LB=RB;
+                };
+                LaneStrip(Apron,FMath::Min(DA-5.,LA+Shoulder),FMath::Min(DB-5.,LB+Shoulder),Paving);
+                LaneStrip(Grass,DA-5.,DB-5.,FColor::White);
+                LaneStrip(Apron,DA-4.,DB-4.,Paving);
+                LaneStrip(Road,DA-3.92,DB-3.92,Chalk);
+                LaneStrip(White,DA-3.55,DB-3.55,Chalk);
+                LaneStrip(Road,DA-.14,DB-.14,Chalk);
+                const bool bDash = !bMerge && int32(Pit.FromEntry(A.DistanceM)/5.)%2==0;
+                LaneStrip(bDash ? White : Road,DA+.14,DB+.14,Tint(227,205,115));
+                LaneStrip(Road,DA+3.55,DB+3.55,Chalk);
+                LaneStrip(White,DA+3.92,DB+3.92,Chalk);
+                LaneStrip(Road,DA+4.,DB+4.,Chalk);
+                LaneStrip(Apron,FMath::Max(DA+5.,U.Edge+Shoulder),FMath::Max(DB+5.,V.Edge+Shoulder),Paving);
+                auto Toe = [&](const FRacePoint& P,double D)
+                {
+                    auto Q = Edge(P,Side*(D+Verge));
+                    Q.Z=GroundZMetres(Q.X,Q.Y)-.08;
+                    return Q;
+                };
+                Strip(Grass,At(A,LA),Toe(A,LA),At(B,LB),Toe(B,LB),LA,LA+Verge,FColor::White);
+                continue;
+            }
             const bool bKerb = Side<0. ? A.bLeftKerb : A.bRightKerb;
             const FVector OuterA = Edge(A,Side*(U.Edge+U.Paved),-.035);
             const FVector OuterB = Edge(B,Side*(V.Edge+V.Paved),-.035);
@@ -1122,7 +1369,8 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
     auto P = Sample(Station);
     // A circular bend's tangent differs from its nearest sampled chord.
     // Correct station before resolving crossfall at the edges of the asphalt.
-    for (int32 I=0; I<2 && Best<(P.HalfWidth+Runoff)*(P.HalfWidth+Runoff); ++I)
+    const double Reach = Pit.Length>0. ? FMath::Max(P.HalfWidth+14.,Pit.Separation+5.) : P.HalfWidth+Runoff;
+    for (int32 I=0; I<2 && Best<Reach*Reach; ++I)
     {
         const double C = std::cos(P.YawRad), S = std::sin(P.YawRad);
         const double Error = (X-P.X)*C+(Y-P.Y)*S;
@@ -1159,7 +1407,7 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
         return true;
     };
     const int32 Count = Rows.Num()-1;
-    if (Count>0 && std::abs(Across)<=P.HalfWidth+Runoff+Verge+1.)
+    if (Count>0 && std::abs(Across)<=Reach+Verge+1.)
     for (int32 Shift : {0,-1,1})
     {
         int32 Index = Segment+Shift;
@@ -1181,10 +1429,10 @@ TrackLab::FRacePoint AWorkshopTerrain::Project(double X, double Y, TrackLab::FRa
                     Wheel->Surface = Sheet==2 ? TrackLab::ERaceSurface::Kerb : TrackLab::ERaceSurface::Asphalt;
                     if (Sheet==2) Wheel->KerbHeightM = FMath::Clamp(P.Z-Plane,0.,.085);
                 }
-                if (Sheet!=3) return P;
-                P.Z = FMath::Max(P.Z,Ground);
+                if (Sheet!=3 && !Pit.Contains(P.DistanceM,P.HalfWidth,Across)) return P;
+                if (Sheet==3) P.Z = FMath::Max(P.Z,Ground);
                 const FVector Normal = Q[0].Normal;
-                if (P.Z>Ground && Normal.Z>.05)
+                if ((Sheet!=3 || P.Z>Ground) && Normal.Z>.05)
                 {
                     P.Grade = -(Normal.X*C+Normal.Y*S)/Normal.Z;
                     P.BankRad = std::atan((Normal.Y*C-Normal.X*S)/Normal.Z);
@@ -1252,7 +1500,9 @@ TrackLab::FRacePoint AWorkshopTerrain::ApplySurface(TrackLab::FRaceDynamics& Car
             Paving::Joint(Finish,P.DistanceM,Car.SpeedMps) : 0.;
         // v0.7 TyreState.WheelGrip unloads each contact temporarily at
         // the slab joint. Recompute from unity so leaving concrete restores it.
-        Wheel.SurfaceGrip = 1.-.035*Joint;
+        // SurfaceMap.At checks the main carriageway before the pit lane.
+        const bool bPitPatch = Wheel.Surface==ERaceSurface::Asphalt && Pit.Contains(P.DistanceM,P.HalfWidth,P.OffsetM);
+        Wheel.SurfaceGrip = bPitPatch ? .88 : 1.-.035*Joint;
         Joints += (I<2 ? .5 : -.5)*Joint;
         const double Angle = Car.YawRad-P.YawRad, Roll = std::tan(P.BankRad);
         Wheel.Grade = P.Grade*std::cos(Angle)-Roll*std::sin(Angle);
@@ -1304,6 +1554,18 @@ bool FTrackLabEquipment::RunTest(const FString&)
     const auto Moved=Plan(Path,Runs,2,E.Start+11.);
     TestTrue(TEXT("A manual timing beam moves independently from a pinned pit straight"),
         Moved.bGrid && std::abs(SampleRoad(Path,true,Moved.Start,0.).X-303.)<.001);
+    TestTrue(TEXT("Pit lane stays on the straight when moving the stripe"),
+        Moved.Pit.Ends==Pinned.Pit.Ends && std::abs(E.Pit.Length-378.)<.001 &&
+        E.Pit.Contains(E.Start,6.,28.) && !E.Pit.Contains(E.Start,6.,-28.));
+    FWorkshopPit Wrapped;
+    const double Lap=Path.Last().DistanceM;
+    D.Pit=FPitAnchors{Lap-70.,170.};
+    Wrapped.Fit(*D.Pit,-1,Lap);
+    TestTrue(TEXT("Left lane wraps through point one and stays outside the timed surface"),
+        !PitConflict(Path,D,Wrapped) && Wrapped.Contains(0.,6.,-28.) &&
+        !Wrapped.Contains(0.,6.,-6.) && !Wrapped.Contains(0.,6.,-33.));
+    Wrapped.Fit({10.,81.},-1,Lap);
+    TestTrue(TEXT("Reject a 71 metre manual lane"),PitConflict(Path,D,Wrapped)!=nullptr);
     const auto Zero=Plan(Path,Runs,1,0.);
     TestTrue(TEXT("Point one at zero is explicit, never auto"),Zero.bGrid && Zero.Start==0.);
     TestFalse(TEXT("Do not time a station beyond a shortened loop"),Plan(Path,Runs,1,Path.Last().DistanceM).bGrid);

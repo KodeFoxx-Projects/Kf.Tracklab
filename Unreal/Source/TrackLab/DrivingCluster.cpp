@@ -4,6 +4,66 @@
 #include "Engine/Canvas.h"
 #include "GlobalRenderResources.h"
 
+// Screen centres and half extents are the active glass in race_driver.py,
+// in chassis centimetres. Project the fixed logger, never the rotating rim.
+bool ATrackLabHUD::DrawInstruments(const ATrackLabDrive& Run)
+{
+    FTransform Frame;
+    if (!Run.InstrumentFrame(Frame)) return false;
+    FVector Centre;
+    double U=8.6, V=2.7;
+    if (Run.CarId==TEXT("GT")) { Centre={36.5,-34.3,84.8}; U=9.; V=2.3; }
+    else if (Run.CarId==TEXT("FunCup")) { Centre={36.5,-26.8,96.7}; U=4.65; V=1.55; }
+    else if (Run.CarId==TEXT("Ironvale")) Centre={88.,-47.7,189.3};
+    else if (Run.CarId==TEXT("Kessel")) Centre={222.5,-47.9,164.5};
+    else if (Run.CarId==TEXT("Boreal")) Centre={189.5,-47.9,165.1};
+    else return false;
+
+    const auto Face=[&](double Across,double Up)
+    {
+        return Project(Frame.TransformPosition(Centre+FVector(.22*Up,Across,Up)));
+    };
+    const FVector A=Face(-U,V), B=Face(U,-V);
+    const float X=A.X, Y=A.Y, W=B.X-A.X, H=B.Y-A.Y;
+    // Keep the normal cluster if this aspect crops the binnacle.
+    if (A.Z<=0. || B.Z<=0. || X<0.f || Y<0.f || B.X>Canvas->SizeX ||
+        B.Y>Canvas->SizeY || W<94.f || H<31.f) return false;
+
+    const auto& R=Run.Review;
+    const int32 Gear=R.bActive ? R.Gear : Run.Car.Gear;
+    const double Rpm=R.bActive ? R.Rpm : Run.Car.EngineRpm;
+    const double Speed=R.bActive ? R.SpeedMps : Run.Car.SpeedMps;
+    const double Rev=Rpm/FMath::Max(1.,Run.Car.Spec.RedlineRpm);
+    const FLinearColor Mint=FLinearColor::FromSRGBColor(FColor(67,243,167));
+    const FLinearColor Hot=FLinearColor::FromSRGBColor(FColor(255,66,72));
+    const FLinearColor Warm=FLinearColor::FromSRGBColor(FColor(255,194,44));
+    const FLinearColor Ink(.88f,.95f,1.f);
+    for (int32 I=0; I<10; ++I)
+    {
+        const auto Lens=Face((I-4.5)*.2*U,.76*V);
+        const auto Lit=I<6 ? Mint : I<8 ? Warm : Hot;
+        DrawRect(Rev>=.50+.05*I ? Lit : Lit*.095f,Lens.X-.034*W,Lens.Y-.04*H,.068*W,.08*H);
+    }
+    const float Mid=Y+.455f*H;
+    const auto Number=[&](int32 Value,float Offset,const TCHAR* Unit)
+    {
+        RaceType(FString::FromInt(Value),X+W*Offset,Mid,H*.50f,Ink,W*.36f,.5f);
+        if (H>=39.f) Type(Unit,X+W*Offset,Y+H*.765f,H*.21f,Ink,W*.34f,.5f,true);
+    };
+    Number(FMath::RoundToInt32(Speed*3.6),.19f,TEXT("km/h"));
+    Number(FMath::RoundToInt32(Rpm),.80f,TEXT("RPM"));
+    RaceType(Gear<0 ? TEXT("R") : FString::FromInt(Gear),X+W*.49f,Y+.565f*H,H*.85f,
+             Rev>.95 ? Hot : Warm,W*.205f,.5f);
+    const auto Pedal=[&](float Offset,double Value,FLinearColor Light)
+    {
+        DrawRect(FLinearColor(.04f,.05f,.06f),X+W*Offset,Y+.91f*H,W*.35f,H*.06f);
+        if (Value>0.) DrawRect(Light,X+W*Offset,Y+.91f*H,W*.35f*FMath::Min(1.,Value),H*.06f);
+    };
+    Pedal(.02f,R.bActive ? R.Brake : Run.LastInput.Brake,Hot);
+    Pedal(.63f,R.bActive ? R.Throttle : Run.LastInput.Throttle,Mint);
+    return true;
+}
+
 void ATrackLabHUD::DrawCluster(const ATrackLabDrive& Run,float S)
 {
     if (!Canvas || S<=0.f || !GWhiteTexture) return;

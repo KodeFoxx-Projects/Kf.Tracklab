@@ -39,6 +39,9 @@ const TCHAR* Invalid(const FTrackDesign& D)
     if (D.Points.Num() > MaxPoints) return TEXT("Use up to 1,024 points.");
     if (D.bClosed && D.Points.Num() < 3) return TEXT("A loop needs at least three points.");
     if (D.PitSegment < -1 || D.PitSegment >= D.Points.Num()) return TEXT("Invalid pit segment.");
+    if (D.PitSide!=1 && D.PitSide!=-1) return TEXT("Choose a pit side.");
+    if (D.Pit.IsSet() && (!D.bClosed || !In(D.Pit->Entry,0.,300000.) || !In(D.Pit->Exit,0.,300000.)))
+        return TEXT("Reset the pit lane before opening the loop.");
     double Length = 0.;
     for (int32 I = 0; I < D.Points.Num(); ++I)
     {
@@ -303,7 +306,7 @@ bool Attributes(const FJsonObject& O, bool bClosed)
 
 const TCHAR* ProfileConflict(const FJsonObject& Source)
 {
-    if (Present(Source,TEXT("pitEntryDistance")))
+    if (Present(Source,TEXT("pitEntryDistance")) && Present(Source,TEXT("speedway")))
         return TEXT("Edit this custom pit lane and its road together in the authoring editor.");
     for (const auto& Value : Source.GetArrayField(TEXT("points")))
     {
@@ -355,6 +358,9 @@ bool Decode(const FString& Text, FObject& Source, FTrackDesign& D)
         for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I) if (Id==Names[I]) D.Venue=uint8(I+1);
     }
     D.PitSegment = int32(Segment);
+    D.PitSide = int32(Side);
+    if (Present(O,TEXT("pitEntryDistance")))
+        D.Pit = FPitAnchors{O.GetNumberField(TEXT("pitEntryDistance")),O.GetNumberField(TEXT("pitExitDistance"))};
     if (Present(O,TEXT("startDistance"))) D.StartDistance=O.GetNumberField(TEXT("startDistance"));
     D.Points.Reserve(Points->Num());
     for (const auto& V : *Points)
@@ -381,13 +387,23 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
     else
     {
         C->SetBoolField(TEXT("pitEnabled"),true);
-        C->SetNumberField(TEXT("pitSide"),1);
     }
     C->SetBoolField(TEXT("autoKerbs"),D.bAutoKerbs);
     C->SetStringField(TEXT("name"),D.Name);
     C->SetNumberField(TEXT("width"),D.Width);
     C->SetBoolField(TEXT("closed"),D.bClosed);
     C->SetNumberField(TEXT("pitSegment"),D.PitSegment);
+    C->SetNumberField(TEXT("pitSide"),D.PitSide);
+    if (D.Pit.IsSet())
+    {
+        C->SetNumberField(TEXT("pitEntryDistance"),D.Pit->Entry);
+        C->SetNumberField(TEXT("pitExitDistance"),D.Pit->Exit);
+    }
+    else
+    {
+        C->RemoveField(TEXT("pitEntryDistance"));
+        C->RemoveField(TEXT("pitExitDistance"));
+    }
     if (D.StartDistance.IsSet()) C->SetNumberField(TEXT("startDistance"),*D.StartDistance);
     else C->RemoveField(TEXT("startDistance"));
     if (D.Paving!=ERoadFinish::Auto || C->HasField(TEXT("paving")))
@@ -434,6 +450,7 @@ bool FTrackDesign::operator==(const FTrackDesign& Other) const
            bClosed == Other.bClosed && bAutoKerbs == Other.bAutoKerbs &&
            Paving==Other.Paving && VenuePaving==Other.VenuePaving && Venue==Other.Venue &&
            PatchSeed==Other.PatchSeed && DressingSeed==Other.DressingSeed && LandSeed==Other.LandSeed &&
+           PitSide == Other.PitSide && Pit == Other.Pit &&
            StartDistance == Other.StartDistance && PitSegment == Other.PitSegment && Points == Other.Points &&
            Basins == Other.Basins;
 }
@@ -468,7 +485,8 @@ bool FTrackDocument::Change(FTrackDesign Next)
     if (const TCHAR* Reason = Portable::Invalid(Next)) return Fail(Reason);
     LastError.Reset();
     if (Current == Next) return true;
-    if (Source && (Current.Points != Next.Points || Current.bClosed != Next.bClosed || Current.Width != Next.Width))
+    if (Source && (Current.Points != Next.Points || Current.bClosed != Next.bClosed ||
+                   Current.Width != Next.Width || Current.Pit!=Next.Pit || Current.PitSide!=Next.PitSide))
     {
         if (const TCHAR* Reason = Portable::ProfileConflict(*Source)) return Fail(Reason);
     }
@@ -546,6 +564,16 @@ bool FTrackDocument::SetTimingLine(TOptional<double> Station,double LengthM)
         return Fail(TEXT("Choose a point on a closed road."));
     FTrackDesign Next = Current;
     Next.StartDistance = Station;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetPit(int32 Side, TOptional<FPitAnchors> Anchors, double LengthM)
+{
+    if (Anchors.IsSet() && !Anchors->Fits(LengthM))
+        return Fail(TEXT("Leave 72 m for the pit lane and 144 m for the rest of the lap."));
+    FTrackDesign Next = Current;
+    Next.PitSide = Side;
+    Next.Pit = Anchors;
     return Change(MoveTemp(Next));
 }
 

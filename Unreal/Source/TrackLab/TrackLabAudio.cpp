@@ -1,4 +1,5 @@
 #include "TrackLabAudio.h"
+#include "GlassWiper.h"
 #include "LocalProfile.h"
 #include "Decoders/VorbisAudioInfo.h"
 #include "Interfaces/IAudioFormat.h"
@@ -6,6 +7,7 @@
 #include "Misc/Parse.h"
 
 #include "TrackLabDrive.h"
+#include "Camera/CameraActor.h"
 #include "TrackLabPitCrew.h"
 #include "RaceSafety.h"
 #include "Components/AudioComponent.h"
@@ -99,6 +101,18 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     C.Rpm = Car.EngineRpm;
     C.Rev = Unit(C.Rpm / Car.Spec.RedlineRpm);
     C.Gear = Car.Gear;
+    // Downshift envelopes from the eight FollowMotor profiles in TrackAudio.cs.
+    switch (Car.Chassis)
+    {
+    case ERaceModel::GT:        C.Blip = {126,113}; break;
+    case ERaceModel::Ironvale:  C.Blip = {195, 59}; break;
+    case ERaceModel::FunCup:    C.Blip = {112, 86}; break;
+    case ERaceModel::Vela:      C.Blip = { 81, 83}; break;
+    case ERaceModel::Ridgeback: C.Blip = {158, 95}; break;
+    case ERaceModel::Clio:      C.Blip = {144, 95}; break;
+    case ERaceModel::M2:        C.Blip = { 97,104}; break;
+    case ERaceModel::Apex:      C.Blip = {109,121}; break;
+    }
     C.Cabin = bCabin ? 1. : 0.;
     C.Gain = Unit(Level);
     C.Speed = Unit(Car.SpeedMps / 65.);
@@ -354,6 +368,29 @@ double FGenerator::FRotation::Cross(const FControls::FFlatSpot& Patch)
     return Patch.Level;
 }
 
+void FGenerator::FBladeFlex::Follow(const FControls& T)
+{
+    // One flex per half-stroke. Wait for a crossing of the middle of
+    // the screen so opening a camera or seeking at an end cannot click.
+    if (T.Cabin<=0. || T.Gain<=0.)
+    {
+        bArmed=false;
+        if (Left>=Duration) Left=0;
+    }
+    else if (T.Sweep>.18f && T.Sweep<.82f) bArmed=true;
+    else if (bArmed && (T.Sweep<.08f || T.Sweep>.92f))
+    {
+        bArmed=false;
+        bFar=T.Sweep>.5f;
+        // Invert the crank motion near its stop. Schedule inside the audio
+        // buffer instead of waiting for a frame at exactly zero blade speed.
+        const double Edge = bFar ? 1.-T.Sweep : T.Sweep;
+        const double Seconds = Glass::FWiper::Period*std::asin(std::sqrt(Edge))/3.141592653589793;
+        Left=Duration+int32(Seconds*Rate+.5);
+        Lip={0.,bFar ? -.84 : 1.};
+    }
+}
+
 double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, double Low, double Mid)
 {
     // Continuous controls follow the current pose. No queued gun burst
@@ -374,7 +411,7 @@ double FGenerator::FPitTools::Step(const FControls& T, int32 S, double Noise, do
     return Sample;
 }
 
-void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech)
+void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, int32 Frames, const uint8* Speech, const int16* Idle)
 {
     if (T.Gain <= 0. && Gain < .00001)
     {
@@ -383,9 +420,38 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         return;
     }
     Radio.Start(T.Gain>0. && Speech ? Events.Cue : ERecoveryCue::Cancel);
-    if (Rpm == 0.) Rpm = T.Rpm;
-    if (Gear != 0 && Gear != T.Gear) Shift = 1.;
+    if (Rpm == 0.)
+    {
+        Rpm = T.Rpm;
+        Doppler = T.Tripod.Pitch;
+        for (int32 S=0; S<2; ++S) Reception[S] = T.Tripod.Level[S];
+    }
+    if (Gear != 0 && Gear != T.Gear)
+    {
+        Shift = 1.;
+        BlipLeft = 0;
+        // A shorter ratio under braking raises crank speed. Keep forward
+        // changes distinct from reverse, a rolling start and a stalled shaft.
+        if (T.Gain>0. && Gear>T.Gear && T.Gear>0 && T.Rpm>Rpm && T.Rev>0. && T.Speed>4./65. && T.Blip.Milliseconds)
+        {
+            const double Pace = Unit((65.*T.Speed-4.)/13.);
+            const double Match = Pace*Pace*(3.-2.*Pace);
+            BlipHeight = Match*T.Blip.PerMille*.001;
+            BlipLeft = T.Blip.Milliseconds*(Rate/1000);
+            BlipRate = 1./BlipLeft;
+            Shift -= .56 * Match;
+        }
+    }
     Gear = T.Gear;
+    Flex.Follow(T);
+    const double Redline = BlipLeft && T.Rev>0. ? T.Rpm/T.Rev : 0.;
+    // Keep the crank model in front. The recorded exhaust texture belongs
+    // only to the exterior GT near its 950 rpm idle, including recorded views.
+    if (!T.bGT && T.Gain>0.) IdleLevel = IdlePosition = 0.;
+    const double Low = T.bGT && T.Cabin==0. && T.Rpm>0. ? Unit((1800.-T.Rpm)/800.) : 0.;
+    const double Bed = Low*Low*(3.-2.*Low) * (1.-.85*T.Load) * Unit(1.-6.5*T.Speed);
+    const double IdleRate = std::clamp(T.Rpm/950.,.88,1.30);
+    const bool bIdle = Idle && (Bed>0. || IdleLevel>1.e-6);
     for (int32 I=0; I<4; ++I) Rotation[I].Align(T.Flats[I]);
     for (int32 S = 0; S < 2; ++S)
     {
@@ -401,7 +467,15 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
     for (int32 I = 0; I < Frames; ++I)
     {
         Gain += .004 * (T.Gain - Gain);
-        Rpm += .0013 * (T.Rpm - Rpm);
+        // The pedal touch peaks one third of the way through the shift.
+        // Only the sound follows this transient. Never reset crank phase.
+        double Lift = 0.;
+        if (BlipLeft>0)
+        {
+            const double Remaining = BlipLeft-- * BlipRate;
+            Lift = BlipHeight*6.75*(1.-Remaining)*Remaining*Remaining;
+        }
+        Rpm += .0013 * (T.Rpm + (Lift>0. ? Redline*std::min(Lift,1.-T.Rev) : 0.) - Rpm);
         Load += .001 * (T.Load - Load);
         Speed += .001 * (T.Speed - Speed);
         Cabin += .001 * (T.Cabin - Cabin);
@@ -412,9 +486,19 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         if (KerbPhase >= 1.) KerbPhase -= 1.;
         const double Rib = std::max(0., 1. - 6. * std::abs(KerbPhase - .5));
         // A four-stroke cycle takes two crank revolutions. Keep phase continuous across shifts.
-        Phase += Cycle * Rpm / (120. * Rate);
+        // Smooth tripod cuts without feeding apparent rpm back into shifts.
+        Doppler += .001 * (T.Tripod.Pitch - Doppler);
+        Phase += Cycle * Rpm * Doppler / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
         const double Engineer = Radio.Step(Speech);
+        // Brief, soft rubber release and a lower thud against the park stop.
+        double Thud=0., Rubber=0.;
+        if (Flex.Left>0 && --Flex.Left<Flex.Duration)
+        {
+            const double Tail=double(Flex.Left)/Flex.Duration;
+            Thud=.058*Cabin*Tail*Flex.Lip.Step(0.,Flex.bFar ? .027 : .019,.13);
+            Rubber=Cabin*Tail*Tail*std::min(1.,(1.-Tail)*15.);
+        }
         // One pressure pulse per firing event. Let each cylinder breathe
         // differently and vary the pressure with an independent noise stream.
         MotorSeed = 1664525u * MotorSeed + 1013904223u;
@@ -440,8 +524,19 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Intake.Step(Combustion + Breath * (1.1 + Load + 3. * Overrun), bFour ? .138 : bSix ? .076 : .109, .26);
         const double Exhaust = .69 * Combustion + .44 * Pipe.Velocity + .25 * Intake.Velocity
                              + .23 * Crank + .17 * Bank + .36 * Flutter;
-        const double Engine = Exhaust * (.109 + .18 * Load + .058 * T.Rev - .044 * Overrun) * (1. - .68 * Shift)
+        double Engine = Exhaust * (.109 + .18 * Load + .058 * T.Rev - .044 * Overrun + .48 * Lift) * (1. - .68 * Shift)
                             + .015 * T.Rev * std::sin(22. * Phase);
+        if (bIdle)
+        {
+            IdleLevel += .001 * (Bed - IdleLevel);
+            IdlePitch += .001 * (IdleRate - IdlePitch);
+            const int32 At = int32(IdlePosition);
+            const int32 Next = At+1<GTIdleFrames ? At+1 : 0;
+            const double Sample = Idle[At] + (IdlePosition-At)*(Idle[Next]-Idle[At]);
+            Engine += (.125/32768.) * IdleLevel * Sample;
+            IdlePosition += IdlePitch * Doppler;
+            if (IdlePosition>=GTIdleFrames) IdlePosition -= GTIdleFrames;
+        }
         for (int32 S = 0; S < 2; ++S)
         {
             auto& C = Side[S];
@@ -491,7 +586,9 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                 (.27 * C.Roof + .036 * (C.Mid - C.Low) + .009 * (Noise - C.Mid));
             // A short ramp smooths game-thread updates and cabin camera cuts.
             C.Wipe += .0013 * (T.Wipe[S] - C.Wipe);
-            const double Blade = C.Wipe * (.087 * C.Low + .037 * (C.Mid - C.Low));
+            double Blade = C.Wipe * (.087 * C.Low + .037 * (C.Mid - C.Low));
+            if (Rubber>0.)
+                Blade += ((S==0)==Flex.bFar ? 1. : .64) * (Thud + Rubber*(.21*C.Low + .076*(C.Mid-C.Low)));
             C.Scrape += (T.Scrape[S] > C.Scrape ? .002 : .00035) * (T.Scrape[S] - C.Scrape);
             const double Rasp = std::max(C.Graze, C.Scrape);
             C.Grind += .002 * (T.Grind[S] - C.Grind);
@@ -535,7 +632,10 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                              + Patter + Blade + Contact + Floor + C.Tools.Step(T,S,Noise,C.Low,C.Mid);
             C.Cabin += .16 * (Mix - C.Cabin);
             const double Vehicle = Mix + Cabin * (.81 * C.Cabin - Mix);
-            const double Sample = Gain * (Vehicle * (1.-.72*Radio.Duck) + 1.15*Engineer);
+            // Rain at the microphone and the engineer stay close as the car recedes.
+            Reception[S] += .001 * (T.Tripod.Level[S] - Reception[S]);
+            const double Heard = Vehicle + (Vehicle - Patter) * (Reception[S] - 1.);
+            const double Sample = Gain * (Heard * (1.-.72*Radio.Duck) + 1.15*Engineer);
             *Out++ = static_cast<int16>(29600. * std::tanh(Sample));
         }
     }
@@ -554,28 +654,42 @@ void UTrackLabMotorWave::LoadRadio()
     }
 }
 
+// Predecode only reviewed, bounded mono clips. Never read or allocate in the audio callback.
+static void LoadMonoEffect(const FString& File, TArray<int16>& Out, int32 RateHz, int32 MaxFrames, int32 MaxBytes)
+{
+    TArray<uint8> Data;
+    if (!FFileHelper::LoadFileToArray(Data,*File) || Data.IsEmpty() || Data.Num()>MaxBytes) return;
+    FVorbisAudioInfo Decoder;
+    FSoundQualityInfo Info{};
+    if (!Decoder.ReadCompressedInfo(Data.GetData(),Data.Num(),&Info) ||
+        int32(Info.SampleRate)!=RateHz || Info.NumChannels!=1 || Info.SampleDataSize<4 ||
+        Info.SampleDataSize%2 || uint32(Info.SampleDataSize)>uint32(2*MaxFrames)) return;
+    Out.SetNumZeroed(Info.SampleDataSize/2);
+    Decoder.ReadCompressedData(reinterpret_cast<uint8*>(Out.GetData()),false,Info.SampleDataSize);
+}
+
+void UTrackLabMotorWave::LoadEngine()
+{
+    LoadVorbisLibraries();
+    const FString Root = FPlatformProperties::RequiresCookedData() ?
+        FPaths::ProjectContentDir()/TEXT("Inspection/Audio") : FPaths::ProjectDir()/TEXT("../Assets/Audio");
+    LoadMonoEffect(Root/TEXT("GTIdle.ogg"),GTIdle,TrackLab::MotorAudio::Rate,TrackLab::MotorAudio::GTIdleFrames,128*1024);
+    if (GTIdle.Num()!=TrackLab::MotorAudio::GTIdleFrames)
+    {
+        GTIdle.Reset();
+        UE_LOG(LogTemp,Warning,TEXT("GT idle layer unavailable. Using synthesized engine only."));
+    }
+}
+
 void UTrackLabMotorWave::LoadMenuCues()
 {
-    // Only the four reviewed CC0 effects are staged. Missing optional clips
-    // leave the corresponding action silent, independently of car and radio.
-    LoadVorbisLibraries();
+    // Missing interface clips leave only the corresponding action silent.
     const FString Root = FPlatformProperties::RequiresCookedData() ?
         FPaths::ProjectContentDir()/TEXT("Inspection/Interface") : FPaths::ProjectDir()/TEXT("../Assets/Interface");
     const TCHAR* Names[] = {TEXT("focus.ogg"),TEXT("click.ogg"),TEXT("back.ogg"),TEXT("confirm.ogg")};
     static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(MenuClips));
     for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I)
-    {
-        TArray<uint8> Data;
-        const FString File = Root/Names[I];
-        if (!FFileHelper::LoadFileToArray(Data,*File) || Data.IsEmpty() || Data.Num()>8192) continue;
-        FVorbisAudioInfo Decoder;
-        FSoundQualityInfo Info{};
-        if (!Decoder.ReadCompressedInfo(Data.GetData(),Data.Num(),&Info) ||
-            Info.SampleRate!=32000 || Info.NumChannels!=1 || Info.SampleDataSize<4 ||
-            Info.SampleDataSize>32000 || Info.SampleDataSize%2) continue;
-        MenuClips[I].SetNumZeroed(Info.SampleDataSize/2);
-        Decoder.ReadCompressedData(reinterpret_cast<uint8*>(MenuClips[I].GetData()),false,Info.SampleDataSize);
-    }
+        LoadMonoEffect(Root/Names[I],MenuClips[I],32000,16000,8192);
 #if !UE_BUILD_SHIPPING
     for (int32 I=0; I<UE_ARRAY_COUNT(Names); ++I)
         if (!MenuClips[I].ContainsByPredicate([](int16 Value){ return Value!=0; }))
@@ -661,7 +775,8 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     // Only the audio callback owns the generator. Fading a pause never
     // carries the last collision, gear change or voice through a seek.
     if (bResetMix) Generator = {};
-    Generator.Render(Snapshot, Events, Samples, NumSamples / 2, bSpeech && Speech.Num() ? Speech.GetData() : nullptr);
+    Generator.Render(Snapshot, Events, Samples, NumSamples / 2, bSpeech && Speech.Num() ? Speech.GetData() : nullptr,
+                     GTIdle.Num() ? GTIdle.GetData() : nullptr);
     // One slot per clip. A focus tick must not cut off a confirmation or
     // the second impulse of a switch. Retriggering the same clip replaces it.
     for (int32 I=0; I<TrackLab::MenuClipCount; ++I)
@@ -701,6 +816,7 @@ void ATrackLabAudio::Follow(ATrackLabDrive* Source)
     if (!GetWorld()->AllowAudioPlayback()) return;
     Wave = NewObject<UTrackLabMotorWave>(this);
     Wave->LoadRadio();
+    Wave->LoadEngine();
     const TCHAR* Args = FCommandLine::Get();
     bMenuEnabled = !FApp::IsUnattended() && !Source->bTelemetry && !FParse::Param(Args,TEXT("NoSound")) &&
         !FParse::Param(Args,TEXT("TrackLabUITest")) && !FParse::Param(Args,TEXT("RenderOffScreen")) &&
@@ -772,12 +888,35 @@ TrackLab::MotorAudio::FControls ATrackLabAudio::DrivingMix(const ATrackLabDrive*
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
     // Keep the hood and open single-seaters on the exterior microphone.
     auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CabinActive(), Gain);
+    Mix.bGT = Id==TEXT("GT");
+    if (Source->CameraMode==2 && Source->Camera && !Source->bSelecting && !Source->Workshop &&
+        Source->ServiceTime<0. && !Source->Recovery.Parked() && !Source->bWatchWildlife)
+    {
+        // Camera cuts move the microphone instantly. Only the car's actual
+        // velocity contributes to Doppler, including slides and reverse.
+        const auto& Car = Source->Car;
+        const FVector Eye = Source->Camera->GetActorLocation()*.01;
+        const double X = Car.X-Eye.X, Y = Car.Y-Eye.Y, Z = Source->Road.Z+.6-Eye.Z;
+        const double C = std::cos(Car.YawRad), S = std::sin(Car.YawRad);
+        const double VX = Car.ForwardMps*C-Car.RightMps*S, VY = Car.ForwardMps*S+Car.RightMps*C;
+        const double RangeSq = X*X+Y*Y+Z*Z;
+        const double Radial = (X*VX+Y*VY)/std::sqrt(std::max(1.,RangeSq));
+        Mix.Tripod.Pitch = float(343./(343.+std::clamp(Radial,-85.,105.)));
+        // A fixed stereo pair faces the closest point on the pass. Narrow
+        // the image at walking speed or when crossing under the microphone.
+        const double Speed = std::sqrt(std::max(100.,VX*VX+VY*VY));
+        const double Pan = -.43*Radial/Speed*std::clamp((Y*VX-X*VY)/(4.*Speed),-1.,1.);
+        const double Level = 19./std::sqrt((19.*19.+RangeSq)*(1.+Pan*Pan));
+        Mix.Tripod.Level[0] = float(Level*(1.-Pan));
+        Mix.Tripod.Level[1] = float(Level*(1.+Pan));
+    }
     // Falling rain follows the weather. Tyre spray follows each contact patch,
     // including the Workshop's water film and wet patches after the rain.
     if (Source->RainOnVehicle()) Mix.Rain = Source->HasScreen(Id) ? 1. : .45;
     // Crank travel is sinusoidal. Follow its speed and pan across the glass
     // through the last return stroke, even after falling rain has stopped.
     const double Sweep=Source->CabinSweep();
+    Mix.Sweep=float(std::clamp(Sweep,0.,1.));
     if (Sweep>0. && Sweep<1.)
     {
         const double Motion=2.*std::sqrt(Sweep*(1.-Sweep));

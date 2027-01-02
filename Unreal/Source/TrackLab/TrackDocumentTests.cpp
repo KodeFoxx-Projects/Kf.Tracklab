@@ -140,6 +140,9 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
              Doc.SetTimingLine(0.,900.) && Doc.Get().StartDistance.IsSet() && !Doc.SetClosed(false) &&
              Doc.Undo() && !Doc.Get().StartDistance.IsSet() && !Doc.SetTimingLine(900.,900.) &&
              Doc.SetTimingLine(152.25,900.) && Doc.Get().PitSegment==3);
+    TestTrue(TEXT("Pit stations wrap independently of timing, survive undo and stay paired"),
+             !Doc.SetPit(1,FPitAnchors{4.,75.},900.) && Doc.SetPit(-1,FPitAnchors{850.,200.},900.) &&
+             Doc.Get().StartDistance.Get(-1.)==152.25 && Doc.Undo() && !Doc.Get().Pit.IsSet() && Doc.Redo());
     TestTrue(TEXT("Refuse to replace source"),!Doc.ExportNew(Input) && Doc.Dirty());
     FString Text;
     TestTrue(TEXT("Source bytes preserved"),FFileHelper::LoadFileToString(Text,*Input) && Text.Equals(Fixture,ESearchCase::CaseSensitive));
@@ -165,6 +168,10 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
              Reopened.Get().Points[3].Kerb==ETrackKerb::None &&
              Reopened.Get().Points[2].Width == 14. && Reopened.Get().Points[2].Banking == 3. &&
              Reopened.Get().Points[2].Elevation == 6. && Reopened.Get().Name == TEXT("Circuit Å"));
+    TestTrue(TEXT("Reopened pit keeps its side and accepts a paired reset"),
+             Reopened.Get().PitSide==-1 && Reopened.Get().Pit.IsSet() && Reopened.Get().Pit->Entry==850. &&
+             Reopened.Get().Pit->Exit==200. && Reopened.SetPit(-1,{},900.) && !Reopened.Get().Pit.IsSet() &&
+             Reopened.Undo() && !Reopened.Dirty());
     const auto& R = Reopened.Get();
     if (!TestTrue(TEXT("Seeds and both strip overrides survive save, split and reopen"),
         R.Points.Num()==5 && R.PatchSeed==255 && R.DressingSeed==23 &&

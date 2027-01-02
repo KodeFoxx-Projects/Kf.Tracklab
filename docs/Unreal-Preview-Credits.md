@@ -6,6 +6,8 @@ TrackLab's own software is distributed under the MIT License. See the accompanyi
 
 The TrackLab team created the startup illustration, racing meshes, damage studies, pit crew and tools, pit buildings, barriers, wildlife, track shaders and particle effects. The driving preview synthesizes engine, shift, tyre, road, spray, collision and pit service sounds in real time.
 
+The exterior GT idle blends a short loop from Joseph Sardin’s [AC Cobra Engine](https://bigsoundbank.com/ac-cobra-engine-s0534.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). TrackLab trimmed the recording, removed the DC offset, crossfaded the loop and encoded it as mono Vorbis. Its pitch and level follow the car.
+
 The Workshop and selectors use four effects from Kenney’s [Interface Sounds 1.0](https://kenney.nl/assets/interface-sounds), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). TrackLab trimmed, pitched down, levelled and faded click_005 for focus, switch_004 for selection, switch_006 for Back and confirmation_001 for successful actions. The game decodes these 32 kHz mono Vorbis clips locally.
 
 TrackLab wrote the three flatbed radio calls and rendered them locally with Piper using [John](https://huggingface.co/rhasspy/piper-voices/blob/58a8b9408e89ae616f72cdef2df05ebce43aa58d/en/en_US/john/medium/MODEL_CARD), a [public-domain voice by Bryce Beattie](https://brycebeattie.com/files/tts/). The team trimmed, levelled and resampled the recordings to 16 kHz mono. The player includes the stop advice from the Pit bank and the dispatch and loading confirmations from the Impact bank. No voice model or speech synthesis software ships with the game.

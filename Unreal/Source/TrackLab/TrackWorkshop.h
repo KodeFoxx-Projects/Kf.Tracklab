@@ -14,6 +14,7 @@ class APlayerController;
 
 namespace TrackLab
 {
+namespace WorkshopRoad { struct FPitAlternative; }
 class FTrackWorkshop
 {
 public:
@@ -24,8 +25,13 @@ public:
     void OpenStock(const TCHAR* RouteId);
 
 private:
-    enum class EDialog { None, Files, Open, Loading, New, Revert, Paving };
+    enum class EDialog { None, Files, Open, Loading, New, Revert, Paving, Pits };
     FTrackDesign Draft;
+    int32 PitRow = 0, PitAction = 3, PitPoint = 0, PitEnd = 0;
+    FWorkshopPit PitPreview;
+    TSharedPtr<WorkshopRoad::FPitAlternative> PitAlternate;
+    FString PitIssue;
+    void UpdatePitPreview();
     TArray<int32> Starts;
     TStrongObjectPtr<UTexture2D> SurfaceImage;
     int32 Section = 0, SurfaceRow = 0, SurfaceAction = 3;

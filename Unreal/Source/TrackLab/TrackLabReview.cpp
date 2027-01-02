@@ -28,7 +28,7 @@ struct ATrackLabDrive::FReviewData
         int32 Mode, Grade;
         bool bOrtho, bCut, bRaining, bInside;
         int8 WindX, WindY;
-        uint8 Spray[8]{};
+        uint8 Spray[8]{}, Throttle = 0, Brake = 0;
         ATrackLabEffects::FReviewDrops Drops;
         TrackLab::MotorAudio::FControls Mix;
         TrackLab::MotorAudio::FStrikes Hits;
@@ -186,6 +186,7 @@ void ATrackLabDrive::ReadReviewAudio(TrackLab::MotorAudio::FControls& Mix,
     if (Review.Camera!=0)
     {
         Mix.Cabin=0.;
+        Mix.Tripod={};
         Mix.Wipe[0]=Mix.Wipe[1]=0.;
     }
 }
@@ -225,6 +226,8 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Yaw = float(Car.YawRad);
     Frame.Mode = CameraMode;
     Frame.bInside = bCockpit;
+    Frame.Throttle = uint8(FMath::RoundToInt32(255.*FMath::Clamp(double(LastInput.Throttle),0.,1.)));
+    Frame.Brake = uint8(FMath::RoundToInt32(255.*FMath::Clamp(double(LastInput.Brake),0.,1.)));
     Frame.Grade = AppliedBroadcast;
     Frame.Fov = CameraLens->FieldOfView;
     Frame.bOrtho = CameraLens->ProjectionMode==ECameraProjectionMode::Orthographic;
@@ -444,7 +447,12 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         if (Grade>=8) GradeCamera(Post,Grade/8,(Grade%8)/2);
     }
     SpeedBlur(Lens->PostProcessSettings,float(Review.SpeedMps),Review.Camera==0 ? A.Mode : 0,Grade/8);
-    HideHelmet(Review.Camera==0 && A.bInside);
+    Review.bCockpitView = Review.Camera==0 && A.bInside;
+    HideHelmet(Review.bCockpitView);
+    Review.Gear = A.Mix.Gear;
+    Review.Rpm = float(FMath::Lerp(A.Mix.Rpm,B.Mix.Rpm,T));
+    Review.Throttle = A.Throttle/255.f;
+    Review.Brake = A.Brake/255.f;
     const bool bMap = Review.Camera==0 && A.bOrtho;
     Lens->SetProjectionMode(bMap ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
     // Keep the entire length in view at ultrawide aspect ratios as well.

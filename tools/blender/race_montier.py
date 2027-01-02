@@ -18,7 +18,15 @@ def _tub(scene,m):
              (.339,.351,.104,.493),(.151,.344,.104,.423),(-.187,.345,.115,.423),
              (-.407,.374,.121,.597),(-.493,.35,.13,.674),(-.693,.266,.144,.588)],
           m.paint,roundness=.75,n=44)
-    p.box((-.054,0,.423),(.783,.611,.113),m.ink,.043)
+    if scene.get('race_seated',False):
+        # Drop the hidden shelf inside the tub to clear the elbow pockets.
+        for i,(x,y,z) in enumerate(p.points):
+            if -.35<x<.41 and abs(y)<.27 and z>.29:
+                t = min(1.,(.41-x)/.12,(x+.35)/.09,(.27-abs(y))/.057)
+                p.points[i] = (x,y,z-(z-.290)*t)
+        p.box((-.043,0,.304),(.681,.475,.056),m.ink,.016)
+    else:
+        p.box((-.054,0,.423),(.783,.611,.113),m.ink,.043)
     for s in (-1,1):
         keys=[(.643,.348,.688),(.513,.36,.698),(.215,.378,.667),
               (-.186,.388,.648),(-.397,.374,.676),(-.551,.334,.671),(-.665,.264,.571)]
@@ -175,7 +183,10 @@ def _deform(scene,crush,separated):
 def build(scene):
     m=Finishes((.009,.143,.078),(.885,.415,.018))
     _tub(scene,m)
-    _f['driver'](scene,m,True)
+    if scene.get('race_seated',False):
+        run_path(str(Path(__file__).with_name('race_open.py')))['fit'](scene,m,'Montier')
+    else:
+        _f['driver'](scene,m,True)
     _nose(scene,m)
     _engine(scene,m)
     pivots=dict(LampL=(2.447,-.119,.36),LampR=(2.447,.119,.36),

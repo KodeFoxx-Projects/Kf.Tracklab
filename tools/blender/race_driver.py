@@ -10,6 +10,14 @@ TRUCK_SEATS = {
 }
 
 
+# Chassis-local X/Y/Z and half-extents in metres, as projected by the HUD.
+TRUCK_DASH = {
+    'Ironvale': (.880,-.477,1.893,.086,.027),
+    'Kessel': (2.225,-.479,1.645,.086,.027),
+    'Boreal': (1.895,-.479,1.651,.086,.027),
+}
+
+
 def seat_well(p, m, model):
     # The unoccupied cab box sealed over the seat. Replace its planar
     # upper face with a lined depression, retaining every outside vertex.
@@ -77,14 +85,17 @@ def truck_seat(p, m, model):
         a=tau*j/6
         p.rod((x-.035*c+s*.033*cos(a),y+.033*sin(a),z+.035*s+c*.033*cos(a)),
               (x-.028*c+s*.033*cos(a),y+.033*sin(a),z+.028*s+c*.033*cos(a)),.004,m.alloy,6)
-    for a in (-1.72,1.72,3.14159):
+    # Open the upper sector so the instruments stay visible at full lock.
+    spoke = 2.065 if moving else 1.72
+    for a in (-spoke,spoke,3.14159):
         p.rod((x,y,z),rim(a),.013,m.black,10)
     if moving:
         p.link(scene)
 
 
 def build(model,articulated=False):
-    if model not in ('GT', 'FunCup', *TRUCK_SEATS):
+    formula = model in ('Vela','Montier')
+    if not formula and model not in ('GT', 'FunCup', *TRUCK_SEATS):
         raise ValueError(f'No fitted driver for {model}')
     compact = model == 'FunCup'
     import bpy
@@ -93,6 +104,14 @@ def build(model,articulated=False):
     from mathutils import Vector
 
     truck = model in TRUCK_SEATS
+    if formula:
+        from math import radians
+        from pathlib import Path
+        from runpy import run_path
+        wx,_,wz = run_path(str(Path(__file__).with_name('race_open.py')))['HUB'][model]
+        classic = model=='Montier'
+        head_z = -.118 if classic else -.158
+        c,s = cos(radians(14.)),sin(radians(14.))
     if truck:
         from math import radians
         (dx,dy,dz),wx,wz,wheel_r,tilt,_,_,trim = TRUCK_SEATS[model]
@@ -119,12 +138,24 @@ def build(model,articulated=False):
     rubber = finish("rubber", (.008, .010, .013), .04, .69)
     belts = finish("slate webbing", (.040, .080, .115), .07, .61)
     ice = finish("helmet trim", trim, .22,.38) if truck else finish("ice blue", (.29, .59, .76), .22, .38)
+    if formula:
+        ice = finish("piping", (.83,.37,.025) if classic else (.53,.82,.018), .22, .36)
     red = finish("safety red", (.65, .025, .009), .24, .33)
     lens = finish("display", (.003, .010, .018), .25, .16)
     parts = {}
 
     # Accumulate closed sweeps by assembly and finish, including the small fasteners.
     def sweep(material, rows, close=False):
+        if formula and group in ("helmet", "suit", "restraint"):
+            def position(x,y,z):
+                if group == "helmet":
+                    return x+.066,y+.343,z+head_z+.005
+                # Compress the seated pattern below the sternum. Feed the
+                # shoulder belts behind the bucket instead of into the engine.
+                h = .74-z
+                width = .77-.165*max(0.,min(1.,h/.15))
+                return (.066+max(-.267,x),width*(y+.343),z+head_z+.48*max(0.,h))
+            rows = [[position(*p) for p in row] for row in rows]
         if compact and group in ("helmet", "suit", "restraint"):
             # Preserve the measured helmet profile. Seat the restraint with the
             # driver and draw the rear straps to the crossbar behind the bucket.
@@ -181,6 +212,8 @@ def build(model,articulated=False):
     # actual head surround before posing the fingers around the tilted rim.
     cy = -.343
     def wheel(u,v,d=0.):
+        if formula:
+            return wx+s*v+c*d,u-copysign(.013 if classic else .024,u),wz+c*v-s*d
         if truck:
             return (wx+s*v+c*d,cy+dy+u+copysign(wheel_r-.149-v*v/(2*wheel_r),u),wz+c*v-s*d)
         if compact:
@@ -278,7 +311,7 @@ def build(model,articulated=False):
         pad(graphite,-.065,cy+sign*.095,.67,.011,.029,.029)
         for z in (.646,.687):
             pad(metal,-.054,cy+sign*.096,z,.004,.028,.004)
-        strap(suede,[p(-.224,.168,.346),p(-.085,.152,.404),p(-.044,.101,.426),p(-.026,.024,.433)],.020)
+        strap(suede,[p(-.224,.13 if formula else .168,.346),p(-.085,.104 if formula else .152,.404),p(-.044,.101,.426),p(-.026,.024,.433)],.020)
     tube(metal,[(-.043,cy,.434),(-.014,cy,.434)],.036,20)
     tube(red,[(-.014,cy,.434),(-.006,cy,.434)],.024,20)
 
@@ -296,6 +329,105 @@ def build(model,articulated=False):
         sweep(mat,rings)
         return rings
 
+    def gauntlet(b,g):
+        """Soft overlapping wrist seal and angled elastic hem on the suit."""
+        f = (g-b).normalized()
+        up = f.cross(Vector((0,1,0))).normalized()
+        out = up.cross(f)
+        def band(mat,profile,slant=0.):
+            rings = []
+            for t,r in profile:
+                ring = []
+                for i in range(24):
+                    a = tau*i/24
+                    u,v = cos(a),sin(a)
+                    wrinkle = .00085*sin(5*a+11*t)+.00045*cos(8*a-7*t)
+                    side = (u*.94 if compact else u)*out
+                    high = (.93 if compact else 1.019)*v*up
+                    ring.append(b.lerp(g,t)+slant*u*f+(r+wrinkle)*(side+high))
+                rings.append(ring)
+            sweep(mat,rings)
+        # Loose cloth gathers behind the cuff. Tuck each hem into its lining.
+        band(belts,[(-.21,.020),(-.13,.042),(.006,.049),(.14,.051),(.31,.048),
+                    (.43,.044),(.495,.046),(.53,.0437),(.572,.0458),(.61,.046),(.626,.044),
+                    (.661,.0455),(.689,.041),(.75,.041),(.81,.039),(.87,.037),
+                    (.91,.033),(.948,.029),(1.005,.027),(1.038,.017)])
+        band(pearl,[(.662,.041),(.683,.0475),(.697,.0477),(.723,.043)],.005)
+        band(belts,[(.693,.043),(.707,.0471),(.737,.0464),(.774,.043),(.808,.042),
+                    (.834,.0426),(.85,.040),(.879,.0405),(.895,.039),(.918,.0375),(.928,.028)],.004)
+        band(ice,[(.813,.041),(.819,.043),(.831,.0432),(.84,.041)],.004)
+
+    def gloves(w):
+        """Fitted palm over the individual finger roots, in the wheel plane."""
+        # Shape the suede under the wrist. The outer knuckles sit farther
+        # forward than the palm, where the fingers wrap around the rim.
+        profile = [
+            (.180,-.066,-.043,.014,.013),(.179,-.059,-.042,.027,.025),
+            (.177,-.049,-.041,.032,.030),(.176,-.041,-.040,.033,.031),
+            (.174,-.034,-.039,.032,.031),(.173,-.027,-.038,.033,.032),
+            (.170,-.018,-.036,.034,.033),(.168,-.009,-.035,.035,.034),
+            (.165,.001,-.034,.035,.033),(.163,.010,-.033,.035,.032),
+            (.161,.020,-.031,.034,.031),(.158,.029,-.028,.031,.029),
+            (.154,.038,-.023,.028,.026),(.151,.045,-.017,.022,.021),
+            (.149,.050,-.012,.013,.012),(.148,.052,-.010,.006,.005)]
+        def cloth(i,j,h=0.):
+            u,v,d,r,a=profile[i]
+            co,si=oval(tau*j/24,.86)
+            return Vector(w(u+(r+h)*si,v,d-(a+h)*co))
+        sweep(suede,[[cloth(i,j) for j in range(24)] for i in range(len(profile))])
+
+        # Rolled side seam and a shaped reinforcement over each knuckle.
+        # All panel borders follow sampled stations of the actual glove.
+        tube(shell,[cloth(i,-4,.0002) for i in range(2,14)],.00114,5)
+        for i in (4,7,10,12):
+            rows=[]
+            for t,h in ((.05,-.001),(.21,.00095),(.85,.0016),(1.54,.00095),(1.79,-.001)):
+                def patch(j,r):
+                    # Round off each end over the knuckle without stacking
+                    # adjacent panels in the valley between the fingers.
+                    x=.85+(t-.85)*(1-.073*(j-3.5)**2)
+                    k=i+int(x)
+                    return cloth(k,j,r).lerp(cloth(k+1,j,r),x-int(x))
+                rows.append([patch(j,z) for j,z in ((1,-.002),(1,-.0005),(2,h*.75),(3,h),
+                            (4,h*.86),(5,h*.65),(6,-.0005),(6,-.003),(2,-.003))])
+            sweep(shell,rows)
+        # Thin flexible transfers rise less than a millimetre. Sink the
+        # underside into the fabric and ease the ends over each seam.
+        for start,end,mat in ((4,10,ice),(6,11,belts)):
+            line=[]
+            for i in range(start,end+1):
+                t=(i-start)/(end-start)
+                x=-3.8+3.99*t**.68
+                width=.065+.16*sin(.5*tau*t)
+                row=[]
+                for u,h in ((-1,-.0012),(-1,.0005),(0,.00081),(1,.0005),(1,-.0012)):
+                    j=x+u*width
+                    k=int(j//1)
+                    row.append(cloth(i,k,h).lerp(cloth(i,k+1,h),j-k))
+                line.append(row)
+            sweep(mat,line)
+        for i in (3,5,7,9,11):
+            a=cloth(i,-3,.0004)
+            tube(ice,[a,a.lerp(cloth(i+1,-3,.0004),.51)],.00058,5)
+        for j,(v,scale) in enumerate(((.034,1.),(.013,1.02),(-.008,.965),(-.027,.87))):
+            # Curl each padded fingertip, easing the projection of the pinky.
+            path=[(.173,-.03,.010),(.176,-.017,.0108),(.176,-.005,.011),
+                  (.174,.008,.0105),(.167,.019,.010),(.157,.026,.0098),
+                  (.151,.028,.0094),(.139,.025,.009),(.130,.018,.0084),
+                  (.127,.012,.0061),(.126,.009,.0024)]
+            pts=[(w(.156+(u-.156)*scale-(.006 if compact else 0.),v+(j-1)*.0004*k,d*scale),r*scale,r*.92*scale)
+                 for k,(u,d,r) in enumerate(path)]
+            if (compact and j in (1,2)) or (not compact and j==0):
+                pts=pts[:6]+[(w(.147,v,.029),.008,.007),(w(.139,v,.030),.003,.003)]
+            finger=sleeve(shell,pts,9)
+            tube(belts,[row[1] for row in finger[2:9]],.0012,5)
+            tube(ice,[row[2] for row in finger[2:5]],.0011,5)
+        thumb=sleeve(suede,[(w(u+(0. if compact else .013),v,d),r,r*.96) for u,v,d,r in [
+            (.158,-.037,-.039,.012),(.146,-.031,-.04,.016),(.133,-.022,-.038,.017),
+            (.120,-.011,-.033,.016),(.113,-.001,-.028,.0145),(.110,.010,-.024,.013),
+            (.111,.019,-.020,.0118),(.113,.025,-.017,.0084),(.115,.029,-.014,.0038)]],12)
+        tube(belts,[row[3] for row in thumb[1:8]],.0012,6)
+
     joints = {}
     for sign in (-1,1):
         def w(u,v,d=0.):
@@ -305,7 +437,10 @@ def build(model,articulated=False):
             # The gloves travel with the rim. Each tailored sleeve is split at
             # its rounded elbow, with pivot centres measured on the sitting pose.
             hand = 'L' if sign < 0 else 'R'
-            if truck:
+            if formula:
+                a = Vector((-.109,sign*.150,.737+head_z))
+                b = Vector((.026,sign*.168,.577+head_z))
+            elif truck:
                 a = Vector((dx-.170,cy+dy+sign*.178,dz+.737))
                 b = Vector((dx-.190+.22*(wx-dx),cy+dy+sign*.233,dz+.539))
             elif compact:
@@ -314,10 +449,12 @@ def build(model,articulated=False):
             else:
                 a = Vector(p(-.165,.177,.737))
                 b = Vector(p(-.062,.224,.563))
-            g = Vector(w(.177,-.045,-.040))
+            g = Vector(w(.177,-.045,-.054 if formula else -.040))
             group = 'Upper'+hand
             joints[group] = a
             def limb(mat, start, end, rows):
+                if formula:
+                    rows = [(t,r*.9) for t,r in rows]
                 sleeve(mat,[(start.lerp(end,t),r*(.94 if compact else 1.),r*(.93 if compact else 1.019)) for t,r in rows],12)
             limb(belts,a,b,[(-.20,.029),(-.13,.052),(.02,.060),(.20,.062),
                             (.46,.055),(.63,.054),(.79,.055),(.89,.053),
@@ -326,11 +463,14 @@ def build(model,articulated=False):
                 limb(color,a,b,[(t,.060),(t+.06,.059)])
             group = 'Fore'+hand
             joints[group] = b
-            limb(belts,b,g,[(-.21,.02),(-.13,.042),(.006,.049),(.14,.051),
-                            (.31,.048),(.47,.044),(.61,.046),(.65,.044),
-                            (.85,.037),(.96,.033),(1.029,.026)])
-            for color,t0,t1,r in ((pearl,.69,.76,.048),(belts,.76,.87,.043),(ice,.87,.9,.041)):
-                limb(color,b,g,[(t0,r),(t1,r)])
+            if not truck:
+                gauntlet(b,g)
+            else:
+                limb(belts,b,g,[(-.21,.02),(-.13,.042),(.006,.049),(.14,.051),
+                                (.31,.048),(.47,.044),(.61,.046),(.65,.044),
+                                (.85,.037),(.96,.033),(1.029,.026)])
+                for color,t0,t1,r in ((pearl,.69,.76,.048),(belts,.76,.87,.043),(ice,.87,.9,.041)):
+                    limb(color,b,g,[(t0,r),(t1,r)])
         elif truck:
             # Offsets come from the actual bucket, elbow cup and rim. Keep
             # glove dimensions at 1:1 across the different wheel diameters.
@@ -383,7 +523,10 @@ def build(model,articulated=False):
             for material,low,hi,r in ((pearl,.040,.055,.05),(shell,.055,.08,.048),(ice,.079,.084,.042)):
                 sleeve(material,[(p(x,.19-(x-.04)*.35,.618+(x-.04)*.84),r,r) for x in (low,hi)])
         group = "driving gloves"
-        if articulated:
+        tailored = articulated and not truck
+        if tailored:
+            gloves(w)
+        elif articulated:
             # Rounded suede return under the cuff, raised knuckle seam and two
             # matching marks that follow the swept fabric over the back of the hand.
             rings = sleeve(suede,[(w(u,v,d),r,h) for u,v,d,r,h in [
@@ -405,17 +548,18 @@ def build(model,articulated=False):
                 (.182,-.056,-.039,.039,.037),(.17,-.034,-.037,.035,.036),
                 (.164,.008,-.033,.033,.040),(.161,.035,-.027,.025,.032),
                 (.154,.045,-.017,.017,.024)]])
-        for j in range(4):
-            v = .036-.021*j
-            # Individual fingertips curl forward and around the rim.
-            line=[w(.164,v,-.021),w(.174,v,-.009),w(.174,v,.006),
-                  w(.163,v,.021),w(.149,v,.027),w(.133,v,.023),w(.127,v,.012)]
-            tube(shell,line,.0108,9)
-            tube(belts,line[1:4],.0112,9)
-            tube(ice,line[1:3],.0116,9)
-        tube(suede,[w(.156,-.026,-.037),w(.128,-.012,-.033),
-                    w(.115,.006,-.022),w(.116,.018,-.015)],.014,12)
-        tube(ice,[w(.190,-.028,-.030),w(.196,.001,-.034),w(.186,.029,-.028)],.003,7)
+        if not tailored:
+            for j in range(4):
+                v = .036-.021*j
+                # Individual fingertips curl forward and around the rim.
+                line=[w(.164,v,-.021),w(.174,v,-.009),w(.174,v,.006),
+                      w(.163,v,.021),w(.149,v,.027),w(.133,v,.023),w(.127,v,.012)]
+                tube(shell,line,.0108,9)
+                tube(belts,line[1:4],.0112,9)
+                tube(ice,line[1:3],.0116,9)
+            tube(suede,[w(.156,-.026,-.037),w(.128,-.012,-.033),
+                        w(.115,.006,-.022),w(.116,.018,-.015)],.014,12)
+            tube(ice,[w(.190,-.028,-.030),w(.196,.001,-.034),w(.186,.029,-.028)],.003,7)
         if truck:
             group = "suit"
             sleeve(belts,[(p(x,y,z),r,r) for x,y,z,r in [
@@ -425,7 +569,7 @@ def build(model,articulated=False):
             loft(suede,[(h,x,cy+sign*.101,a,b) for h,x,a,b in [
                 (.208,.259,.069,.043),(.226,.254,.067,.041),(.265,.235,.047,.038)]],.65,14)
             continue
-        if compact:
+        if compact or formula:
             continue  # The enclosed tub conceals legs and pedals.
         group = "suit"
         sleeve(belts,[(p(*pos),r,r) for pos,r in [
@@ -435,6 +579,77 @@ def build(model,articulated=False):
         loft(suede,[(.206,.45,cy+sign*.089,.045,.041),(.229,.452,cy+sign*.089,.063,.042),
                     (.260,.451,cy+sign*.089,.061,.042),(.286,.468,cy+sign*.089,.048,.041),
                     (.327,.489,cy+sign*.089,.017,.032)],.72,12)
+
+    if articulated and not formula:
+        # Fixed data logger. The cockpit HUD projects its live values onto
+        # this face. Keep it independent of the wheel and all damage poses.
+        group = "instrument pack"
+        if truck:
+            x,y,z,w,h = TRUCK_DASH[model]
+        elif compact:
+            x,y,z,w,h = .365,-.268,.967,.0465,.0155
+        else:
+            x,y,z,w,h = .365,-.343,.848,.090,.023
+        def face(u,v,d=0.):
+            return (x+.22*v+d,y+u,z+v-.22*d)
+
+        def case(mat,levels,offset=0.,height=0.):
+            n = 8 if offset else 24
+            rim = [oval(j*tau/n,.27) for j in range(n)]
+            sweep(mat,[[face(offset+a*u,height+b*v,d) for u,v in rim] for a,b,d in levels])
+
+        # Two-piece die-cast housing, dark screen and inset neutral lenses.
+        # The moulded surround seats into the shelf on the Cup. The GT
+        # uses the crown of the stitched binnacle and a pair of cradles.
+        depth = .035 if compact else .053
+        side = w+.012
+        top = h+.008
+        case(graphite,[(side-.003,top-.003,.002),(side,top,.005),
+                       (side,top,.014),(side-.006,top-.004,depth)])
+        case(shell,[(side-.004,top-.003,.001),(side-.002,top-.001,.002),
+                    (side-.002,top-.001,.004)])
+        case(suede,[(w+.001,h+.001,0.),(w+.002,h+.002,.0016)])
+        for i in range(10):
+            # One independent recess per LED. Never bake in a shift point.
+            u = (i-4.5)*.2*w
+            case(shell,[(.079*w,.107*h,-.00028),(.085*w,.12*h,.00024)],u,.76*h)
+            case(graphite,[(.062*w,.075*h,-.00063),(.069*w,.088*h,-.00022)],u,.76*h)
+        for sign in (-1,1):
+            u = sign*(w+.006)
+            for v in (-h*.74,h*.74):
+                tube(metal,[face(u,v,.0014),face(u,v,-.0002)],.00285,10)
+                tube(shell,[face(u,v,.0002),face(u,v,-.0004)],.00155,6)
+            if model == "GT":
+                pad(graphite,.385,y+sign*.066,.807,.026,.014,.017)
+                tube(metal,[(.358,y+sign*.066,.811),(.365,y+sign*.066,.811)],.0037,8)
+        if truck:
+            # Glass-fibre pedestal rising from each cab's dash shelf.
+            base = {'Ironvale':1.764, 'Kessel':1.4115, 'Boreal':1.3735}[model]
+            loft(suede,[(base-.022,x+.033,y,.076,.173),
+                        (base+.014,x+.034,y,.072,.161),
+                        (z-.063,x+.028,y,.044,.116),
+                        (z-.035,x+.026,y,.037,.106),
+                        (z-.018,x+.032,y,.029,.085)],.46,24)
+            for sign in (-1,1):
+                edge = y+sign*.076
+                tube(graphite,[(x-.012,edge,z-.030),(x-.016,edge,z-.049),
+                               (x+.006,edge,z-.062)],.011,8)
+                tube(metal,[(x-.028,edge,z-.046),(x-.022,edge,z-.046)],.0046,8)
+                tube(shell,[(x-.029,edge,z-.046),(x-.027,edge,z-.046)],.0024,6)
+            # Moulded slots below the logger, above the column.
+            for j in range(3):
+                a = x-.017-.0016*j
+                b = z-.046-.008*j
+                tube(shell,[(a,y-.049,b),(a,y+.049,b)],.0029,8)
+        elif not compact:
+            # The GT harness is sealed into the base between the brackets.
+            loft(shell,[(.782,.407,y,.033,.066),(.797,.402,y,.037,.063),
+                        (.817,.394,y,.026,.049),(.826,.39,y,.018,.041)],.39,16)
+        # A bonded sun lip across the top of the case.
+        sweep(shell,[[face(u,v,d) for v,d in (
+            (top-.003,.008),(top-.003,-.009),(top-.002,-.010),
+            (top,-.009),(top+.001,.005),(top,.011))]
+            for u in (-side+.004,side-.004)])
 
     for (name,mat),(vertices,faces) in parts.items():
         part = 'DriverHead' if name == 'helmet' else 'Driver'

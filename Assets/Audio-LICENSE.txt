@@ -1,4 +1,13 @@
-Engine and vehicle sound effects by vinish.dev
+GTIdle.ogg — Joseph SARDIN, AC Cobra Engine, BigSoundBank 0534
+https://bigsoundbank.com/ac-cobra-engine-s0534.html
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+The Unreal GT layers this recording over its synthesized exterior idle.
+Excerpt 13–20 s of the 48 kHz mono Ogg, DC removed, 19,337 samples of
+correlation-matched overlap, equal-power blend compensated for correlation,
+rotated to a quiet boundary and encoded as 316,663 mono Vorbis frames.
+Original Ogg SHA-256 e204ba762c5c8b30cf30f63c5798c497149768adc8089a3ed77617fd1e3e58bb
+
+Godot engine and vehicle sound effects by vinish.dev
 https://vinish.dev/free-sound-effects
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/

@@ -19,6 +19,16 @@ struct FHandle
     int32 Sample = INDEX_NONE, Turn = 0;
 };
 
+// Only a compact automatic straight needs a different path in the
+// manual picker. The published road and collision mesh stay untouched.
+struct FPitAlternative
+{
+    TArray<FRacePoint> Path;
+    TArray<FHandle> Handles;
+    FWorkshopPit Automatic;
+};
+FRacePoint SampleRoad(const TArray<FRacePoint>& Path,bool bClosed,double DistanceM,double OffsetM);
+
 struct FMarker
 {
     FRacePoint Road;
@@ -77,6 +87,11 @@ public:
     {
         return Sample(Launch.Begin(Cached.bClosed,StartDistanceM,LengthM(),HalfLength));
     }
+    TrackLab::FWorkshopPit Pit;
+    const TCHAR* PitWarning = nullptr;
+    TSharedPtr<TrackLab::WorkshopRoad::FPitAlternative> AlternatePit() const;
+    const TCHAR* PreviewPit(const TrackLab::FTrackDesign& Draft,TrackLab::FWorkshopPit& Preview,
+                            const TrackLab::WorkshopRoad::FPitAlternative* Other=nullptr) const;
     bool bGridPlaced = false;
     double StartDistanceM = 0.;
     double LengthM() const { return Path.IsEmpty() ? 0. : Path.Last().DistanceM; }
@@ -91,6 +106,7 @@ private:
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Trees;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rocks;
     TrackLab::FTrackDesign Cached;
+    TrackLab::FWorkshopPit AutomaticPit;
     double X0 = 0., Y0 = 0., Cell = 0.;
     TArray<double> Land, Base;
     TArray<FColor> Turf;

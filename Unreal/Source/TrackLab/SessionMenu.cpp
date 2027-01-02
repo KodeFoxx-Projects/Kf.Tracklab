@@ -472,7 +472,8 @@ void ATrackLabHUD::DrawLapReview(ATrackLabDrive& Run)
     else if (Press(EKeys::C) || Press(EKeys::Gamepad_RightShoulder)) ChooseFinish(Run,4);
 
     const float S=FMath::Min(Canvas->SizeY/720.f,Canvas->SizeX/1152.f);
-    const float X=(Canvas->SizeX-752*S)*.5f, Y=Canvas->SizeY-133*S;
+    // Keep the scrubber clear of low-mounted instruments and the driver's hands.
+    const float X=(Canvas->SizeX-752*S)*.5f, Y=R.bCockpitView ? 16*S : Canvas->SizeY-133*S;
     const auto& T=TrackLab::Theme(ThemeIndex);
     FLinearColor Surface=T.Base;
     Surface.A=.78f;

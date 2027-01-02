@@ -52,6 +52,8 @@ Before requesting service, look for the tyre choice on the right. With diagnosti
 
 ## Read the driving display
 
+In source builds after Preview 6, switch to cockpit in the GT, Fun Cup, Kessel, Ironvale or Boreal. Read speed on the left, gear in the middle and RPM on the right. The red strip shows braking, green shows throttle and the lenses above the numbers light up as you approach the rev limit. The regular dial remains available in chase view.
+
 The upper left shows the live lap and sector, last time, session best and splits. **YOU** tracks your own driving. **AI** tracks guided laps in your car. A driver change marks the lap assisted. A second car has its own timing and position gap. Its orange marker can sit behind your red marker when running nose to tail.
 
 The right side shows acceleration and each tyre’s remaining life and temperature. The central dial shows revs, gear, speed and pedal input. Press **H** for a clear view, **F6** for diagnostic detail or **F7** for frame-rate options. The map makes room for diagnostics. A black flag asks you to return to the pits.
@@ -96,7 +98,11 @@ Choose **Track**, enlarge a layout, then press **E** or gamepad **X** to open a 
 
 **Surface** or **S** opens a draft. Pick a section on the diagram or step with PgUp/PgDn or LB/RB. Choose a circuit finish, then leave each section on Inherit or choose a separate finish. Change the full width or just the left, centre or right strip in the direction of travel. Shuffle repairs to change repair positions. Shuffle look to vary the dressing. **Apply** makes one undoable change. Esc or B cancels the draft.
 
-In source builds after Preview 5, **Road** shows both **Default width** and **Width at point**. Changing the default leaves custom widths in place. Use LB or RB to select a point, then adjust with the D-pad. Hold LT or Shift for 1 cm steps. On **Width at point**, press Y or Delete to follow the default again. On **Banking**, the same buttons level the corner. B returns to Design before leaving the editor. In Preview 5, avoid X and Y in Road outside Timing because they can remove or add corners.
+In Preview 6 and later, **Road** shows both **Default width** and **Width at point**. Changing the default leaves custom widths in place. Use LB or RB to select a point, then adjust with the D-pad. Hold LT or Shift for 1 cm steps. On **Width at point**, press Y or Delete to follow the default again. On **Banking**, the same buttons level the corner. B returns to Design before leaving the editor. In Preview 5, avoid X and Y in Road outside Timing because they can remove or add corners.
+
+In source builds after Preview 6, open **Road → Pit lane** or press **J** on a closed circuit. Choose Entry or Exit. Use Left/Right for 10 m steps or hold Shift or LT for 1 m. Click on the circuit to move the selected end. PgUp/PgDn or LB/RB selects a control point. Space or X moves the selected end to that point. Set the side relative to travel. **Apply** saves both ends as one undoable edit. Esc or B cancels. Use Delete or Y to reset both ends to automatic, then apply.
+
+Leave 72 m between manual anchors and 144 m for the rest of the circuit. On small layouts, automatic placement can shorten nearby bends to make space. Switching to manual previews the resulting change in lap length. Try the lane with F5. It has its own tyre contact and grip. Crossing it invalidates a timed lap. Workshop lanes do not provide Brands Hatch tyre service. Factory speedway copies with protected pits remain read-only.
 
 Open **Road** and focus **Timing line** on a closed layout with a grid. Click the road or use Left/Right for 10 m steps. Hold Shift or LT for 1 m. Space or X sets the line at the selected point. Delete or Y returns to automatic placement. Turn numbers start after the line. Straight control points remain selectable.
 
