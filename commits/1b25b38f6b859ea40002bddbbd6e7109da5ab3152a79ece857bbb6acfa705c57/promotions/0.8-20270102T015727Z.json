@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "1b25b38f6b859ea40002bddbbd6e7109da5ab3152a79ece857bbb6acfa705c57",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T015727Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Silver Basin bend and pit impacts, six wet GP models, Workshop cues and rival audio. 34 Unreal tests, Road gamepad, 23 skins and 3 import checks passed. Windows Shipping next."
+}
