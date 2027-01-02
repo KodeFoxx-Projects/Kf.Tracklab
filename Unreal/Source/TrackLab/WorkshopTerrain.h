@@ -83,12 +83,16 @@ public:
         }
     };
     FTestLaunch Launch;
+    void FollowDeck(double Station); // Negative clears the test-drive hint before editor picking.
     TrackLab::FRacePoint LaunchPoint(double HalfLength)
     {
-        return Sample(Launch.Begin(Cached.bClosed,StartDistanceM,LengthM(),HalfLength));
+        auto Start=Sample(Launch.Begin(Cached.bClosed,StartDistanceM,LengthM(),HalfLength));
+        FollowDeck(Start.DistanceM);
+        return Start;
     }
     TrackLab::FWorkshopPit Pit;
     TOptional<TrackLab::FRaceBarrier> PitWall;
+    const std::vector<TrackLab::FRaceBarrier>& BendWalls() const { return Safety.Walls; }
     TrackLab::FRaceWalls NearbyBarriers(const TrackLab::FRaceDynamics& Car);
     const TCHAR* PitWarning = nullptr;
     TSharedPtr<TrackLab::WorkshopRoad::FPitAlternative> AlternatePit() const;
@@ -111,6 +115,9 @@ private:
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Trees;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rocks;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Crowns[3];
+    int32 SpanAt(double Station) const;
+    TArray<int8> Decks;
+    int8 DrivingDeck = 0;
     TrackLab::FRaceSafety Safety;
     TArray<TrackLab::FRaceBarrier> Candidates;
     TArray<TrackLab::ETrackBarrier> Shields;

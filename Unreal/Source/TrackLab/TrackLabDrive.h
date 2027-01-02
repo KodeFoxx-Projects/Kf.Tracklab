@@ -279,7 +279,7 @@ private:
     FLinearColor Runoff = FLinearColor::Transparent;
     FLinearColor TestRunoff = FLinearColor::Transparent;
     void StepRunoff(float Seconds, float Water);
-    void ApplyRunoff(const FLinearColor& Flow);
+    void ApplyRunoff(const FLinearColor& Flow, bool bBonnet=false);
     void LoadPaint();
     void RestoreGraphics();
     void PositionGraphics(const FTransform& Chassis);

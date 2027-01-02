@@ -23,6 +23,10 @@ if ("$($engine.MajorVersion).$($engine.MinorVersion)" -ne $association) {
     throw "Select Unreal $association to match TrackLab.uproject."
 }
 
+# Validate the public export before the expensive cook, using the bundle's own digest.
+& python -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from pathlib import Path; from bundle_preview import public_circuit; public_circuit(Path(sys.argv[2]))' $PSScriptRoot $root
+if ($LASTEXITCODE -ne 0) { throw 'Check the Brands Hatch export. See docs/Unreal-Brands.md.' }
+
 $idle = Join-Path $root 'Assets\Audio\GTIdle.ogg'
 if (-not (Test-Path -LiteralPath $idle -PathType Leaf) -or
     (Get-FileHash -LiteralPath $idle -Algorithm SHA256).Hash -ne 'e315ac923fba4a610ac56a9c0e606e8bf1725c23ded4aa36e0c0605f1532433e') {

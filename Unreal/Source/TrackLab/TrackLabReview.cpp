@@ -349,7 +349,7 @@ void ATrackLabDrive::EndReview()
     if (GetWorld() && !GetWorld()->bIsTearingDown && (!Rival || IsValid(Rival)))
     {
         RefreshWeather();
-        ApplyRunoff(Runoff);
+        ApplyRunoff(Runoff,CameraMode==3);
         if (Rival) Rival->ApplyRunoff(Rival->Runoff);
     }
 }
@@ -432,7 +432,7 @@ void ATrackLabDrive::DrawReview(bool bSeek)
     if (A.BodyFilm>0.f)
     {
         const float Mix = B.BodyFilm>0.f ? T : 0.f;
-        ApplyRunoff(FMath::Lerp(A.Runoff,B.Runoff,Mix));
+        ApplyRunoff(FMath::Lerp(A.Runoff,B.Runoff,Mix),Review.Camera==0 && A.Mode==3);
         if (Rival) Rival->ApplyRunoff(FMath::Lerp(A.RivalRunoff,B.RivalRunoff,Mix));
     }
     auto* Lens = D.Lens->GetCameraComponent();

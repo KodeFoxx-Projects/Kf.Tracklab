@@ -120,9 +120,10 @@ float r2 = dot(q,q);
 float width = sqrt(min(dot(dx,dx),dot(dy,dy))) / radius;
 float amount = saturate(RainBeads);
 float density = smoothstep(0.,.20,amount-saturate(.90-size)*.80);
-// At cabin distances the swept optical layer owns windscreen drops.
-// Keep the exterior field off the inside faces of roof and pillars, too.
-float weight = density * smoothstep(110.,132.,DepthCM)
+// The external bonnet camera sits centimetres above the paint. Keep the
+// cockpit cutoff for glass and for every other view, including replays.
+float nearMask = Flow.w>.5 ? smoothstep(15.,32.,DepthCM) : smoothstep(110.,132.,DepthCM);
+float weight = density * nearMask
              * (1.-smoothstep(700.,1350.,DepthCM)) * (1.-smoothstep(.70,1.96,width));
 float fringe = clamp(width*.45,.09,.65);
 float wet = weight * (1.-smoothstep(1.-fringe,1.,r2));
@@ -134,7 +135,7 @@ float3 slope = mul(q,tilt)*float3(.67,.67,.52)*wet;
 float3 n = cross(du,dv);
 n *= rsqrt(max(dot(n,n),1.e-12));
 float3 face = abs(n);
-float coverage = smoothstep(.015,.62,amount) * smoothstep(110.,132.,DepthCM)
+float coverage = smoothstep(.015,.62,amount) * nearMask
                * (1.-smoothstep(950.,1800.,DepthCM));
 float3 trail = 0.;
 float gloss = 0.;
@@ -198,7 +199,7 @@ def car_finish(name,node,link,output,local,colour):
               parameter_name='RainBeads',default_value=0.),field,'RainBeads')
     link(node(u.MaterialExpressionPixelDepth,-820,1120),field,'DepthCM')
     link(node(u.MaterialExpressionVectorParameter,-820,1260,
-              parameter_name='Runoff',default_value=u.LinearColor(0.,0.,0.,0.)),field,'Flow')
+              parameter_name='Runoff',default_value=u.LinearColor(0.,0.,0.,0.)),field,'Flow','RGBA')
     slope = node(u.MaterialExpressionComponentMask,-80,930,r=True,g=True,b=True,a=False)
     wet = node(u.MaterialExpressionComponentMask,200,730,r=False,g=False,b=False,a=True)
     link(field,slope)

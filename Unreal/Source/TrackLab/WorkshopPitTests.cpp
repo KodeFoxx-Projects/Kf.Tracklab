@@ -127,6 +127,21 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     TestTrue(TEXT("Bend protection arrests a wet outward strike, clear of the pit"),
         BarrierWork>50000. && Across>21. && Across<23. && GT.SpeedMps<2.);
 
+    // The automatic pit occupies the right verge of the home straight.
+    // An authored tyre wall fits on the left only, 8 m beyond the 9 m half-width.
+    auto ProtectedStraight=Silver.Get();
+    ProtectedStraight.Points[0].LeftBarrier=ETrackBarrier::Belted;
+    ProtectedStraight.Points[0].RightBarrier=ETrackBarrier::Modular;
+    if (!TestTrue(TEXT("A manual barrier keeps the pit driveable"),Site->Build(ProtectedStraight))) return false;
+    bool bLeft=false, bRight=false;
+    for (const auto& W : Site->BendWalls())
+    {
+        if (std::abs(W.X)>3.) continue;
+        bLeft|=std::abs(W.Y+W.HalfWidth-205.)<.01;
+        bRight|=std::abs(W.Y-W.HalfWidth-239.)<.01;
+    }
+    TestTrue(TEXT("A reserved pit gap overrides the opposite manual choice"),bLeft && !bRight);
+
     FTrackDocument Loop;
     TArray<FRacePoint> Path;
     const double Lap = AWorkshopTerrain::MakePath(Loop.Get(),Path);
@@ -198,6 +213,33 @@ bool FTrackLabPitContacts::RunTest(const FString&)
     Site->Build(Design);
     TestTrue(TEXT("Runoff available on the lower approach when paved"),
         Site->RunoffSections.Contains(9) && AtOffset(2530.,15.)!=ERaceSurface::Gravel);
+    // At Suzuka the crossing is about 11 m tall. A small lateral offset
+    // puts a wheel closer to the opposite centreline in plan view.
+    for (double Station : {2594.62,5049.63})
+    {
+        Site->FollowDeck(-1.);
+        const auto Approach=Site->Sample(Station-14.);
+        GT.Reset(ERaceModel::GT,Approach.X,Approach.Y,Approach.YawRad);
+        Site->ApplySurface(GT);
+        const auto Patch=Site->Sample(Station,3.);
+        const auto Hit=Site->Project(Patch.X,Patch.Y);
+        TestTrue(TEXT("Wheel remains on its own deck crossing the other centreline"),
+            std::abs(Hit.DistanceM-Station)<.15 && std::abs(Hit.Z-Patch.Z)<.05);
+    }
+    // At 64 m/s the sweep reaches the upper rail in XY from both roads.
+    // The underpass must stay clear of that collision candidate.
+    for (double Station : {2594.62,5049.63})
+    {
+        const auto Point=Site->Sample(Station);
+        Site->FollowDeck(Station);
+        GT.Reset(ERaceModel::GT,Point.X,Point.Y,Point.YawRad);
+        GT.SetSpeed(64.);
+        const auto Near=Site->NearbyBarriers(GT);
+        bool bRail=false;
+        for (int32 I=0; I<Near.Count; ++I) bRail|=Near.Data[I].HalfWidth==.12;
+        TestEqual(TEXT("Only the upper drive meets the parapet"),bRail,Station>4000.);
+    }
+
     Design.Points[9].Runoff=ETrackRunoff::Gravel;
     Site->Build(Design);
     TestTrue(TEXT("Gravel on the same portal leaves the road clear"),

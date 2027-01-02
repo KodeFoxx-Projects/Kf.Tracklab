@@ -14,10 +14,10 @@ def _cell(scene,m):
     shell(p,[(2.665,.041,.107,.194),(2.624,.058,.103,.224),(2.214,.139,.174,.379),
              (1.747,.192,.172,.434),(1.016,.317,.147,.513),(.565,.374,.101,.528),
              (.422,.39,.084,.473),(-.556,.424,.069,.481),(-1.598,.267,.137,.415),
-             (-2.337,.231,.186,.317)],m.paint,roundness=.736,n=40)
+             (-2.337,.231,.246,.317)],m.paint,roundness=.736,n=40)
     shell(p,[(1.158,.315,.074,.154),(.722,.698,.064,.103),(-.182,.867,.066,.102),
              (-.957,.907,.071,.149),(-1.158,.793,.078,.164),(-1.413,.567,.099,.183),
-             (-1.809,.524,.105,.211),(-2.436,.546,.194,.259)],m.black,roundness=.26)
+             (-1.809,.524,.105,.211),(-2.172,.533,.173,.238),(-2.436,.546,.235,.259)],m.black,roundness=.26)
     shell(p,[(-.332,.229,.449,.86),(-.415,.285,.443,.927),(-.542,.299,.4,.917),
              (-.842,.237,.363,.824),(-1.501,.183,.273,.59),(-2.284,.116,.242,.4)],m.paint)
     p.loft([[(x,y,h) for y,h in ((-.019,b),(-.015,z-.012),(-.009,z),
@@ -38,8 +38,36 @@ def _cell(scene,m):
     p.turn((1.383,0,.481),(.117,0,1),[(-.036,.159),(.006,.159)],m.ink,52)
     p.text('08',m.white,lambda u,v:(1.383-.184*v,.209*u,.495+.022*v))
     p.box((-2.34,0,.312),(.073,.406,.077),m.ink,.015)
+    # A sealed two-row rain strip. Inboard LED modules have a separate
+    # feed, clear of the 110 mm break line on either rear corner.
     for j in range(-5,6):
-        p.rod((-2.371,.032*j,.315),(-2.383,.032*j,.315),.012,m.stop,10)
+        for i in (-1,1):
+            face=(-2.371,.032*j,.312+.0145*i)
+            p.turn(face,(-1,0,0),[(0,.014),(.009,.014),(.009,.011)],
+                   m.alloy,10,caps=False)
+            p.turn(face,(-1,0,0),[(.009,.011),(.016,.011),(.020,.008)],m.stop,10)
+    for s in (-1,1):
+        p.rod((-2.364,.188*s,.312),(-2.381,.188*s,.312),.007,m.rim,6)
+        # Exposed mounting tongue and underside diffuser kick-up.
+        p.rod((-2.31,.148*s,.256),(-2.332,.148*s,.285),.014,m.black,8)
+        p.hose([(-2.123,s*.511,.213),(-2.298,s*.526,.238),
+                (-2.425,s*.532,.252)],.009,m.accent,7)
+        for j in range(3):
+            y=(.19+.151*j)*s
+            p.rod((-2.415,y,.133),(-2.415,y,.242),.009,m.black,7)
+            p.rod((-2.411,y,.207),(-2.426,y,.207),.006,m.alloy,6)
+        # Heat shield tangs bracket the rolled outlet.
+        p.hose([(-2.29,s*.073,.329),(-2.327,s*.08,.394),
+                (-2.333,s*.087,.462)],.012,m.black,8)
+    axis=(-1,0,.156)
+    origin=(-1.876,0,.391)
+    p.turn(origin,axis,[(.408,.074),(.424,.089),(.457,.089),
+                        (.469,.076)],m.alloy,32,caps=False)
+    p.turn(origin,axis,[(.532,.061),(.521,.056),(.467,.052)],m.ink,32,caps=False)
+    for j in range(10):
+        theta=tau*j/10
+        p.turn((-2.326,.083*cos(theta),.460+.083*sin(theta)),axis,
+               [(-.019,.005),(.009,.005)],m.black,6)
     p.turn((-1.876,0,.391),(-1,0,.156),[(0,.073),(.49,.073),(.526,.082),(.54,.075),
                                        (.54,.061),(.487,.06)],m.rim,32,caps=False)
     p.rod((-2.309,0,.459),(-2.358,0,.466),.061,m.ink,26)
@@ -130,10 +158,33 @@ def _wings(scene,m):
         p.hose([(-1.652,s*.179,.362),(-1.885,s*.263,.604),(-2.234,s*.414,.87)],.047,m.black,12)
         p.rod((-2.239,s*.116,.326),(-2.215,s*.414,.868),.026,m.alloy)
         p.box((-2.396,s*.777,.951),(.412,.032,.285),m.paint,.012,axis=1,radius=.084,n=5)
+        # Tie both cambered elements together at their incidence mounts.
+        for t in (.534,.957):
+            y=s*.777*t
+            x=-2.021-.184*t*t
+            z=.714+.219*t**1.39
+            p.rod((x-.269,y,z+.055),(x-.263,y,z+.127),.009,m.alloy,8)
+            p.rod((x-.229,y,z+.041),(x-.263,y,z+.104),.006,m.black,6)
+            p.turn((x-.265,y,z+.094),(-1,0,0),[(0,.009),(.017,.009)],m.black,6)
+        p.hose([(-2.544,s*.779,.852),(-2.58,s*.779,.868),(-2.596,s*.779,.909),
+                (-2.596,s*.779,1.005),(-2.576,s*.779,1.051)],.009,m.black,8)
+        # Fittings on the lower link remain inboard of the rotating tyre.
+        p.turn((-2.238,s*.116,.326),(.024,s*.298,.542),
+               [(.027,.027),(.035,.035),(.059,.035),(.069,.027)],m.black,12)
         p.text('08',m.white,lambda u,v:(-2.396-s*.193*u,.798*s,.942+.153*v))
     for j,mat in enumerate((m.paint,m.accent)):
         foil(p,[(-2.021-.158*j-.184*t*t,.777*t,.714+.093*j+.219*abs(t)**1.39,
                  .336-.128*j,.086-.031*j,.091) for t in (2*u-1 for u in steps(42))],mat)
+    # A thin Gurney flap follows the upper element, including the dip
+    # above the tailpipe. The end sections seat against the side fences.
+    rows=[]
+    for i in range(-21,22):
+        t=i/21
+        x=-2.387-.184*t*t
+        z=.898+.219*abs(t)**1.39
+        rows.append([(x+a,.777*t,z+b) for a,b in
+                     ((-.004,-.003),(.004,-.003),(.003,.014),(-.003,.014))])
+    p.loft(rows,m.black,flip=True,smooth=False)
     p.link(scene)
 
 

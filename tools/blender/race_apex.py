@@ -295,6 +295,13 @@ def _nose(scene,m):
 
 def _tail(scene,m):
     p = Part('Tube bed, rear lamps, spare and fuel tank')
+    # Bolt-on differential cover, filler and deep sump inside the rails.
+    p.turn((-1.47,0,.478),(-1,0,0),[(.066,.116),(.109,.129),(.118,.123),
+           (.128,.103),(.148,.09),(.152,.065)],m.black,24)
+    p.turn((-1.615,0,.497),(-1,0,0),[(0,.023),(.018,.021)],m.alloy,6)
+    for i in range(10):
+        a=tau*i/10
+        p.turn((-1.581,.111*cos(a),.478+.111*sin(a)),(-1,0,0),[(0,.009),(.017,.009)],m.alloy,6)
     p.box((-1.524,0,1.049),(1.379,1.208,.261),m.black,.034)
     p.box((-2.192,0,1.191),(.166,2.024,.449),m.paint,.046,radius=.058)
     p.box((-2.272,0,1.203),(.042,1.489,.278),m.black,.018,radius=.044)
@@ -302,27 +309,73 @@ def _tail(scene,m):
     p.rod((-2.241,-.936,.899),(-2.241,.936,.899),.048,m.black)
     for s in (-1,1):
         p.box((-2.268,s*.881,1.201),(.066,.199,.336),m.ink,.027)
-        for i in range(3):
-            p.box((-2.298,s*.881,1.127+.087*i),(.034,.127,.046),m.stop,.011)
+        # Fresnel stop rings and gridded marker below the lamp buckets.
+        y=s*.881
+        for z in (1.19,1.295):
+            face=(-2.294,y,z)
+            p.turn(face,(-1,0,0),[(0,.05),(.012,.05),(.018,.045),(.018,.039)],
+                   m.alloy,20,caps=False)
+            p.turn(face,(-1,0,0),[(.009,.041),(.019,.04),(.023,.036),
+                   (.023,.025),(.02,.022),(.02,.011)],m.stop,20,caps=False)
+            p.turn(face,(-1,0,0),[(.007,.014),(.017,.013)],m.black,12)
+        for j in (-1,0,1):
+            p.box((-2.305,y+.041*j,1.095),(.019,.034,.033),m.stop,.006,n=1)
+        for j in (-1,1):
+            p.rod((-2.296,y+.074*j,1.199),(-2.307,y+.074*j,1.199),.008,m.rim,6)
+        # Riveted plate frame and quick-release clips along the bed rail.
+        for z in (1.106,1.302):
+            p.rod((-2.29,.708*s,z),(-2.3,.708*s,z),.01,m.rim,6)
+        p.box((-2.269,.65*s,1.372),(.041,.107,.041),m.black,.008)
+        p.rod((-2.286,.65*s,1.372),(-2.301,.65*s,1.372),.013,m.alloy,8)
+        p.hose([(-2.264,.81*s,.914),(-2.319,.729*s,.915),
+                (-2.32,.68*s,.974),(-2.294,.524*s,.985),
+                (-2.321,.342*s,.974),(-2.325,.289*s,.902)],.017,m.black,8)
+        p.rod((-2.318,.291*s,.902),(-2.236,.262*s,.902),.021,m.alloy,8)
         p.rod((-.548,s*.655,1.956),(-2.213,s*.756,1.409),.035,m.black,12)
         p.rod((-.718,s*.699,1.459),(-1.184,s*.686,1.748),.026,m.alloy)
         p.rod((-1.391,s*.749,1.399),(-1.624,s*.725,1.591),.023,m.alloy)
         p.rod((-2.23,s*.808,.901),(-1.83,s*.443,.668),.039,m.black)
         pos=(-2.137,s*.517,.814)
         p.turn(pos,(-1,0,0),[(-.281,.069),(.159,.068),(.17,.057),(.106,.055)],m.alloy,28,caps=False)
-        p.rod((-2.24,s*.517,.814),(-2.249,s*.517,.814),.056,m.ink,24)
+        p.turn(pos,(-1,0,0),[(.164,.057),(.154,.053),(.105,.052)],m.ink,26,caps=False)
+        p.rod((-2.24,s*.517,.814),(-2.249,s*.517,.814),.053,m.ink,24)
+        p.turn(pos,(-1,0,0),[(.119,.068),(.123,.074),(.146,.074),(.15,.068)],
+               m.black,26,caps=False)
     pos = (-1.481,0,1.387)
     p.turn(pos,(0,0,1),[(-.159,.216),(-.154,.327),(-.105,.409),(.104,.409),
                            (.15,.361),(.159,.307),(.136,.22)],m.rubber,64,caps=False)
     p.turn(pos,(0,0,1),[(-.117,.181),(.126,.196),(.143,.222),(.142,.236)],m.black,48)
-    for j in range(32):
-        a=tau*j/32
-        p.rod((-1.481+.418*cos(a),.418*sin(a),1.286),
-              (-1.481+.418*cos(a+.063),.418*sin(a+.063),1.491),.026,m.rubber,7)
+    # Match the running tyres' pitch, lateral shoulder offset and sweep.
+    # The upper row turns into the sidewall beneath the crossed straps.
+    for sign in (-1,1):
+        for j in range(32):
+            a=tau*(j+(.21 if sign>0 else 0))/32
+            rows=[]
+            for d,r in ((.005,.445),(.067,.443),(.091,.437),(.142,.389)):
+                b=a+1.23*d+(.033 if d>.08 else 0)
+                rows.append([(-1.481+(r+u)*cos(b+t),(r+u)*sin(b+t),1.387+sign*d)
+                             for t,u in ((-.071,-.043),(-.057,0),(.049,0),(.069,-.043))])
+            p.loft(rows,m.rubber,flip=sign>0,smooth=False)
+    p.turn(pos,(0,0,1),[(.141,.212),(.154,.211),(.158,.234),(.144,.248)],
+           m.alloy,40,caps=False)
+    for i in range(12):
+        a=tau*i/12
+        p.turn((-1.481+.223*cos(a),.223*sin(a),1.54),(0,0,1),[(0,.01),(.009,.009)],m.black,6)
     for s in (-1,1):
-        p.hose([(-1.958,s*.276,1.213),(-1.815,s*.196,1.523),(-1.549,s*.057,1.561),
-                (-1.395,-s*.057,1.563),(-1.129,-s*.196,1.523),(-.986,-s*.276,1.232)],
-               .024,m.accent)
+        # Broad tensioned webbing clears the staggered tread shoulder.
+        half=[(.55,1.17),(.473,1.345),(.452,1.459),(.434,1.504),
+              (.398,1.537),(.359,1.551),(.29,1.558),(.099,1.561),(.062,1.562)]
+        rows=[]
+        for r,z in [(-r,z) for r,z in half]+list(reversed(half)):
+            overlap=.009 if s>0 and abs(r)<.10 else 0
+            rows.append([(-1.481+.894*r+.447*s*v,-s*.447*r+.894*v,z+h+overlap)
+                         for v,h in ((-.026,0),(.026,0),(.026,.008),(-.026,.008))])
+        p.loft(rows,m.accent,smooth=False)
+        for end in (-1,1):
+            p.turn((-1.481+.492*end,-s*.246*end,1.15),(0,0,1),
+                   [(0,.039),(.047,.031)],m.black,10)
+    p.box((-1.481,0,1.578),(.121,.101,.022),m.black,.007,axis=2)
+    p.rod((-1.481,0,1.584),(-1.481,0,1.599),.023,m.rim,6)
     p.link(scene)
 
 

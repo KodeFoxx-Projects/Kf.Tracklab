@@ -136,6 +136,8 @@ struct FGenerator
         uint8 LastWheels = 0, LastSupport = 0;
         uint32 Sequence = 0;
         int32 Left = 0;
+        double TravelM = 0., Texture = 0.;
+        int32 NextTexture = 0;
         double GapM = 3., StepM = 0., Strength = 0., Level = 0., Pitch = 0., Exit = 0.;
         void Follow(const FControls& Target, int32 Side);
         void Throw(double Force);

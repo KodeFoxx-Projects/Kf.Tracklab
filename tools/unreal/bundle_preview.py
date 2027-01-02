@@ -248,6 +248,18 @@ def check_plugins(archive: Path, engine: Path, catalogue: str) -> set[str]:
     return public.intersection(manifest_entries(archive / "Manifest_NonUFSFiles_Win64.txt"))
 
 
+def public_circuit(project: Path) -> bytes:
+    path = project / ".tools/brands-hatch.json"
+    try:
+        check_file(path)
+        data = path.read_bytes()
+    except FileNotFoundError as error:
+        raise ValueError("Missing .tools/brands-hatch.json. See docs/Unreal-Brands.md to rebuild the public data.") from error
+    if PRIVATE_TEXT.search(data) or b"\0" in data or hashlib.sha256(data).hexdigest() != CIRCUIT_SHA256:
+        raise ValueError("Public circuit export differs from the reviewed data")
+    return data
+
+
 def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[str, Path | bytes]:
     if not re.fullmatch(r"(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})", revision):
         raise ValueError("Supply the full packaging commit hash")
@@ -297,7 +309,7 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
         "README.md": project / "docs/Unreal-Preview-Windows.md",
         "LICENSE": project / "LICENSE",
         "Unreal-Preview-Credits.md": project / "docs/Unreal-Preview-Credits.md",
-        "brands-hatch.json": project / ".tools/brands-hatch.json",
+        "brands-hatch.json": public_circuit(project),
         "british-outlines.json": picker_data(catalogue, stock),
         "BUILD.txt": f"TrackLab {version}\nWindows x64 Shipping\nRevision {revision.lower()}\n".encode(),
     })
@@ -320,8 +332,6 @@ def collect(archive: Path, project: Path, engine: Path, revision: str) -> dict[s
             data = path.read_bytes()
             if PRIVATE_TEXT.search(data) or b"\0" in data:
                 raise ValueError("Unexpected path, log or binary data in " + name)
-            if name == "brands-hatch.json" and hashlib.sha256(data).hexdigest() != CIRCUIT_SHA256:
-                raise ValueError("Public circuit export differs from the reviewed data")
             if name.endswith(".ini") and data.decode("utf-8-sig").strip():
                 raise ValueError("Unexpected staged configuration overrides")
             files[name] = data

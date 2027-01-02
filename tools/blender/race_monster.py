@@ -90,10 +90,9 @@ def _sides(scene,m,name,number,drop,lift):
     p.box((-2.746,0,1.89),(.18,2.131,.134),m.ink,.043)
     for s in (-1,1):
         p.box((-2.771,s*.875,2.153),(.089,.207,.341),m.black,.02,radius=.057)
-        for j in range(3):
-            p.box((-2.818,s*.875,2.058+j*.097),(.036,.156,.061),m.stop if j else m.amber,.013)
         p.hose([(-2.684,s*.744,1.931),(-2.715,s*.721,1.633),(-2.716,s*.661,1.593),
                 (-2.699,s*.481,1.593),(-2.683,s*.449,1.898)],.031,m.alloy)
+    _ridge['_gate'](p,m,name,2.4795+lift)
     p.link(scene)
 
 

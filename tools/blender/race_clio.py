@@ -52,6 +52,13 @@ def _front(scene,m,car):
 
 def _rear(scene,m,car):
     p = Part('Clio | Hatch, exhaust and diffuser')
+    # Pressed plate recess, black rubber surround and hatch release.
+    sill = car.tail+car.shift
+    p.box((sill+.006,0,.396),(.047,.637,.213),m.black,.014,radius=.037,n=4)
+    latch = car.rear(0,.747,.003)
+    p.turn(latch,(-1,0,0),[(-.013,.044),(.007,.045),(.014,.04)],m.ink,24)
+    p.turn(latch,(-1,0,0),[(.014,.035),(.021,.031),(.021,.017),(.016,.015)],m.alloy,24,caps=False)
+    p.box((latch.x-.018,0,.747),(.012,.026,.008),m.black,.003)
     p.box((car.tail+car.shift-.009,0,.395),(.036,.58,.181),m.ink,.013)
     p.text('CLIO CUP',m.white,lambda u,v:(car.tail+car.shift-.03,-.491*u,.391+.094*v))
     line(p,car.rear,[(-.548,.536),(0,.513),(.548,.536)],m.black,.013,.008)
@@ -63,7 +70,28 @@ def _rear(scene,m,car):
         band(p,back,[(.139,.82,.842),(.411,.788,.818),(.65,.756,.793),(.822,.849,.902)],
              m.stop,.017,s>0)
         line(p,back,[(.425,.843),(.673,.878),(.776,.904)],m.stop,.023,.012)
-        line(p,back,[(.522,.823),(.676,.837),(.751,.867)],m.white,.019,.008)
+        # Moulded lens edge and a stepped reversing reflector.
+        line(p,back,[(.14,.809),(.39,.773),(.656,.728),(.819,.829)],m.black,.014,.006)
+        line(p,back,[(.141,.855),(.392,.859),(.66,.911),(.808,.917)],m.black,.012,.005)
+        line(p,back,[(.465,.812),(.651,.825),(.747,.861)],m.alloy,.017,.007)
+        for i in range(6):
+            y = .522+.022*i
+            line(p,back,[(y,.819+.002*i),(y+.016,.821+.002*i)],m.white,.022,.005)
+        # Molded quarter outlet. Let the louvres follow the return on the bumper.
+        band(p,back,[(.532,.374,.433),(.57,.323,.467),(.698,.277,.486),(.771,.291,.49)],
+             m.ink,.01,s>0)
+        line(p,back,[(.54,.373),(.574,.326),(.703,.278),(.766,.291)],m.black,.014,.009)
+        for i in range(3):
+            y,z = .619-.025*i,.339+.044*i
+            line(p,back,[(y,z),(.704,z-.019),(.746,z-.014)],m.black,.018,.009)
+        # Flush safety pins with a recessed quarter-turn slot.
+        stud = back(.474,.613,.002)
+        p.turn(stud,(-1,0,0),[(-.009,.026),(.006,.026),(.009,.021)],m.black,16)
+        p.turn(stud,(-1,0,0),[(.009,.014),(.013,.013)],m.alloy,12)
+        p.box((stud.x-.014,stud.y,.613),(.003,.018,.004),m.ink,.001,n=1)
+        for z in (.329,.462):
+            p.turn((sill-.025,s*.265,z),(-1,0,0),[(0,.009),(.006,.008)],m.alloy,8)
+        line(p,back,[(0,.272),(.416,.295),(.613,.241),(.747,.254)],m.black,.013,.008)
         line(p,back,[(.613,.928),(.602,.635),(.49,.53)],m.ink,.008,.003)
         band(p,back,[(0,.137,.261),(.416,.142,.286),(.601,.171,.23),(.741,.211,.242)],
              m.black,.011,s>0)
@@ -71,7 +99,16 @@ def _rear(scene,m,car):
             p.box((car.tail+car.shift+.076,s*y,.167),(.226,.016,.114),m.ink,.006)
     p.turn((car.tail+car.shift+.047,-.462,.191),(-1,0,0),[(0,.067),(.085,.069),
                                         (.104,.066),(.104,.055),(.062,.053)],m.rim,36,caps=False)
-    p.rod((car.tail+car.shift-.043,-.462,.191),(car.tail+car.shift-.05,-.462,.191),.055,m.ink,36)
+    # Turned-in lip and sooted pipe inside the stainless outlet.
+    p.turn((sill,-.462,.191),(-1,0,0),[(.024,.083),(.032,.082),(.033,.068)],m.black,28,caps=False)
+    p.turn((sill,-.462,.191),(-1,0,0),[(.055,.055),(.049,.049),(.014,.047)],m.ink,28,caps=False)
+    p.rod((sill-.014,-.462,.191),(sill-.017,-.462,.191),.047,m.ink,28)
+    # Opposite the exhaust, a removable shank and a flat towing loop.
+    boss = car.rear(.432,.35,.002)
+    p.turn(boss,(-1,0,0),[(-.011,.029),(.009,.029),(.011,.022)],m.black,16)
+    p.turn(boss,(-1,0,0),[(.011,.014),(.046,.014)],m.alloy,14)
+    p.turn((boss.x-.029,.432,.313),(-1,0,0),[(0,.044),(.004,.047),(.017,.047),
+            (.021,.043),(.021,.033),(.017,.03),(.003,.03),(0,.033),(0,.044)],m.black,24,caps=False)
     rows = []
     for i in steps(26):
         u = 2*i-1

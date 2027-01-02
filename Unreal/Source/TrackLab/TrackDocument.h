@@ -25,7 +25,7 @@ struct FTrackKnot
     ERoadFinish Paving = ERoadFinish::Auto, VenuePaving = ERoadFinish::Auto;
     ERoadStrip Strip = ERoadStrip::Full;
     ETrackRunoff Runoff = ETrackRunoff::Auto;
-    // Read-only projections of optional authored furniture. Its JSON remains on the original knot.
+    // Independent protection choices for this knot's outgoing section.
     ETrackBarrier LeftBarrier=ETrackBarrier::Auto, RightBarrier=ETrackBarrier::Auto;
     bool operator==(const FTrackKnot&) const = default;
 };
@@ -77,6 +77,7 @@ public:
     bool InsertPoint(int32 I, FTrackKnot P);
     bool RemovePoint(int32 I);
     bool SetWidth(double Width);
+    bool SetBarriers(const FTrackDesign& Draft);
     bool SetPaving(const FTrackDesign& Draft);
     bool SetAutoKerbs(bool bEnabled);
     bool SetPit(int32 Side, TOptional<FPitAnchors> Anchors, double LengthM);

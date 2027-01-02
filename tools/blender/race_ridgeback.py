@@ -129,13 +129,28 @@ def _underframe(scene,m):
                   (.506,.094),(.577,.093),(.622,.043)],m.black,18)
         axle.turn((x,0,.84),(0,1,0),[(-.372,.095),(-.27,.146),(-.115,.233),
                                     (0,.245),(.115,.233),(.27,.146),(.372,.095)],m.alloy,24)
-        axle.turn((x,0,.84),(end,0,0),[(.167,.167),(.205,.153),(.223,.118)],m.black,24)
+        # The removable rear cover stands proud of the cast axle housing.
+        # Its machined flange carries the bolt circle and the raised filler.
+        if end<0:
+            axle.turn((x,0,.84),(-1,0,0),[(.12,.154),(.174,.187),(.211,.187),
+                      (.221,.178),(.221,.144),(.252,.124),(.261,.104)],m.black,28)
+            axle.turn((x,0,.84),(-1,0,0),[(.209,.186),(.217,.186),(.222,.177),
+                      (.222,.143),(.219,.143)],m.alloy,28,caps=False)
+            axle.turn((x-.258,0,.883),(-1,0,0),[(0,.033),(.015,.031)],m.alloy,6)
+            for s in (-1,1):
+                axle.rod((x-.237,s*.109,.831),(x-.254,s*.045,.754),.013,m.black,7)
+                axle.hose([(x-.095,s*.181,.96),(x-.073,s*.255,.978),
+                           (x-.084,s*.355,.946),(x-.11,s*.409,.975)],.009,m.ink,6)
+        else:
+            axle.turn((x,0,.84),(end,0,0),[(.167,.167),(.205,.153),(.223,.118)],m.black,24)
         axle.rod((end*.277,0,1.117),(x,0,.84),.056,m.alloy,20)
         axle.rod((x-.117*end,-.512,.793),(x-.117*end,.512,.793),.026,m.alloy)
         axle.rod((x-.117*end,-.437,.79),(x-.117*end,.291,.79),.046,m.black)
         for i in range(10):
-            y,z = .147*cos(tau*i/10),.84+.147*sin(tau*i/10)
-            axle.rod((x+.192*end,y,z),(x+.219*end,y,z),.014,m.rim,6)
+            r = .161 if end<0 else .147
+            y,z = r*cos(tau*i/10),.84+r*sin(tau*i/10)
+            depth = .237 if end<0 else .219
+            axle.rod((x+.192*end,y,z),(x+depth*end,y,z),.014,m.rim,6)
         for s in (-1,1):
             axle.rod((x-.117*end,s*.503,.793),(x,s*.584,.827),.034,m.black)
             axle.box((x,s*.448,.913),(.289,.121,.22),m.black,.019,axis=1)
@@ -156,6 +171,84 @@ def _underframe(scene,m):
             axle.hose([(x*.762,s*.545,1.708),(x*.781,s*.552,1.637),
                        (x*.815,s*.534,1.62),(x*.89,s*.509,1.746)],.011,m.ink,6)
     axle.link(scene)
+
+
+def _gate(p,m,name,top):
+    # All fittings stay in the same rigid group as the folded rear panel.
+    # The outer light pods pivot about their last stud on a rear impact.
+    pickup = name=='Ridgeback'
+    x = -2.78 if pickup else -2.777
+    plate = 2.19 if pickup else 2.138
+    base = 1.928 if pickup else 1.89
+    beam = -2.8075 if pickup else -2.836
+    z = top-.078
+    p.box((x-.003,0,z),(.031,.305,.087),m.black,.012,radius=.027,n=3)
+    p.box((x-.021,0,z-.009),(.022,.244,.045),m.ink,.009,radius=.019)
+    p.box((x-.033,0,z+.009),(.028,.197,.028),m.alloy,.006)
+    p.box((x+.012,0,top-.009),(.066,1.436,.032),m.black,.008)
+    # A reinforced fairlead on the centre of the transverse guard.
+    p.box((beam-.004,0,base),(.048,.344,.108),m.alloy,.011,radius=.041)
+    p.box((beam-.029,0,base),(.014,.226,.058),m.ink,.005,radius=.027,n=4)
+    for s in (-1,1):
+        p.turn((beam-.022,s*.14,base),(-1,0,0),[(0,.013),(.015,.013)],m.black,6)
+        p.box((beam+.004,s*.568,base),(.027,.643,.076),m.black,.009)
+        for y in (.293,.842):
+            p.rod((beam,s*y,base),(beam-.018,s*y,base),.014,m.alloy,6)
+        # Beaded tailgate return and fasteners clear of the type.
+        p.rod((x,s*.725,plate-.149),(x,s*.725,top-.042),.008,m.ink,8)
+        p.rod((x,s*.338,z),(x,s*.663,z),.021,m.paint,10)
+        for y in (.356,.64):
+            p.rod((x-.014,s*y,z),(x-.029,s*y,z),.011,m.alloy,6)
+        for h in (-.096,.096):
+            y = s*(.676 if pickup else .657)
+            p.rod((x-.009,y,plate+h),(x-.025,y,plate+h),.009,m.alloy,6)
+        if top>2.61:
+            # Taller beds have a pressed stiffener beneath the shoulder.
+            edge = [(x-.008,s*y,plate+h) for y,h in
+                    ((.072,.19),(.17,.18),(.501,.18),(.652,.228),(.697,.228))]
+            p.hose(edge,.016,m.paint,8)
+            if name=='WildComet':
+                # Heat relief at the base of each turbine cowling.
+                p.box((x-.002,s*.46,z-.136),(.023,.445,.1),m.ink,.009,radius=.038)
+                for i in (-1,1):
+                    p.box((x-.017,s*.46,z-.136+i*.019),(.028,.384,.013),
+                          m.black,.004,n=1)
+        # Bolted tread plates on the lower return of each bumper hoop.
+        p.box((-2.704,s*.559,1.59),(.103,.211,.028),m.black,.009)
+        for i in (-1,0,1):
+            p.box((-2.704,s*.559+i*.058,1.606),(.087,.029,.009),m.alloy,.003,n=1)
+        cy = s*(.889 if pickup else .875)
+        cz = 2.18 if pickup else 2.155
+        dz = .109 if pickup else .097
+        if name in ('Ridgeback','Sandcat','Breakwater','Thunderhead'):
+            # Twin round sealed units in rubber grommets.
+            for j in (-1,0,1):
+                for i in (-1,1):
+                    pos = (-2.808,cy+i*.044,cz+dz*j)
+                    p.turn(pos,(-1,0,0),[(0,.042),(.019,.042),(.023,.037),(.023,.032)],
+                           m.alloy,14,caps=False)
+                    p.turn(pos,(-1,0,0),[(.014,.033),(.026,.033),(.032,.024)],
+                           m.amber if j<0 else m.stop,14)
+        else:
+            guard = name in ('Firewatch','Icebreaker','Sawtooth')
+            for j in (-1,0,1):
+                lamp = m.amber if j<0 else m.stop
+                h = cz+dz*j
+                if guard:
+                    p.box((-2.819,cy,h),(.036,.154,.064),lamp,.012)
+                else:
+                    # Split light guides follow the shoulder of the pod.
+                    guide = [(-2.828,cy+s*y,h+t) for y,t in
+                             ((-.066,.019),(.046,.019),(.061,.014),(.065,.004),
+                              (.065,-.007),(.057,-.017),(.036,-.02),(-.066,-.02))]
+                    p.hose(guide,.012,lamp,8)
+                    p.box((-2.812,cy,h),(.018,.146,.069),m.ink,.008)
+            if guard:
+                for i in (-1,1):
+                    u = cy+i*.09
+                    p.hose([(-2.797,u,cz-.151),(-2.85,u,cz-.144),
+                            (-2.85,u,cz+.144),(-2.797,u,cz+.151)],.009,m.alloy,8)
+                    p.rod((-2.85,cy-.092,cz+i*.048),(-2.85,cy+.092,cz+i*.048),.008,m.black,8)
 
 
 def _panels(scene,m):
@@ -202,11 +295,9 @@ def _panels(scene,m):
     p.box((-2.741,0,1.928),(.133,2.145,.128),m.black,.022)
     for s in (-1,1):
         p.box((-2.773,s*.889,2.182),(.079,.211,.375),m.ink,.026,radius=.045,n=4)
-        for j in range(3):
-            p.box((-2.816,s*.889,2.289-j*.109),(.043,.165,.084),
-                  m.amber if j==2 else m.stop,.018)
         p.hose([(-2.672,s*.721,1.924),(-2.706,s*.704,1.678),(-2.694,s*.613,1.581),
                 (-2.663,s*.445,1.587),(-2.656,s*.402,1.78),(-2.649,s*.396,1.945)],.033,m.rim)
+    _gate(p,m,'Ridgeback',2.474)
     p.link(scene)
 
 

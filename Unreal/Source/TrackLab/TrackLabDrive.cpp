@@ -1529,6 +1529,7 @@ void ATrackLabDrive::PositionCamera()
         else if (Car.BodyVariant==ERaceBody::Boreal) Mount = FVector(202.,-26.,213.);
         else if (Car.BodyVariant==ERaceBody::Volante) Mount = FVector(92.,-26.,110.);
         else if (Car.BodyVariant==ERaceBody::Mirage) Mount = FVector(82.,-26.,101.);
+        else if (Model==ERaceModel::FunCup) Mount = FVector(86.,-26.,98.);
         else if (Model==ERaceModel::Clio) Mount = FVector(100.,-26.,101.);
         else if (Model==ERaceModel::M2) Mount = FVector(80.,-26.,103.);
         Eye = ChassisFrame.TransformPosition(Mount);
@@ -1793,6 +1794,7 @@ void ATrackLabDrive::WorkshopDrive(AWorkshopTerrain* Site)
         Workshop->SetTestWater(false);
         Workshop->TestClock = {};
         Workshop->RestoreGantry();
+        Workshop->FollowDeck(-1.);
         Workshop = nullptr;
         if (bCircuit) UpdateRainFinish(DisplayBodyWater());
         else UpdateRainFinish(0.f);

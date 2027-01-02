@@ -145,6 +145,21 @@ def gt_aero():
 
         # Outward flare at each arch and a rising kick at the rear of the sill.
         skirt = Part("GT | Rocker blade " + label)
+        # Roll the two cross sections before sweeping them. Bevelling
+        # individual span edges breaks the wet highlight into 45 mm bands.
+        def roll(ring):
+            path = []
+            for j,p in enumerate(ring):
+                a,b = ring[j-1],ring[(j+1)%len(ring)]
+                def tangent(q):
+                    dx,dz = q[0]-p[0],q[1]-p[1]
+                    k = min(.3,.0009/sqrt(dx*dx+dz*dz))
+                    return dx*k,dz*k
+                u,v = tangent(a),tangent(b)
+                for t in (0.,1/3,2/3,1.):
+                    path.append(tuple(p[i]+u[i]*(1.-t)**2+v[i]*t*t for i in (0,1)))
+            return path
+
         loops, trims = [], []
         for i in range(45):
             t = i/22 - 1
@@ -155,12 +170,12 @@ def gt_aero():
             section = [(.795,.081), (outer-.012,.079), (outer,.082), (outer,lip),
                        (outer-.006,lip+.001), (outer-.013,.099), (toe+.008,.103),
                        (toe,.151), (toe-.024,.172), (.795,.143)]
-            loops.append([(x,side*w,z) for w,z in section])
-            trims.append([(x,side*(outer+w),z) for w,z in
-                          ((-.004,.081),(.0007,.081),(.0007,.086),(-.004,.086))])
+            loops.append([(x,side*w,z) for w,z in roll(section)])
+            trims.append([(x,side*(outer+w),z) for w,z in roll(
+                          ((-.004,.081),(.0007,.081),(.0007,.086),(-.004,.086)))])
         skirt.loft(loops, carbon)
         skirt.loft(trims, edge)
-        skirt.build(.0008)
+        skirt.build()
 
     # Tray narrows between the tyres. The upswept rear ramp carries seven fences.
     tray = Part("GT | Venturi floor")

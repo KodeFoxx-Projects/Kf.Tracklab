@@ -453,7 +453,8 @@ void FGenerator::FScatter::Follow(const FControls& T, int32 S)
     {
         LastWheels = LastSupport = 0;
         GapM = 3.;
-        Exit = StepM = 0.;
+        Exit = StepM = Texture = TravelM = 0.;
+        NextTexture = 0;
         return;
     }
     const uint8 Wheels = uint8((T.GravelLoad[S] ? 1u<<S : 0u) | (T.GravelLoad[S+2] ? 4u<<S : 0u));
@@ -463,7 +464,7 @@ void FGenerator::FScatter::Follow(const FControls& T, int32 S)
     if (!Wheels && (LastWheels & T.Supported)) Exit = .50*Strength;
     Strength = (.42+.58*Unit(SpeedMps/38.))*std::sqrt(Fraction);
     if (!LastWheels && (Wheels & LastSupport)) Throw(Strength);
-    if (!Wheels) GapM = 3.;
+    if (!Wheels) { GapM = 3.; Texture = 0.; NextTexture = 0; }
     else Exit = 0.;
     StepM = SpeedMps*Fraction/Rate;
     LastWheels = Wheels;
@@ -484,7 +485,18 @@ void FGenerator::FScatter::Throw(double Force)
 
 double FGenerator::FScatter::Step(double Noise, double Grit)
 {
-    if (StepM>0.) GapM -= StepM;
+    if (StepM>0.)
+    {
+        GapM -= StepM;
+        TravelM += StepM;
+        // GravelAudio.cs varies the rolling bed with distance, independent
+        // of the separate stone strikes. Update this slow envelope at 1 kHz.
+        if (--NextTexture<=0)
+        {
+            NextTexture = Rate/1000;
+            Texture = .15*(std::sin(1.32*TravelM)+.6*std::sin(3.93*TravelM));
+        }
+    }
     if (Left<=0 && Exit>0.) { Throw(Exit); Exit = 0.; }
     if (Left<=0 && StepM>0. && GapM<=0.) Throw(.48*Strength);
     if (Left<=0) return 0.;
@@ -787,7 +799,7 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                 (1.14*(C.AirBand-C.Low)+.20*(C.Mid-C.AirBand));
             const double Road = .165 * C.Skid * C.Band + C.Locked * (.73 * C.Low + .32 * C.Mid + .036 * C.Band)
                               + C.Grass * (.75 * C.Low + .21 * C.Mid + .028 * Noise)
-                              + C.Gravel * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
+                              + C.Gravel * (1.+C.Scatter.Texture) * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
                               + C.Kerb * (.78 * C.Low + .32 * (Rib - 1./6.) + .16 * Rib * C.Mid)
                               + C.Water * (.049 * (Noise - C.Mid) + .103 * (C.Mid - C.Low))
                               + Splash * (.20 * C.Mid + .25 * C.Low) + .25 * Speed * C.Low;

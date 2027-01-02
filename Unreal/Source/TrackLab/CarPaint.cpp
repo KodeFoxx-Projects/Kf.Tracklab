@@ -203,17 +203,22 @@ void ATrackLabDrive::StepRunoff(float Seconds,float Water)
     Flow.R += Seconds*(8.f+7.f*Water);
     Flow.G += Seconds*FMath::Clamp(Speed*2.7f,-160.f,160.f);
     Flow.B = FMath::Sign(Speed)*Air;
-    ApplyRunoff(Flow);
+    const bool bMounted=CameraMode==3 && !bIsRival && (Workshop ||
+        (!bSelecting && ServiceTime<0. && !bWatchWildlife && !Recovery.Parked()));
+    ApplyRunoff(Flow,bMounted);
 }
 
-void ATrackLabDrive::ApplyRunoff(const FLinearColor& Flow)
+void ATrackLabDrive::ApplyRunoff(const FLinearColor& Flow, bool bBonnet)
 {
+    // Keep the camera flag out of the physical stream and interpolated frames.
+    FLinearColor PaintFlow=Flow;
+    PaintFlow.A=bBonnet ? 1.f : 0.f;
     for (const auto& Pair : WetSurfaces)
-        Pair.Value->SetVectorParameterValue(TEXT("Runoff"),Flow);
+        Pair.Value->SetVectorParameterValue(TEXT("Runoff"),Pair.Value->Parent==WetGlassMaterial ? Flow : PaintFlow);
     for (const auto& Finish : RainFinishes)
         if (auto* Instance=Finish.Material.Get())
             if (Instance->Parent && Instance->Parent->GetFName()==TEXT("Livery"))
-                Instance->SetVectorParameterValue(TEXT("Runoff"),Flow);
+                Instance->SetVectorParameterValue(TEXT("Runoff"),PaintFlow);
 }
 
 void ATrackLabDrive::UpdateRainFinish(float Film)

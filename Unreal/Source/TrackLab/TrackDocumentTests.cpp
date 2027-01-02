@@ -157,6 +157,11 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
     Surface.Points[2].Runoff=ETrackRunoff::Paved;
     TestTrue(TEXT("One paving edit, one undo and no change to imported geometry"),
              Doc.SetPaving(Surface) && Doc.Dirty() && Doc.Undo() && !Doc.Dirty() && Doc.Redo() && Doc.Get()==Surface);
+    auto Protection = Doc.Get();
+    Protection.Points[0].RightBarrier=ETrackBarrier::Modular;
+    Protection.Points[2].LeftBarrier=ETrackBarrier::Open;
+    TestTrue(TEXT("Side choices share one undo and preserve the imported rail"),
+        Doc.SetBarriers(Protection) && Doc.Get()==Protection && Doc.Undo() && Doc.Get()==Surface && Doc.Redo());
     if (!TestTrue(TEXT("Insert before pit keeps original point identity"),
         Doc.InsertPoint(1,{0.,-120.,0.}) && Doc.Get().PitSegment == 3 && Doc.Get().Points.Num() == 5)) return false;
     P = Doc.Get().Points[2];
@@ -211,6 +216,8 @@ bool FTrackLabDocumentTest::RunTest(const FString&)
         R.Points.Num()==5 && R.PatchSeed==255 && R.DressingSeed==23 &&
         R.Points[0].Runoff==ETrackRunoff::Gravel && R.Points[1].Runoff==ETrackRunoff::Gravel &&
         R.Points[0].LeftBarrier==ETrackBarrier::SteelRail && R.Points[1].LeftBarrier==ETrackBarrier::Auto &&
+        R.Points[0].RightBarrier==ETrackBarrier::Modular && R.Points[1].RightBarrier==ETrackBarrier::Auto &&
+        R.Points[3].LeftBarrier==ETrackBarrier::Open &&
         R.Points[2].Runoff==ETrackRunoff::Auto && R.Points[3].Runoff==ETrackRunoff::Paved &&
         R.Finish(1,0.,0.,6.,-.7)==ERoadFinish::Worn && R.Finish(1,0.,0.,6.,.7)==ERoadFinish::Fresh &&
         R.Finish(3,0.,0.,6.,.7)==ERoadFinish::Concrete && R.Finish(3,0.,0.,6.,0.)==ERoadFinish::Fresh)) return false;

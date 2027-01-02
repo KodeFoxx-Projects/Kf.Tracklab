@@ -1112,7 +1112,15 @@ void FRaceDynamics::IntegrateForces(const FRaceInput& Input, FRaceContacts Conta
         const double Reference = (std::max)(2., std::abs(Along));
         W.SlipAngleRad = std::atan2(Across, Reference);
         const double Alignment = std::clamp(1. - 1.5 * std::abs(W.CamberRad), .25, 1.);
-        const auto Surface = SurfaceFor(W.Surface,S.KerbCompliance);
+        auto Surface = SurfaceFor(W.Surface,S.KerbCompliance);
+        // Racing/Vehicle.Patch gives the wide-tread trucks more purchase
+        // on loose gravel. A separated wheel's dragging hub gets no benefit.
+        if (W.Surface==ERaceSurface::Gravel && (Chassis==ERaceModel::Ridgeback || Chassis==ERaceModel::Apex))
+        {
+            const double Tread = Chassis==ERaceModel::Ridgeback ? .56 : .38;
+            Surface.Grip += Tread*(.93-Surface.Grip);
+            Surface.DragMps2 += Tread*(.55-Surface.DragMps2);
+        }
         const double Water = std::clamp(W.Wetness, 0., 1.);
         const double Slick = W.WaterFactor();
         const double GripN = W.LoadN * S.Grip * std::clamp(W.SurfaceGrip, 0., 2.) *

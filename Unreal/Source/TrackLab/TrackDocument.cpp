@@ -47,6 +47,8 @@ const TCHAR* Invalid(const FTrackDesign& D)
     {
         const auto& P = D.Points[I];
         if (P.Paving>ERoadFinish::Concrete || P.VenuePaving>ERoadFinish::Concrete || P.Strip>ERoadStrip::Right) return TEXT("Choose a finish and strip.");
+        if (P.LeftBarrier>ETrackBarrier::Auto || P.RightBarrier>ETrackBarrier::Auto)
+            return TEXT("Choose a valid barrier type.");
         if (P.Runoff>ETrackRunoff::Gravel) return TEXT("Choose a runoff surface.");
         if (P.Kerb>ETrackKerb::Both) return TEXT("Choose a valid kerb side.");
         if (!In(P.X,-100000.,100000.) || !In(P.Y,-100000.,100000.)) return TEXT("Stay within 100 km of the origin.");
@@ -134,6 +136,8 @@ bool Choice(const FJsonObject& Obj, const TCHAR* Name, std::initializer_list<con
 }
 
 constexpr const TCHAR* Finishes[] = {TEXT("auto"),TEXT("asphalt"),TEXT("fresh"),TEXT("worn"),TEXT("patched"),TEXT("concrete")};
+constexpr const TCHAR* Protection[]={TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
+                                    TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")};
 constexpr const TCHAR* Runoffs[] = {TEXT("auto"),TEXT("paved"),TEXT("gravel")};
 constexpr const TCHAR* Strips[] = {TEXT("full"),TEXT("left"),TEXT("centre"),TEXT("right")};
 
@@ -155,8 +159,6 @@ bool Knot(const FJsonObject& O, FTrackKnot& P)
         TEXT("runoff"),TEXT("strip"),TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})) return false;
     for (const TCHAR* Name : {TEXT("waterBridge"),TEXT("jumpBar"),TEXT("jumpRamp")})
         if (O.HasField(Name) && !O.HasTypedField<EJson::Boolean>(Name)) return false;
-    constexpr const TCHAR* Protection[]={TEXT("open"),TEXT("concrete"),TEXT("steelRail"),TEXT("beltedTyres"),
-                                        TEXT("modular"),TEXT("steelFoam"),TEXT("pitEnd")};
     if ((!O.HasTypedField<EJson::Null>(TEXT("leftBarrier")) && !ReadEnum(O,TEXT("leftBarrier"),P.LeftBarrier,Protection)) ||
         (!O.HasTypedField<EJson::Null>(TEXT("rightBarrier")) && !ReadEnum(O,TEXT("rightBarrier"),P.RightBarrier,Protection))) return false;
     if (O.HasField(TEXT("width")) && !O.HasTypedField<EJson::Null>(TEXT("width")) &&
@@ -459,6 +461,16 @@ FString Encode(const FTrackDesign& D, const FObject& Source)
             V->SetStringField(TEXT("strip"),Strips[int(P.Strip)]);
         if (P.Runoff!=ETrackRunoff::Auto || V->HasField(TEXT("runoff")))
             V->SetStringField(TEXT("runoff"),Runoffs[int32(P.Runoff)]);
+        const auto WriteBarrier = [&](const TCHAR* Key,ETrackBarrier Kind)
+        {
+            if (Kind==ETrackBarrier::Auto)
+            {
+                if (!V->HasTypedField<EJson::Null>(Key)) V->RemoveField(Key);
+            }
+            else V->SetStringField(Key,Protection[int32(Kind)]);
+        };
+        WriteBarrier(TEXT("leftBarrier"),P.LeftBarrier);
+        WriteBarrier(TEXT("rightBarrier"),P.RightBarrier);
         V->SetStringField(TEXT("kerb"),KerbNames[int32(P.Kerb)]);
         V->SetNumberField(TEXT("x"),P.X);
         V->SetNumberField(TEXT("y"),P.Y);
@@ -573,6 +585,18 @@ bool FTrackDocument::RemovePoint(int32 I)
     FTrackDesign Next = Current;
     Next.Points.RemoveAt(I);
     if (Next.PitSegment > I) --Next.PitSegment;
+    return Change(MoveTemp(Next));
+}
+
+bool FTrackDocument::SetBarriers(const FTrackDesign& Draft)
+{
+    if (Current.Points.Num()!=Draft.Points.Num()) return Fail(TEXT("Reopen the barrier editor."));
+    auto Next = Current;
+    for (int32 I=0; I<Next.Points.Num(); ++I)
+    {
+        Next.Points[I].LeftBarrier=Draft.Points[I].LeftBarrier;
+        Next.Points[I].RightBarrier=Draft.Points[I].RightBarrier;
+    }
     return Change(MoveTemp(Next));
 }
 

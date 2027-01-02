@@ -25,7 +25,7 @@ public:
     void OpenStock(const TCHAR* RouteId);
 
 private:
-    enum class EDialog { None, Files, Open, Loading, New, Revert, Paving, Pits };
+    enum class EDialog { None, Files, Open, Loading, New, Revert, Paving, Pits, Barriers };
     FTrackDesign Draft;
     int32 PitRow = 0, PitAction = 3, PitPoint = 0, PitEnd = 0;
     FWorkshopPit PitPreview;

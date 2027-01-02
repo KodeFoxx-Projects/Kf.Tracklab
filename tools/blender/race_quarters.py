@@ -253,6 +253,24 @@ def apply_rear(scene,model,pivots,crush):
             # tyre, including the edge spanning both sides of axle height.
             edge = (x< -1.72)&(y<-.51)&(z>.145)&(z<.59)
             world[edge,0] = np.minimum(world[edge,0],-1.742+.15*(x[edge]+1.72))
+        if obj.name in ('ClioCup Body','M2CS Body'):
+            # Resist the fold along the trailing return where a straight
+            # tyre can still rise to full bump under a damaged quarter.
+            trailing = (x>hub[0]-.48)&(x<hub[0]-.145)&(y<-.56)&(z>.28)&(z<.74)
+            bend = np.clip((z[trailing]-.28)/.123,0.,1.)*np.clip((.74-z[trailing])/.148,0.,1.)
+            bend *= np.clip((x[trailing]-hub[0]+.48)/.115,0.,1.)
+            bend *= np.clip((hub[0]-.145-x[trailing])/.092,0.,1.)
+            world[trailing,0] -= (.025 if model=='Clio' else .014)*bend*(crush/.30)
+        if crush==.30 and obj.name in ('ClioCup Body','M2CS Body'):
+            # The retained rear wheel travels forward on the bent link.
+            # Fold the leading arch return into the sill, easing the bend
+            # out before the arch crown and the undisturbed door panel.
+            dx = x-hub[0]
+            lip = (dx>.095)&(dx<.52)&(y<-.56)&(z>.094)&(z<.778)
+            fade = np.clip((dx[lip]-.095)/.11,0.,1.)*np.clip((.52-dx[lip])/.135,0.,1.)
+            fade *= np.clip((z[lip]-.094)/.092,0.,1.)*np.clip((.778-z[lip])/.116,0.,1.)
+            world[lip,0] += (.039 if model=='Clio' else .043)*fade
+            w[lip] = 1.
         if model in ('Volante','Mirage') and crush==.30 and obj.name.startswith(('Rolled arch lip ','Shaped wing ')):
             # The retained rear hub toes forward as its trailing link folds.
             # Carry the front lip, liner and rivets together into the sill,

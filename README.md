@@ -1,10 +1,22 @@
 # TrackLab · Unreal Engine development
 
-**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.7)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
+**[Try the Windows x64 preview](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/tag/v0.8-preview.8)** · [Build from source](docs/Unreal-Desktop.md) · [Current work](docs/Release-0.8.md) · [Changelog](CHANGELOG.md)
 
 Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepad **X** button, or open **Design track** to shape your own circuit. Indy and GP share one venue.
 
-## After Preview 7 in source
+## After Preview 8 in source
+
+- **Set barriers by side.** Choose **Road → Barriers** and select a section. Compare the length protected on each side before applying changes. Undo restores the previous pair.
+- **Check the crossings.** The car follows its own road at a bridge. Test the upper and lower roads separately at Suzuka.
+- **Try the bonnet view in rain.** Watch beads and running water on painted surfaces with lens drops turned off. The Fun Cup camera now shows more of the bonnet.
+- **Compare gravel grip.** Wide tyres on Apex and the monster trucks lose less speed in a gravel trap. Listen for changes in the rolling sound over distance.
+- **Inspect the revised bodywork.** Compare the GT sill, Clio and M2 wheel openings, and the rear details on Apex, Aster and all ten monster trucks.
+
+## In Windows Preview 8
+
+[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.8/TrackLab-0.8-Preview-8-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8296582839) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8296584090) · [Hands-on tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330#issuecomment-8296593855)
+
+**Known preview issue.** Stacked roads in the Workshop can give tyres the wrong height at the crossing. See [the Suzuka investigation](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/331#issuecomment-8296412240). Start with Silver Basin or Brands Hatch for test drives.
 
 - **Try all three Daytona layouts.** All 40 circuit roads now support **Edit copy**. The Daytona copies keep the original banking and pit anchors across the finish line. Look for Lake Lloyd in the infield. Both speedways now use their designed elevation without extra rolling hills.
 - **Choose runoff at Suzuka.** Select the highlighted lower approach in **Surface**. Choose **Auto**, **Paved** or **Gravel**. Drive onto a gravel bed to feel the drag, hear grit against the car and see the tyres pick up dirt.
@@ -14,9 +26,6 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 - **Inspect the field.** Kessel and Boreal have deeper tail details. Montier, Volante, Vela and Mirage have revised rear lights and wheel clearance.
 - **Check the rear views.** Inspect the GT and Fun Cup lamp housings, mirror mounts and the cage through Ironvale’s rear window. These changes use the existing material slots.
 
-## In Windows Preview 7
-
-[Download the Windows ZIP](https://github.com/KodeFoxx-Projects/Kf.Tracklab/releases/download/v0.8-preview.7/TrackLab-0.8-Preview-7-Win64.zip) · [Shipping screenshots and checks](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/340#issuecomment-8295796631) · [Frame times](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/353#issuecomment-8295799808) · [Hands-on tests](https://github.com/KodeFoxx-Projects/Kf.Tracklab/issues/330#issuecomment-8295798296)
 
 - **Take a seat in Vela and Montier.** Both single-seaters have separate helmets, articulated arms and steering wheels. Compare the road through the halo or over the aeroscreen. Switch to trackside TV and listen for engine pitch and direction changing as the car passes.
 - **Lay out a pit lane.** Open Road on a closed design and choose Pit lane or press J. Set entry, exit and side on the diagram, apply them together and try the lane with F5. The lane has its own grip and follows the road in 3D. A test lap through it stays untimed.
