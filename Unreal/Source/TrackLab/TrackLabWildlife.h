@@ -26,6 +26,7 @@ private:
         UStaticMeshComponent* Body = nullptr;
         UStaticMeshComponent* Folded = nullptr;
         UStaticMeshComponent* Wings[2]{};
+        UStaticMeshComponent* Hands[2]{};
         UStaticMeshComponent* Head = nullptr;
         UStaticMeshComponent* Tail = nullptr;
         UStaticMeshComponent* Legs[4]{};

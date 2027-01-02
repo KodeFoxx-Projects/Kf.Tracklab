@@ -40,11 +40,25 @@ def _panels(scene, m):
             obj = part.link(scene)
             mod = obj.modifiers.new('Continuous rolled shell','SUBSURF')
             mod.levels = mod.render_levels = 2
+            if name=='Cab crown' and scene.get('race_seated',False):
+                # Recess only the inner headlining over the two seat wells.
+                import bpy
+                bpy.context.view_layer.update()
+                mesh=bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+                obj.modifiers.clear()
+                obj.data=mesh
+                for v in mesh.vertices:
+                    x,y,z=v.co
+                    if z<2.31 and -.399<x<.778 and abs(y)<.869:
+                        v.co.z+=.066*min(1.,(.869-abs(y))/.158,(.778-x)/.257,(x+.399)/.235)
+                mesh.update()
 
 
 def _cab(scene, m):
     cab = Part('Cab skin, screens and mirrors')
     cab.box((.158,0,1.103),(1.85,1.984,1.167),m.paint,.046,axis=1,radius=.098,n=5)
+    if scene.get('race_seated',False):
+        run_path(str(_here/'race_driver.py'))['seat_well'](cab,m,'Ironvale')
     cab.box((-.669,0,1.978),(.17,1.92,.76),m.paint,.042)
     cab.box((-.763,0,2.025),(.032,1.264,.481),m.ink,.01,radius=.076,n=5)
     cab.box((-.778,0,2.025),(.008,1.217,.439),m.glass,.002,radius=.06,n=5)
@@ -95,14 +109,17 @@ def _cab(scene, m):
         cockpit.rod((-.443,side*.762,1.59),(-.443,-side*.762,2.289),.026,m.alloy)
         cockpit.rod((-.443,side*.762,2.312),(.663,side*.762,2.312),.026,m.alloy)
         cockpit.rod((.663,side*.762,2.312),(.957,side*.798,1.667),.026,m.alloy)
-    cockpit.box((-.091,-.477,1.926),(.182,.508,.827),m.ink,.064,radius=.114,n=5)
-    for s in (-1,1):
-        cockpit.box((.034,-.477+s*.225,2.19),(.285,.084,.173),m.ink,.028)
-        cockpit.box((.011,-.477+s*.093,1.911),(.031,.063,.527),m.paint,.009)
-    cockpit.rod((.84,-.477,1.66),(.489,-.477,1.86),.045,m.black)
-    cockpit.hose([(.489+.075*sin(tau*i/40),-.477+.211*cos(tau*i/40),
-                    1.86+.194*sin(tau*i/40)) for i in range(41)],.017,m.ink,10)
-    cockpit.rod((.489,-.687,1.86),(.489,-.267,1.86),.012,m.alloy)
+    if scene.get('race_seated',False):
+        run_path(str(_here/'race_driver.py'))['truck_seat'](cockpit,m,'Ironvale')
+    else:
+        cockpit.box((-.091,-.477,1.926),(.182,.508,.827),m.ink,.064,radius=.114,n=5)
+        for s in (-1,1):
+            cockpit.box((.034,-.477+s*.225,2.19),(.285,.084,.173),m.ink,.028)
+            cockpit.box((.011,-.477+s*.093,1.911),(.031,.063,.527),m.paint,.009)
+        cockpit.rod((.84,-.477,1.66),(.489,-.477,1.86),.045,m.black)
+        cockpit.hose([(.489+.075*sin(tau*i/40),-.477+.211*cos(tau*i/40),
+                        1.86+.194*sin(tau*i/40)) for i in range(41)],.017,m.ink,10)
+        cockpit.rod((.489,-.687,1.86),(.489,-.267,1.86),.012,m.alloy)
     cockpit.link(scene)
 
 

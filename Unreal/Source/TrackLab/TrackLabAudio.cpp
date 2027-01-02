@@ -104,6 +104,9 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
     C.Speed = Unit(Car.SpeedMps / 65.);
     for (int32 S = 0; S < 2; ++S) C.Scrape[S] = std::sqrt(Unit(Car.ScrapeW[S] / 70000.));
     const double Rolling = Unit(Car.SpeedMps / 12.);
+    // Match TrackAudio.SprayLevel. Loose surfaces have their own contact noise.
+    const double Pace = Unit((Car.SpeedMps-3.)/53.);
+    const double Spray = Pace*Pace*(3.-2.*Pace);
     double Effort = 0.;
     for (int32 I = 0; I < 4; ++I)
     {
@@ -168,7 +171,7 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
             C.Grit[S] = Unit(std::hypot(C.Grit[S],Soil * (1. - W.Wetness)));
         }
         const double Contact = .5 * Weight * Rolling;
-        C.Water[S] += Contact * W.Wetness;
+        if (bPaved) C.Water[S] += .5 * Weight * Spray * Unit(W.Wetness);
         switch (W.Surface)
         {
         case ERaceSurface::Grass: C.Grass[S] += Contact; break;
@@ -414,11 +417,16 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
                                + C.Leaves * (.30 * C.Low + .083 * C.Mid)
                                + C.Mud * (.38 * C.Low + .06 * C.Mid + .26 * C.Stone)
                                + C.Grit * (.08 * C.Mid + .96 * C.Stone);
+            // Entering deeper film throws a short, lower splash into the arch.
+            // Track each side separately. Only the rising edge adds energy.
+            C.Wake += .00015 * (C.Water - C.Wake);
+            const double Splash = std::max(0., C.Water - C.Wake);
             const double Road = .165 * C.Skid * C.Band + C.Locked * (.73 * C.Low + .32 * C.Mid + .036 * C.Band)
                               + C.Grass * (.75 * C.Low + .21 * C.Mid + .028 * Noise)
                               + C.Gravel * (.68 * C.Low + .19 * C.Mid + 1.3 * C.Stone)
                               + C.Kerb * (.78 * C.Low + .32 * (Rib - 1./6.) + .16 * Rib * C.Mid)
-                              + .085 * C.Water * (Noise - C.Mid) + .25 * Speed * C.Low;
+                              + C.Water * (.049 * (Noise - C.Mid) + .103 * (C.Mid - C.Low))
+                              + Splash * (.20 * C.Mid + .25 * C.Low) + .25 * Speed * C.Low;
             // Sparse drops excite two slightly different damped body resonances.
             // Airflow masks the patter at speed while tyre spray rises.
             const double Drop = std::copysign(std::max(0., std::abs(Noise)-.997)*333., Noise);

@@ -39,7 +39,7 @@ void ATrackLabWildlife::ClearGroup()
 
 bool ATrackLabWildlife::CreateAnimal(FAnimal& Animal)
 {
-    auto Attach = [&](const TCHAR* Name, FVector Pivot)
+    auto Attach = [&](const TCHAR* Name, FVector Pivot, USceneComponent* Parent = nullptr)
     {
         const FString Path = FString::Printf(TEXT("/Game/Inspection/Racers/Wildlife/StaticMeshes/%s.%s"),Name,Name);
         UStaticMesh* Asset = LoadObject<UStaticMesh>(nullptr,*Path,nullptr,LOAD_Quiet|LOAD_NoWarn);
@@ -50,7 +50,7 @@ bool ATrackLabWildlife::CreateAnimal(FAnimal& Animal)
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetGenerateOverlapEvents(false);
         Part->SetCanEverAffectNavigation(false);
-        Part->SetupAttachment(Animal.Body ? Animal.Body : GetRootComponent());
+        Part->SetupAttachment(Parent ? Parent : (Animal.Body ? Animal.Body : GetRootComponent()));
         Part->SetRelativeLocation(Pivot);
         Part->RegisterComponent();
         Pieces.Add(Part);
@@ -64,7 +64,13 @@ bool ATrackLabWildlife::CreateAnimal(FAnimal& Animal)
         Animal.Wings[0] = Attach(TEXT("JackdawL"),FVector(1.,-3.5,13.));
         Animal.Wings[1] = Attach(TEXT("JackdawR"),FVector(1.,3.5,13.));
         if (!Animal.Folded || !Animal.Wings[0] || !Animal.Wings[1]) return false;
-        for (auto* Wing : Animal.Wings) Wing->SetVisibility(false);
+        // The wing meshes end at the carpus. Hand pivots are in shoulder
+        // space, from the two rest origins in race_wildlife.py (centimetres).
+        Animal.Head = Attach(TEXT("JackdawHead"),FVector(4.4,0.,15.2));
+        Animal.Hands[0] = Attach(TEXT("JackdawHandL"),FVector(-.3,-13.45,1.2),Animal.Wings[0]);
+        Animal.Hands[1] = Attach(TEXT("JackdawHandR"),FVector(-.3,13.45,1.2),Animal.Wings[1]);
+        if (!Animal.Head || !Animal.Hands[0] || !Animal.Hands[1]) return false;
+        for (auto* Wing : Animal.Wings) Wing->SetVisibility(false,true);
     }
     else
     {
@@ -181,13 +187,13 @@ void ATrackLabWildlife::Pose(FAnimal& A, double Age)
         {
             A.bAirborne = true;
             A.Folded->SetVisibility(false);
-            for (auto* Wing : A.Wings) Wing->SetVisibility(true);
+            for (auto* Wing : A.Wings) Wing->SetVisibility(true,true);
         }
         if (A.bAirborne)
         {
             // A quicker first pair of wingbeats gives way to occasional glides.
-            // Keep the wings rigid about the shoulders and sweep them aft on
-            // recovery. No scale animation or per-frame mesh allocation.
+            // The hand sweeps aft and folds under the wrist on the return
+            // stroke. Open it through the downstroke and into a glide.
             const double Open = FMath::SmoothStep(0.,.072,T);
             const double Phase = UE_DOUBLE_TWO_PI*A.Rate*(4.8*T+.67*(1.-FMath::Exp(-2.6*T)));
             const double Cycle = Phase-.19*FMath::Sin(Phase)-1.21*(1.-Open);
@@ -196,20 +202,28 @@ void ATrackLabWildlife::Pose(FAnimal& A, double Age)
             const double Glide = FMath::SmoothStep(.86,1.43,T)*
                 FMath::SmoothStep(.43,.88,FMath::Sin(3.76*T*A.Rate+A.Phase));
             const double Amp = (53.-17.*FMath::SmoothStep(0.,1.5,T))*(1.-.94*Glide);
-            const double Roll = 8.+Open*Amp*Flap;
-            const double Sweep = 44.*(1.-Open)+4.+11.*Recovery*(1.-Glide);
+            const double Roll = 8.+(1.-Open)*24.+Open*Amp*Flap;
+            const double Sweep = 35.*(1.-Open)+4.+8.*Recovery*(1.-Glide);
             const double Twist = (7.*Recovery-4.)*(1.-Glide);
             const double Steer = 4.*FMath::Sin(T*2.7+A.Phase)*Open;
             A.Wings[0]->SetRelativeRotation(FRotator(Twist,-Sweep,Roll+Steer));
             A.Wings[1]->SetRelativeRotation(FRotator(Twist,Sweep,-Roll+Steer));
+            const double Flex = Recovery*Recovery*(1.-Glide);
+            const double Fold = 20.*(1.-Open)+22.*Flex;
+            const double Lag = 6.*FMath::Sin(Cycle)*(1.-Glide)-20.*Flex-14.*(1.-Open);
+            A.Hands[0]->SetRelativeRotation(FRotator(9.*Flex,-Fold,Lag));
+            A.Hands[1]->SetRelativeRotation(FRotator(9.*Flex,Fold,-Lag));
             At += A.Escape*(A.Rate*10.8*(T-.33*(1.-FMath::Exp(-T/.33))));
             At.Z += 3.7*T + .009*Open*(1.-Glide)*(1.-Flap);
             Pitch = -15.+27.*FMath::Exp(-T*2.)+.89*Flap*(1.-Glide);
+            A.Head->SetRelativeRotation(FRotator(-.63*Pitch*Turn-17.*FMath::Pow(FMath::Max(0.,Idle),6.),
+                26.*Idle+3.*Turn*FMath::Sin(T*3.1+A.Phase),3.*Idle));
         }
         else
         {
-            Yaw += 17.*Idle;
-            Pitch = -24.*FMath::Pow(FMath::Max(0.,Idle),6.);
+            // Scan with the head, keeping the planted toes nearly still.
+            const double Peck = FMath::Pow(FMath::Max(0.,Idle),6.);
+            A.Head->SetRelativeRotation(FRotator(-17.*Peck,26.*Idle,3.*Idle));
         }
     }
     A.Body->SetWorldLocationAndRotation(At*100.,FRotator(Pitch,Yaw,0.));

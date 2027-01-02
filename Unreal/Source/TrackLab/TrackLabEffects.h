@@ -30,8 +30,23 @@ public:
         int32 Seed;
         uint8 Strength;
     };
+    static constexpr int32 MaxRunoff = 12;
+    struct FReviewDrops
+    {
+        struct FDrop
+        {
+            FVector3f P, Relative;
+            float Radius;
+            uint16 Id;
+            uint8 Alpha;
+        };
+        FDrop Values[MaxRunoff];
+        uint8 Count = 0;
+    };
+    void CaptureDrops(FReviewDrops& Dest) const;
     void DrawReviewWeather(const FTransform& Lens, FVector Motion, FVector Breeze, double GroundM,
-                           double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray);
+                           double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray,
+                           const FReviewDrops& From, const FReviewDrops& To, float Blend);
 
 private:
     void DrawMist(const FVector& Right, const FVector& Up);
@@ -61,8 +76,12 @@ private:
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Mesh;
     FBatch Rain, Mist, Sparks, Chips;
     // Panel drops share the rain material, not the camera-relative rain simulation.
-    static constexpr int32 SkyDrops = 260, MaxRunoff = 12;
-    TArray<FParticle,TInlineAllocator<MaxRunoff>> Runoff;
+    static constexpr int32 SkyDrops = 260;
+    struct FDrain : FParticle { uint16 Id; };
+    TArray<FDrain,TInlineAllocator<MaxRunoff>> Runoff;
+    uint16 DropSequence = 0;
+    FVector DropTravel = FVector::ZeroVector;
+    void DrawDrop(int32 I, FVector Sight, FVector P, FVector Relative, double Radius, uint8 Alpha);
     double DropCredit = 0.;
     FRandomStream DripRandom;
     void Shed(const TrackLab::FRaceDynamics& Car, const FTransform& Lens, const FQuat& BodyRotation,

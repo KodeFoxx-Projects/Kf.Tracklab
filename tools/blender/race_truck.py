@@ -135,14 +135,17 @@ def glass(scene,m,front,top,back,belt,height,model):
         p.box((front-.532,0,belt+.038),(.475,1.88,.159),m.black,.063)
     else:
         p.box((front-.437,0,belt-.038),(.636,1.98,.159),m.black,.063)
-    p.box((back+.349,-.479,belt+.199),(.21,.536,.703),m.ink,.081)
-    for j in (-1,1):
-        p.box((back+.48,-.479+j*.204,belt+.398),(.218,.091,.18),m.ink,.038)
-        p.box((back+.46,-.479+j*.091,belt+.159),(.034,.079,.394),m.accent,.014)
-    p.rod((front-.392,-.479,belt),(front-.82,-.479,belt+.118),.044,m.black)
-    p.hose([(front-.82-.083*sin(t*tau),-.479+.198*cos(t*tau),
-             belt+.118+.182*sin(t*tau)) for t in steps(28)],.018,m.ink)
-    p.rod((front-.82,-.677,belt+.118),(front-.82,-.281,belt+.118),.018,m.black)
+    if scene.get('race_seated',False):
+        run_path(str(_here/'race_driver.py'))['truck_seat'](p,m,'Boreal' if model=='BOREAL HX' else 'Kessel')
+    else:
+        p.box((back+.349,-.479,belt+.199),(.21,.536,.703),m.ink,.081)
+        for j in (-1,1):
+            p.box((back+.48,-.479+j*.204,belt+.398),(.218,.091,.18),m.ink,.038)
+            p.box((back+.46,-.479+j*.091,belt+.159),(.034,.079,.394),m.accent,.014)
+        p.rod((front-.392,-.479,belt),(front-.82,-.479,belt+.118),.044,m.black)
+        p.hose([(front-.82-.083*sin(t*tau),-.479+.198*cos(t*tau),
+                 belt+.118+.182*sin(t*tau)) for t in steps(28)],.018,m.ink)
+        p.rod((front-.82,-.677,belt+.118),(front-.82,-.281,belt+.118),.018,m.black)
     p.link(scene)
 
 

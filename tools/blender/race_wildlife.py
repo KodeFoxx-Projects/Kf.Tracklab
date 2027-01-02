@@ -2,7 +2,13 @@
 
 Run race_export.py -- Wildlife in background Blender. Measurements below are
 centimetres, relative to ground level between the feet. The wing sets are
-alternatives. Show JackdawFolded on the perch and JackdawL/R in flight.
+alternatives. Show JackdawFolded on the perch and JackdawL/R plus JackdawHandL/R in flight.
+The wrist overlaps the inner wing under a fan of coverts. The head has
+a concealed ball at the neck for independent gaze in TrackLabWildlife.
+
+Reference only, no photographs or research data embedded.
+https://www.kentwildlifetrust.org.uk/wildlife-explorer/birds/crows-and-shrikes/jackdaw
+https://pmc.ncbi.nlm.nih.gov/articles/PMC5454299/
 
 The Wildlife Trusts' British adult reference dimensions are 33–34 cm from
 bill to tail and 70 cm wingspan for the jackdaw. The Eurasian beaver measures
@@ -109,10 +115,16 @@ class Part:
         return obj
 
 
-def vane(part,colour,curve,normal,width,tip=.12,camber=.08,shaft=False):
+def vane(part,colour,curve,normal,width,tip=.12,camber=.08,shaft=False, outer=False):
     """Asymmetric flight vane. The broad web overlaps the next remex."""
     edge, spine = [], []
-    for t,r in ((0,.19),(.22,.67),(.49,1.),(.74,.97),(.91,.67),(.98,.37),(1.,tip)):
+    # The five longest primaries have emarginated tips. Keep the wide
+    # inner webs overlapping, then narrow them before the slotted end.
+    shape = ((0,.19),(.22,.67),(.49,1.),(.74,.97),(.91,.67),(.98,.37),(1.,tip))
+    if outer:
+        shape = ((0,.29),(.23,.82),(.51,1.),(.64,.94),(.71,.71),
+                 (.82,.55),(.93,.48),(.986,.275),(1.,tip))
+    for t,r in shape:
         point = curve(t)
         along = (curve(min(t+.015,1.))-curve(max(t-.015,0.))).normalized()
         cross = along.cross(normal).normalized()
@@ -148,15 +160,15 @@ def vane(part,colour,curve,normal,width,tip=.12,camber=.08,shaft=False):
         for i,p in enumerate(spine[:-1]):
             n = len(part.points)
             cross = (part.points[edge[i]+2]-part.points[edge[i]]).normalized()
-            delta = (.036-i*.005)*cross
+            delta = .036*(1.-i/len(spine))*cross
             part.points.extend([(.01*(p+normal*.011-delta)),(.01*(p+normal*.011+delta))])
             if i:
                 part.faces.append((n-2,n-1,n+1,n))
                 part.coatings.append('Quill')
 
 
-def head_and_breast(body,rng):
-    # A single loft from keel to forehead. Each station gives its height,
+def head_and_breast(torso,head,rng):
+    # Overlapping lofts from keel to forehead. Each station gives its height,
     # posterior / anterior limits and lateral radius, in centimetres.
     profile = [(5.1,-2.,-.3,.63),(5.62,-4.88,2.4,2.69),(6.65,-7.55,5.12,3.7),
                (8.35,-10.51,7.05,4.56),(9.7,-9.41,7.98,4.71),(11.3,-7.02,8.63,4.55),
@@ -164,30 +176,39 @@ def head_and_breast(body,rng):
                (17.18,.72,9.81,3.33),(18.53,1.16,10.05,3.24),(19.65,1.96,9.66,2.95),
                (20.55,3.38,8.6,2.17),(21.03,4.64,7.55,1.09),(21.13,5.65,6.52,.38)]
     data = list(interpolate(profile,8))
-    def skin(v,a):
+    def skin(v,a,undercoat=True):
         q = min(len(data)-1.001,max(0.,8.*v))
         k = int(q)
         z,back,front,w = [b+(c-b)*(q-k) for b,c in zip(data[k],data[k+1])]
-        return Vector((.5*(back+front+(front-back)*cos(a)),w*sin(a),z))
+        # Bring the hidden ends under the mantle. A continuous collar
+        # covers both caps when the bird turns its head on the perch.
+        collar = 7.43+.23*cos(a)-.31*sin(a*2.)**2+.075*cos(7.*a)
+        taper = max(0.,collar+.05-v) if body is head else max(0.,v-collar+.36)
+        scale = max(.22,1.-.32*taper*taper)
+        if not undercoat:
+            scale = 1.
+        x = .5*(back+front+(front-back)*cos(a))
+        return Vector((4.4+(x-4.4)*scale,w*sin(a)*scale,z))
     def colour(p,jitter):
         x,y,z = p
-        if z>18.62+.23*(5.2-x)+jitter or x>6.+.42*(17.8-z)+jitter and z>14.+jitter:
+        if z>18.95+.19*(5.2-x)+jitter or x>5.86+.25*(17.8-z)+jitter and z>14.27+jitter:
             return 'Crown'
         if z>13.7+.17*(x-3.8)+jitter:
             return 'Nape' if z>15.1+jitter else 'Quill'
         return 'Breast'
-    for k in range(43):
-        for i in range(36):
-            a = i*2*pi/36
-            p = skin(k/3.,a)
-            n = len(body.points)
-            body.points.append(p*.01)
-            if k:
-                m = n+1 if i<35 else n-35
-                body.faces.append((n-36,m-36,m,n))
-                body.coatings.append(colour(p,0.))
-    body.faces.extend((tuple(reversed(range(36))),tuple(range(len(body.points)-36,len(body.points)))))
-    body.coatings.extend(('Breast','Crown'))
+    for body,start,end in ((torso,0,26),(head,19,43)):
+        for k in range(start,end):
+            for i in range(36):
+                a = i*2*pi/36
+                p = skin(k/3.,a)
+                n = len(body.points)
+                body.points.append(p*.01)
+                if k>start:
+                    m = n+1 if i<35 else n-35
+                    body.faces.append((n-36,m-36,m,n))
+                    body.coatings.append(colour(p,0.))
+        body.faces.extend((tuple(reversed(range(36))),tuple(range(len(body.points)-36,len(body.points)))))
+        body.coatings.extend(('Breast','Crown'))
     # Short velvet on the face, silver neck hackles and broad overlapping
     # breast contour feathers. Tip exposure falls off toward the crown.
     for j in range(45):
@@ -196,6 +217,7 @@ def head_and_breast(body,rng):
         for i in range(count):
             angle = 2*pi*(i+rng.random())/count
             height = v+rng.uniform(-.13,.13)
+            body = head if height>7.1 else torso
             root = skin(height,angle)
             x,y,z = root
             if (x-8.08)**2+(z-18.52)**2 < .26: continue
@@ -205,8 +227,8 @@ def head_and_breast(body,rng):
             along = rng.uniform(.41,1.04) if not crest else rng.uniform(.26,.64)
             drift = hand*(rng.uniform(.10,.29) if crest else .114+rng.uniform(-.06,.08))*abs(sin(angle))
             half = rng.uniform(.51,1.09)*pi/count
-            tone = colour(root,rng.uniform(-.38,.38))
-            if tone=='Nape' and rng.random()<.21: tone='Quill'
+            tone = colour(root,rng.uniform(-.29,.29))
+            if tone=='Nape' and rng.random()<.12: tone='Quill'
             if tone=='Quill' and rng.random()<.33: tone='Breast'
             if tone=='Breast' and rng.random()<.26: tone='Slate'
             if tone=='Crown' and rng.random()<.14: tone='Slate'
@@ -216,11 +238,17 @@ def head_and_breast(body,rng):
                 for m in (-1,0,1):
                     theta = b+half*spread*m
                     u = h-(rng.uniform(.025,.081) if step==2 and m==0 else 0)
-                    here = skin(u,theta)
+                    hackle = body is head and u<8.5
+                    here = skin(u,theta,not hackle)
                     da = skin(u,theta+.01)-skin(u,theta-.01)
                     dh = skin(u+.02,theta)-skin(u-.02,theta)
                     lift = (rise+.011*(1-abs(m)))*min(1.,max(.45,along))
-                    body.points.append((here+da.cross(dh).normalized()*lift)*.01)
+                    normal = da.cross(dh).normalized()
+                    if hackle:
+                        # Feather the neckline across the concealed neck joint.
+                        normal = Vector((cos(theta),sin(theta),-.09)).normalized()
+                        lift += max(0.,1.-abs(u-7.17)*.87)*(.045+.16*t)
+                    body.points.append((here+normal*lift)*.01)
                 if step:
                     n = len(body.points)-3
                     body.faces.extend(((n-3,n,n+1,n-2),(n-2,n+1,n+2,n-1)))
@@ -240,7 +268,7 @@ def bill_and_eyes(body,rng):
         side = Vector((.95,-s*.315,.125)).normalized()
         up = Vector((-.115,s*.04,1.)).normalized()
         for k,(r,h,m) in enumerate(((.624,-.10,'Crown'),(.518,.052,'Horn'),(.445,.093,'Crown'),
-                                 (.347,.121,'Crown'),(.288,.149,'Iris'),(.224,.164,'Iris'),
+                                 (.347,.121,'Crown'),(.307,.149,'Iris'),(.231,.164,'Iris'),
                                  (.19,.178,'Jet'),(.022,.18,'Jet'))):
             for i in range(24):
                 t = 2.*pi*i/24
@@ -251,7 +279,7 @@ def bill_and_eyes(body,rng):
                     v = n+1 if i<23 else n-23
                     f = (n-24,v-24,v,n)
                     body.faces.append(f if s<0 else tuple(reversed(f)))
-                    body.coatings.append('Pewter' if m=='Iris' else m)
+                    body.coatings.append('Pewter' if k==4 else m)
         body.oval('Jet',tuple(c+face*.15),(.202,.063,.193),10,5)
         for j in (-1,1):
             lid=[]
@@ -298,47 +326,89 @@ def feet(body,folded,s):
                               (x+.512*f,y,.061,.018)],7,2)
 
 
-def wingtip(wing,rng,s):
+def wingtip(wing,hand,rng,s):
     # Broad secondary curtain and slotted primaries, each with a separate
     # fine rachis, curved leading edge and asymmetric overlapping webs.
     up = Vector((0,0,1))
     for i in range(10):
         t = i/9
         a = Vector((2.1,s*(3.25+13.8*t),13.58+.77*t))
-        b = Vector((-9.59-1.11*sin(t*pi)+rng.uniform(-.2,.2),s*(1.59+17.52*t),12.24+.52*t))
+        b = Vector((-9.94-1.07*sin(t*pi)+rng.uniform(-.29,.29),s*(1.31+17.97*t),12.24+.52*t+.11*sin(1.7*i)))
         bow = Vector((0,s*.42,.97))
         vane(wing,'Crown' if i%3 else 'Slate',lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,1.59,.23,.095,True)
-    outer = [(-10.,20.18),(-9.81,22.7),(-9.18,25.2),(-8.57,27.56),(-7.6,30.23),
-             (-6.2,32.96),(-4.22,34.41),(-1.58,34.64),(.94,33.15),(2.09,29.8)]
-    for i,(x,y) in enumerate(outer):
-        a = Vector((.05+.31*i,s*(14.3+.59*i),14.45+.03*i))
-        b = Vector((x,s*y,12.41-.19*i+.49*sin(.77*i)))
-        bow = Vector((.42+.173*i,s*.08,1.31-.042*i))
-        vane(wing,'Crown' if i%4 else 'Slate',lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,
-             1.52-.031*i,.082 if i>4 else .16,.114,True)
+    # Metacarpal and ulna overlap at the wrist, under the alula.
     wing.sweep('Slate',[(.23,s*1.9,13.,3.59,1.54),(.59,s*7.4,13.4,3.78,1.26),
-               (1.55,s*13.4,14.18,3.4,.84),(2.47,s*17.9,14.47,2.66,.61),
-               (1.24,s*23.69,13.69,1.36,.317),(1.18,s*26.73,12.61,.12,.08)],12,4,(1,0,0))
+               (1.55,s*13.4,14.18,3.4,.84),(.97,s*16.52,14.3,3.27,.85),
+               (.84,s*18.74,14.31,1.92,.59),(.58,s*19.89,14.16,.41,.16)],12,4,(1,0,0))
+    hand.sweep('Slate',[(.44,s*14.75,14.15,.42,.25),(.92,s*16.83,14.25,2.7,.74),
+               (1.57,s*19.34,14.51,2.74,.65),(2.09,s*22.87,14.1,1.91,.54),
+               (2.18,s*26.53,13.6,.24,.14)],12,4,(1,0,0))
+    outer = [(-10.2,20.36,12.41),(-10.49,22.64,12.49),(-10.23,25.24,12.33),
+             (-9.76,27.56,12.67),(-9.21,30.23,12.49),(-8.14,32.72,12.75),
+             (-5.47,34.41,13.02),(-2.39,34.89,13.64),(.69,33.75,14.27),(3.04,30.84,14.94)]
+    for i,(x,y,z) in enumerate(outer):
+        a = Vector((-.91+.36*i,s*(15.52+.46*i),14.32+.027*i))
+        b = Vector((x,s*y,z))
+        bow = Vector((.21+.135*i,s*.08,.72-.074*i))
+        vane(hand,'Crown' if i%4 else 'Slate',lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,
+             1.65-.019*i,.091 if i>4 else .18,.097,True,i>=5)
+    for i in range(3):
+        a = Vector((3.14-.35*i,s*17.64,14.33))
+        b = Vector((4.34-.51*i,s*(23.21+.55*i),14.35+.32*i))
+        vane(hand,'Slate' if i else 'Crown',lambda u:a.lerp(b,u)+Vector((.47,0,.37))*4*u*(1-u),
+             up,.47,.12,.064)
     for row in range(3):
         for i in range(14):
             t = (i+.4*row+rng.uniform(-.17,.17))/14.
-            a = Vector((2.58+1.95*sin(t*pi)-row*.42,s*(3.16+t*18.77),13.87+1.13*sin(t*2.35)))
-            b = Vector((-.93-2.37*row+2.42*t+rng.uniform(-.41,.41),s*(3.17+t*(20.9+row*1.48)),
+            a = Vector((2.58+1.95*sin(t*pi)-row*.42,s*(3.16+t*18.77),13.73+1.13*sin(t*2.35)))
+            b = Vector((-1.30-2.25*row+1.68*t+rng.uniform(-.47,.47),s*(3.17+t*(20.9+row*1.48)),
                         14.94-.49*row+.55*sin(t*pi)-1.47*t*t))
             bow = Vector((.18,s*.11,.28+rng.uniform(-.07,.07)))
-            vane(wing,'Slate' if rng.random()<.72 else 'Breast',
-                 lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,.91+.102*row,.21,.076)
-    reach = max(abs(p.y) for p in wing.points)
-    for point in wing.points:
-        point.y = s*.035+(point.y-s*.035)*(.35-.035)/(reach-.035)
+            # Stagger the breast, median and greater coverts over both
+            # plates. The distal row rotates with the hand on the upstroke.
+            if t>.56:
+                a.x -= .54
+                a.z -= .29
+                b.x -= 2.46*(t-.56)
+            vane(hand if t>.56 else wing,'Slate' if rng.random()<.81 else 'Breast',
+                 lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,.94+.15*row+.096*sin(2.42*i),.145,.052)
+    # The wrist carries its own pointed primary coverts.
+    for i in range(9):
+        t = i/8.
+        a = Vector((2.61-.82*t,s*(17.24+4.49*t),14.45))
+        b = Vector((-4.08+5.51*t,s*(20.13+7.13*t),13.78+.21*t))
+        bow = Vector((.24,s*.16,.82+.12*sin(2.14*i)))
+        vane(hand,'Slate' if i%4 else 'Breast',lambda u:a.lerp(b,u)+bow*4*u*(1-u),up,
+             .81+.06*sin(i),.18,.056)
+    reach = max(abs(p.y) for p in hand.points)
+    for point in hand.points:
+        point.y = s*.1695+(point.y-s*.1695)*(.35-.1695)/(reach-.1695)
 
 
 def jackdaw():
     rng = Random(2604352)
     body = Part('Jackdaw')
     folded = Part('JackdawFolded')
-    head_and_breast(body,rng)
-    bill_and_eyes(body,rng)
+    head = Part('JackdawHead',(4.4,0,15.2))
+    head_and_breast(body,head,rng)
+    bill_and_eyes(head,rng)
+    # Compact corvid bill. Retain the seam between the mandibles.
+    for p in head.points:
+        if p.x>.102:
+            p.x = .102 + (p.x-.102)*.859
+            p.z += .00067*max(0.,(p.x-.115)/.018)
+    # Mantle fills the fold between the two shoulders. It stays attached
+    # to the spine when the arm feathers rise on launch.
+    body.sweep('Slate',[(1.94,0,13.43,2.38,.85),(-.95,0,13.04,3.98,1.35),
+               (-4.74,0,12.58,3.84,1.13),(-7.49,0,11.44,3.17,.82),
+               (-10.24,0,10.11,2.92,.48),(-12.4,0,8.52,1.38,.22)],14,3)
+    for i in range(-5,6):
+        t = i/5.
+        a = Vector((.21,2.55*t,14.17-.37*t*t))
+        b = Vector((-7.81+.74*t*t,3.65*t,12.07-.53*t*t))
+        bow = Vector((.12,.17*t,.71+.09*cos(4.21*i)))
+        vane(body,'Slate' if i%3 else 'Breast',lambda u:a.lerp(b,u)+bow*4*u*(1-u),
+             Vector((0,.24*t,1.)).normalized(),.58,.154,.053)
     # Undertail coverts support the twelve overlapping rectrices. The
     # convex fan exposes their edges in profile as well as from above.
     body.sweep('Crown',[(-6.48,0,9.,2.8,.82),(-11.12,0,8.13,3.51,.64),
@@ -347,7 +417,7 @@ def jackdaw():
     for i in range(12):
         t = (i-5.5)/5.5
         a = Vector((-4.3,t*1.84,10.14))
-        b = Vector((-19.47+1.63*t*t,t*3.89,6.19-.86*t*t))
+        b = Vector((-20.24+1.41*t*t,t*4.05,6.09-.71*t*t))
         bow = Vector((.0,.07*t,.49))
         vane(body,'Slate' if i%3==0 else 'Crown',lambda u:a.lerp(b,u)+bow*4*u*(1-u),
              Vector((0,.36*t,1.)).normalized(),1.14,.36,.15,True)
@@ -367,9 +437,9 @@ def jackdaw():
         for row in range(3):
             for i in range(10):
                 t = (i+rng.uniform(.0,.35))/10
-                a = Vector((3.43-1.71*row,s*(3.23+.72*row-.37*t),11.09+3.19*t-.29*row))
+                a = Vector((3.43-1.71*row,s*(3.09+.69*row-.37*t),11.09+3.19*t-.29*row))
                 b = Vector((-2.54-2.75*row-3.71*t,s*(5.03-.41*row-2.11*(t-.31)**2),
-                            9.18+4.62*t-.52*row+rng.uniform(-.28,.28)))
+                            9.18+4.32*t-1.42*t*t-.64*row+rng.uniform(-.23,.17)))
                 bow=Vector((0,s*(.63+.095*row),.45-.49*t))
                 vane(folded,'Slate' if rng.random()<.73 else 'Breast',lambda u:a.lerp(b,u)+bow*4*u*(1-u),
                      face,.53+rng.uniform(-.084,.075),.14,.073,False)
@@ -378,17 +448,23 @@ def jackdaw():
         for row in range(3):
             for i in range(12):
                 h = (i+rng.uniform(.09,.71))/12
-                x = 4.62-1.92*row-.72*h*h+rng.uniform(-.26,.21)
+                x = 4.52-1.85*row-1.07*h*h+rng.uniform(-.38,.35)
                 y = 4.57-.14*row-2.1*(h-.32)**2
                 a = Vector((x,s*(y-1.42+.54*row),11.13+3.24*h))
-                b = Vector((x-2.82-1.64*h,s*(y+.385),9.81+4.56*h+rng.uniform(-.22,.13)))
+                b = Vector((x-2.86-1.57*h+rng.uniform(-.45,.29),s*(y+.281),9.74+4.55*h-.54*h*h+rng.uniform(-.24,.23)))
                 bow=Vector((.085,s*.63,.12))
                 vane(folded,'Slate' if rng.random()<.78 else 'Breast',
                      lambda u:a.lerp(b,u)+bow*4*u*(1-u),face,rng.uniform(.31,.43),.10,.045)
         wing = Part('Jackdaw'+side,(1,s*3.5,13))
-        wingtip(wing,rng,s)
-        wings.append(wing)
-    return [body,folded,*wings]
+        hand = Part('JackdawHand'+side,(.7,s*16.95,14.2))
+        wingtip(wing,hand,rng,s)
+        wings.extend((wing,hand))
+    # Collapse near-identical finishes on the small moving pieces. This
+    # keeps the split wrists and gaze inexpensive on a multi-bird launch.
+    head.coatings = [{'Slate':'Crown','Iris':'Pewter','Breast':'Quill'}.get(c,c) for c in head.coatings]
+    for wing in wings:
+        wing.coatings = ['Slate' if c in ('Breast','Quill') else c for c in wing.coatings]
+    return [body,head,folded,*wings]
 
 
 def beaver():
@@ -474,10 +550,10 @@ def beaver():
 def build(scene):
     materials = {}
     for key, colour, rough in (
-            ('Breast',(.020,.022,.027),.79), ('Nape',(.078,.088,.096),.78),
-            ('Crown',(.008,.010,.016),.71), ('Slate',(.012,.017,.024),.69),
+            ('Breast',(.020,.022,.027),.79), ('Nape',(.095,.103,.119),.78),
+            ('Crown',(.008,.010,.016),.71), ('Slate',(.011,.015,.022),.63),
             ('Quill',(.036,.041,.046),.73), ('Horn',(.014,.014,.016),.46),
-            ('Jet',(.004,.003,.006),.16), ('Iris',(.63,.795,.87),.26), ('Pewter',(.239,.298,.326),.34),
+            ('Jet',(.004,.003,.006),.16), ('Iris',(.63,.795,.87),.26), ('Pewter',(.321,.386,.402),.34),
             ('Fur',(.079,.033,.016),.63), ('Guard',(.107,.049,.024),.55),
             ('Down',(.055,.023,.011),.71),
             ('Snout',(.022,.012,.009),.33), ('Muzzle',(.187,.092,.047),.64),

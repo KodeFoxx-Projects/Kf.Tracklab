@@ -98,7 +98,7 @@ struct FGenerator
     struct FChannel
     {
         double Low = 0., Mid = 0., Squeal = 0., Band = 0., Cabin = 0.;
-        double Skid = 0., Locked = 0., Water = 0., Grass = 0., Gravel = 0., Kerb = 0.;
+        double Skid = 0., Locked = 0., Water = 0., Wake = 0., Grass = 0., Gravel = 0., Kerb = 0.;
         double Hit = 0., Graze = 0., Stone = 0.;
         double Roof = 0., RoofVelocity = 0., Wipe = 0.;
         double Scrape = 0., Attack = 0., Metal = 0.;

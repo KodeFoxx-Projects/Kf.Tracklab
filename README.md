@@ -6,8 +6,12 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 5
 
+- **Review a wet lap.** Pause in chase view as water falls from the car. Review now keeps individual drips in place as you step through the recording. The overhead camera leaves room around the rear lights of long trucks, even on an ultrawide display.
+- **Listen for surface changes.** Spray builds as you accelerate through standing water and fades on grass. The wiper sound follows the cockpit when the flatbed takes over.
+- **Catch the details.** The front camera keeps paintwork sharper at speed. The GT dashboard has a stitched instrument hood and vents. Watch for jackdaws folding their wings on the verge and opening them in flight.
+
 - **Return to the pits in the rain.** Call a flatbed with **G**, confirm and release the controls. Your car returns on tyres selected for the track water and stays in the service box until you accelerate or reverse. In the Preview 5 download, check your compound manually after recovery and watch for drift on the slope.
-- **See the driver.** Look through the side window of the GT or Fun Cup. Both now have fitted suits, helmets and harnesses. The helmet moves with the steering and acceleration. Reduced motion keeps it centred. Switch to cockpit view and back during review.
+- **See the driver.** Look through the side window of the GT, Fun Cup, Ironvale, Kessel or Boreal. All five have fitted suits, helmets and harnesses. The helmet moves with the steering and acceleration. Reduced motion keeps it centred. Switch to cockpit view and back during review.
 - **Watch the GP crest.** The GT, Fun Cup, Kessel and Boreal have revised front wheel wells. The body follows the four tyre contact heights when one side crosses the verge.
 - **Read the quick check.** The benchmark now gives more precise results. Check its report for the time lost beyond 16.67 ms and the reason it kept or changed the preset.
 

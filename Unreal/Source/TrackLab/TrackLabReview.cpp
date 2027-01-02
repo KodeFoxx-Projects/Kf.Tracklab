@@ -28,6 +28,7 @@ struct ATrackLabDrive::FReviewData
         bool bOrtho, bCut, bRaining, bInside;
         int8 WindX, WindY;
         uint8 Spray[8]{};
+        ATrackLabEffects::FReviewDrops Drops;
 
         void WheelSpray(int32 Wheel, const TrackLab::FRaceDynamics& Run)
         {
@@ -193,7 +194,9 @@ void ATrackLabDrive::RecordReview(double Dt)
     Frame.Runoff = Runoff;
     Frame.RivalRunoff = Rival ? Rival->Runoff : FLinearColor::Transparent;
     Frame.bRaining = bRaining;
-    D.bWet |= bRaining || Wetness>0.f;
+    Frame.Drops.Count = 0; // A dry frame can overwrite a wet ring slot.
+    if (Effects) Effects->CaptureDrops(Frame.Drops);
+    D.bWet |= bRaining || Wetness>0.f || Frame.Drops.Count>0;
     const FVector Wind = Effects ? Effects->WindMps() : FVector::ZeroVector;
     Frame.WindX = int8(FMath::Clamp(Wind.X*16.,-127.,127.));
     Frame.WindY = int8(FMath::Clamp(Wind.Y*16.,-127.,127.));
@@ -397,10 +400,12 @@ void ATrackLabDrive::DrawReview(bool bSeek)
     HideHelmet(Review.Camera==0 && A.bInside);
     const bool bMap = Review.Camera==0 && A.bOrtho;
     Lens->SetProjectionMode(bMap ? ECameraProjectionMode::Orthographic : ECameraProjectionMode::Perspective);
-    Lens->bOverrideAspectRatioAxisConstraint=bMap;
+    // Keep the entire length in view at ultrawide aspect ratios as well.
+    Lens->bOverrideAspectRatioAxisConstraint=bMap || Review.Camera==2;
+    if (Lens->bOverrideAspectRatioAxisConstraint)
+        Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
     if (bMap)
     {
-        Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainYFOV);
         Lens->SetAutoCalculateOrthoPlanes(false);
         Lens->SetUpdateOrthoPlanes(false);
         Lens->SetOrthoNearClipPlane(80.f);
@@ -425,8 +430,9 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         const double Rig=FMath::Max(1.,Car.Spec.HalfLength/2.42);
         const bool bChase=Review.Camera==1;
         const FVector Eye=Origin+Rig*((bChase ? -780. : -160.)*Forward+FVector(0,0,bChase ? 320. : 1700.));
-        // Leave space below the rear wheels for the transport controls.
-        const FVector Target=Origin+Rig*(70.*Forward+FVector(0,0,bChase ? 48. : 85.));
+        // The transport bar occupies the lower 18.5% at 16:10. Look
+        // behind centre overhead so even truck tail lamps stay clear.
+        const FVector Target=Origin+Rig*((bChase ? 70. : -85.)*Forward+FVector(0,0,bChase ? 48. : 85.));
         D.Lens->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
         Lens->SetFieldOfView(bChase ? 66.f : 54.f);
     }
@@ -456,6 +462,6 @@ void ATrackLabDrive::DrawReview(bool bSeek)
         const double WeatherTime = bHold ? FMath::Max(0.,Review.Seconds-Pair.Alpha*Dt) : Review.Seconds;
         D.GatherSpray(Car.Spec.WheelRadius,IsValid(Rival) ? Rival->Car.Spec.WheelRadius : 0.,WeatherTime);
         Weather->DrawReviewWeather(View,Motion,FVector(A.WindX,A.WindY,0.)/16.,A.Origin.Z*.01,
-                                   WeatherTime,A.bRaining ? 1.f : 0.f,Backlight,D.Spray);
+                                   WeatherTime,A.bRaining ? 1.f : 0.f,Backlight,D.Spray,A.Drops,B.Drops,T);
     }
 }

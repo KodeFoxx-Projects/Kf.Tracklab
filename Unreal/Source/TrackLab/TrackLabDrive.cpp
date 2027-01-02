@@ -1346,11 +1346,14 @@ void ATrackLabDrive::SpeedBlur(FPostProcessSettings& Post,float Speed,int32 Mode
     // foreground flows past it. Cap the shutter on driver-mounted views.
     const float Pace=FMath::SmoothStep(4.f,49.f,Speed);
     const bool bMounted=Mode==CockpitMode || Mode==3;
-    const float Peak=bMounted ? .24f : Mode==2 ? .36f : .32f;
+    // The front three-quarter rig sees the body sweep vertically over crests.
+    // Keep fine paint detail while retaining some movement in the wheels.
+    const bool bFront = Mode==1;
+    const float Peak=bFront ? .11f : bMounted ? .24f : Mode==2 ? .36f : .32f;
     const float Base=Era==1 ? .21f : Era==2 ? .17f : Era==3 ? .125f : .055f;
     Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
     Post.MotionBlurAmount=bReduceMotion || Mode==4 ? 0.f : FMath::Lerp(Base,Peak,Pace);
-    Post.MotionBlurMax=bMounted ? .85f : 1.2f;
+    Post.MotionBlurMax=bFront ? .30f : bMounted ? .85f : 1.2f;
 }
 
 void ATrackLabDrive::GradeCamera(FPostProcessSettings& P,int32 Era,int32 Tape) const
@@ -1946,6 +1949,14 @@ void ATrackLabDrive::StepRecovery(double Dt)
         ReturnToPit();
         return;
     }
+    if (Cue==ERecoveryCue::Flatbed)
+    {
+        // The rig takes over after the last driving camera update. End the
+        // cabin filter, show the helmet, and park the blade on the cut.
+        HideLensDrops(true);
+        PositionWiper();
+        PositionCamera();
+    }
     if (Recovery.Parked())
     {
         if (!IsValid(RecoveryRig)) RecoveryRig = GetWorld()->SpawnActor<ATrackLabRecoveryRig>();
@@ -2137,10 +2148,10 @@ void ATrackLabDrive::Tick(float DeltaSeconds)
     else FinishStep(Dt);
     PositionCamera();
     UpdateLensDrops(float(Dt));
-    RecordReview(Dt);
     if (Effects) Effects->Step(Car,Camera->GetActorTransform(),ChassisFrame.GetRotation(),Road.Z,Dt,Wetness,BodyWater,
         bRaining && Camera->GetCameraComponent()->ProjectionMode==ECameraProjectionMode::Perspective,
         Rival ? &Rival->Car : nullptr,Rival ? Rival->Road.Z : 0.);
+    RecordReview(Dt);
     if (bCircuit && !bScriptedBenchmark && !bTelemetry) StepRecovery(Dt);
     Evidence();
     if (bTelemetry && (Elapsed >= EndTime || (FirstHit >= 0. && Elapsed-FirstHit >= 3.3) ||

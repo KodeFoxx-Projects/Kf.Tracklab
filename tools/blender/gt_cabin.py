@@ -183,7 +183,57 @@ def build_gt_cabin():
                 (.662,.536,0,.219,.692),(.694,.57,0,.235,.661),(.705,.598,0,.199,.625)],.33)
     loft(suede,[(.673,.547,0,.219,.687),(.702,.546,0,.251,.681),
                 (.73,.563,0,.233,.644),(.742,.619,0,.132,.53)],.4)
-    pad(suede,.423,-.343,.73,.147,.201,.055)
+    # Recessed smoked binnacle. No static instrument values or warning lights.
+    cy = -.343
+    def panel(u, v, depth=0.):
+        return (.249+.385*v+depth, cy+u, .744+v-.385*depth)
+
+    def bezel(mat, levels):
+        perimeter = [oval(j*tau/32,.31) for j in range(32)]
+        sweep(mat, [[panel(u*w,v*h,d) for u,v in perimeter] for w,h,d in levels])
+
+    bezel(graphite,[(.165,.052,.095),(.168,.057,.007),(.167,.055,.001),(.161,.052,0)])
+    bezel(rubber,[(.148,.044,.002),(.149,.044,-.002),(.145,.042,-.005)])
+    bezel(lens,[(.138,.039,-.004),(.136,.038,-.006)])
+
+    # Rolled edge, stitched return and tapered cowl with its base buried in the dash.
+    profile = [(-.185,-.053),(-.183,.025),(-.179,.053),(-.17,.064),
+               (-.157,.068),(-.121,.069),(0.,.07)]
+    profile += [(-u,v) for u,v in profile[-2::-1]]
+    def arch(x, width, z, scale):
+        return [(x,cy+u*width,z+v*scale) for u,v in profile]
+    sections = [(.231,1.,.741,1.),(.235,1.005,.741,1.045),
+                (.276,1.,.74,1.03),(.394,.94,.732,.92),(.49,.81,.72,.72),(.56,.75,.7,.49)]
+    # Separate outer and inner returns keep the non-convex opening clear.
+    sweep(suede, [arch(x,w,z,s)+list(reversed(arch(x,w-.054,z-.003,s-.105)))
+                  for x,w,z,s in sections])
+    tube(shell,arch(.231,.984,.740,.997),.0042,8)
+    tube(rubber,arch(.259,1.001,.740,1.039),.0014,6)
+    for side in (-1,1):
+        for j in range(19):
+            u = .001+.0081*j
+            z = .81295-.00103*(min(u/.121,1.)+max(0.,(u-.121)/.036))
+            tube(cage,[(.265,cy+side*u,z),(.265,cy+side*(u+.0056),z)],.00079,4)
+        for v in (-.03,.03):
+            u = side*.157
+            tube(metal,[panel(u,v,.001),panel(u,v,-.003)],.0056,12)
+            tube(rubber,[panel(u,v,-.003),panel(u,v,-.0036)],.0028,6)
+
+    # A pair of shallow angled outlets across the shoulder of the instrument panel.
+    for sign in (-1,1):
+        def duct(u, v, offset):
+            return (.310+.802*v-.597*offset,cy+.237*sign+u,.746+.597*v+.802*offset)
+        def ring(mat, radii, closed=False):
+            sweep(mat,[[duct(r*cos(j*tau/24),r*sin(j*tau/24),h) for j in range(24)] for r,h in radii],closed)
+        ring(shell,[(.048,-.089),(.044,.002),(.041,.007),(.035,.007),(.034,-.010)],True)
+        ring(graphite,[(.041,.006),(.040,.009),(.036,.009),(.035,.006)],True)
+        ring(rubber,[(.035,-.014),(.035,.002)])
+        for j in range(-2,3):
+            v = .011*j
+            w = (.034**2-v*v)**.5
+            sweep(graphite, [[duct(u,v+a,b)
+                             for a,b in [(-.003,.001),(.001,.007),(.003,.007),(-.001,.001)]]
+                             for u in (-w,w)])
     for y in (-.574,.228,.538):
         for mat,x,r in ((graphite,.352,.051),(metal,.34,.047),(rubber,.33,.041)):
             tube(mat,[(x,y,.631),(x+.042,y,.631)],r,28)

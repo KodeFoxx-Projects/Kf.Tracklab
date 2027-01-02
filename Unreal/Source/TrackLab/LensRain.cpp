@@ -52,14 +52,14 @@ struct FScreenOpening
     static FScreenOpening ForCar(const FString& Id)
     {
         if (Id==TEXT("GT")) return {-0.36f, 1.09f, -0.125f, 0.345f, 0.28f};
-        if (Id==TEXT("Ironvale")) return {-0.46f, 0.52f, -0.28f, 0.21f, 0.19f};
+        if (Id==TEXT("Ironvale")) return {-0.46f, 0.52f, -0.240f, 0.21f, 0.19f};
         if (Id==TEXT("FunCup")) return {-0.43f, 1.09f, -0.12f, 0.14f, 0.17f};
         if (Id==TEXT("Ridgeback")) return {-1.09f, 1.09f, -0.39f, 0.44f};
         if (Id==TEXT("Clio")) return {-0.62f, 1.09f, -0.30f, 0.47f, 0.88f};
         if (Id==TEXT("M2")) return {-0.95f, 1.09f, -0.30f, 0.80f, 0.70f};
         if (Id==TEXT("Apex")) return {-0.53f, 1.09f, -0.31f, 0.25f, 0.26f};
-        if (Id==TEXT("Kessel")) return {-0.37f, 1.09f, -0.35f, 0.23f, 0.07f};
-        if (Id==TEXT("Boreal")) return {-0.36f, 1.09f, -0.39f, 0.72f, 0.55f};
+        if (Id==TEXT("Kessel")) return {-0.37f, 1.09f, -0.265f, 0.23f, 0.07f};
+        if (Id==TEXT("Boreal")) return {-0.36f, 1.09f, -0.270f, 0.72f, 0.55f};
         if (Id==TEXT("Aster")) return {-1.00f, 1.00f, -0.24f, 0.79f};
         if (Id==TEXT("Volante")) return {-0.60f, 1.09f, -0.29f, 0.18f, 0.72f};
         if (Id==TEXT("Mirage")) return {-1.07f, 1.07f, -0.23f, 0.78f};
@@ -314,7 +314,7 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
     SubmittedDroplets=0;
     const bool bRain=RainOnVehicle();
     if (!bRain && !LensState) return;
-    if (bIsRival || !Camera || !Driver || (!Workshop && (bSelecting || Recovery.Committed())) ||
+    if (bIsRival || !Camera || !Driver || (!Workshop && (bSelecting || Recovery.Parked())) ||
         bWatchWildlife || bGroundCheck || Review.bActive ||
         Driver->GetViewTarget()!=Camera.Get())
     {
@@ -336,7 +336,7 @@ void ATrackLabDrive::UpdateLensDrops(float Seconds)
     State.Film.Step(Seconds,bRain ? 1.f : 0.f,float(Car.SpeedMps),bMounted,bReduceMotion);
     // Service advances live weather. Drain and park the real blade while
     // the external pit camera keeps the cockpit overlay hidden.
-    if (ServiceTime>=0.) { State.Hide(); return; }
+    if (ServiceTime>=0. || Recovery.Committed()) { State.Hide(); return; }
     auto* View=Camera->GetCameraComponent();
     static const auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("sg.EffectsQuality"));
     const int32 Tier=Quality ? Quality->GetInt() : 2;

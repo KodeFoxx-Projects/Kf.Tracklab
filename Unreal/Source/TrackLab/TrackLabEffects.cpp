@@ -371,20 +371,34 @@ void ATrackLabEffects::Shed(const TrackLab::FRaceDynamics& Car, const FTransform
         const FVector Slip = -Forward*(.12+Pace*1.8)+Side*Right*DripRandom.FRandRange(.13f,.34f);
         const FVector Tangent(-Arm.Y,Arm.X,0.);
         const FVector V = Travel+Tangent*Car.YawRate+Slip-FVector::UpVector*.19;
-        Runoff.Add({Origin+Arm,V,FColor(173,209,231,173),DripRandom.FRandRange(.004f,.007f),.65,Floor});
+        Runoff.Add({{Origin+Arm,V,FColor(173,209,231,173),DripRandom.FRandRange(.004f,.007f),.65,Floor},++DropSequence});
     }
+    DropTravel = Travel;
     const FVector Sight = Lens.GetUnitAxis(EAxis::X);
     for (int32 I=0; I<Runoff.Num(); ++I)
     {
         const auto& P = Runoff[I];
-        const FVector Relative = P.V-Travel;
-        const FVector Axis = FVector::VectorPlaneProject(Relative,Sight);
-        const FVector Y = Axis.GetSafeNormal(SMALL_NUMBER,FVector::DownVector)*
-            (P.Size+FMath::Min(.036,Axis.Size()*.004));
-        const FVector X = FVector::CrossProduct(Y,Sight).GetSafeNormal()*P.Size;
-        FColor Tint = P.Tint;
-        Tint.A = uint8(Tint.A*FMath::Min(1.,(P.Lifetime-P.Age)*7.));
-        Rain.Quad(Rain.Particles.Num()+I,P.P,X,Y,Tint);
+        DrawDrop(I,Sight,P.P,P.V-Travel,P.Size,uint8(P.Tint.A*FMath::Min(1.,(P.Lifetime-P.Age)*7.)));
+    }
+}
+
+void ATrackLabEffects::DrawDrop(int32 I, FVector Sight, FVector P, FVector Relative, double Radius, uint8 Alpha)
+{
+    const FVector Axis = FVector::VectorPlaneProject(Relative,Sight);
+    const FVector Y = Axis.GetSafeNormal(SMALL_NUMBER,FVector::DownVector)*
+        (Radius+FMath::Min(.036,Axis.Size()*.004));
+    const FVector X = FVector::CrossProduct(Y,Sight).GetSafeNormal()*Radius;
+    Rain.Quad(Rain.Particles.Num()+I,P,X,Y,FColor(173,209,231,Alpha));
+}
+
+void ATrackLabEffects::CaptureDrops(FReviewDrops& Dest) const
+{
+    Dest.Count = uint8(Runoff.Num());
+    for (int32 I=0; I<Dest.Count; ++I)
+    {
+        const auto& P = Runoff[I];
+        Dest.Values[I] = {FVector3f(P.P),FVector3f(P.V-DropTravel),float(P.Size),P.Id,
+                          uint8(P.Tint.A*FMath::Min(1.,(P.Lifetime-P.Age)*7.))};
     }
 }
 
@@ -468,7 +482,8 @@ void ATrackLabEffects::DrawMist(const FVector& Right, const FVector& Up)
 // Only the review's own actor uses this path. Reconstruct from the cursor
 // instead of stepping simulation, so pausing or seeking gives the same quads.
 void ATrackLabEffects::DrawReviewWeather(const FTransform& Lens, FVector Motion, FVector Breeze, double GroundM,
-                                         double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray)
+                                         double Seconds, float RainAmount, float Backlight, TConstArrayView<FReviewSpray> Spray,
+                                         const FReviewDrops& From, const FReviewDrops& To, float Blend)
 {
     const FVector Eye = Lens.GetLocation()*.01;
     const FVector Right = Lens.GetUnitAxis(EAxis::Y);
@@ -507,5 +522,22 @@ void ATrackLabEffects::DrawReviewWeather(const FTransform& Lens, FVector Motion,
         const uint8 Alpha = uint8(Sample.RandRange(35,91)*(1.f+.25f*Backlight));
         Rain.Quad(I,P,Across*(.0011+Depth*.00051),Streak,FColor(154,194,228,P.Z>GroundM ? Alpha : 0));
     }
-    Rain.Submit(Mesh);
+    // Live particles use swap removal. Match births, never slot numbers.
+    // A cut holds the previous frame. Do not invent drops from a later view.
+    const int32 Drops = Rain.Points.IsEmpty() ? 0 : From.Count;
+    for (int32 I=0; I<Drops; ++I)
+    {
+        auto SampleDrop = From.Values[I];
+        for (int32 J=0; Blend>0.f && J<To.Count; ++J)
+        {
+            const auto& Next = To.Values[J];
+            if (Next.Id!=SampleDrop.Id) continue;
+            SampleDrop.P = FMath::Lerp(SampleDrop.P,Next.P,Blend);
+            SampleDrop.Relative = FMath::Lerp(SampleDrop.Relative,Next.Relative,Blend);
+            SampleDrop.Alpha = uint8(FMath::Lerp(float(SampleDrop.Alpha),float(Next.Alpha),Blend));
+            break;
+        }
+        DrawDrop(I,Forward,FVector(SampleDrop.P),FVector(SampleDrop.Relative),SampleDrop.Radius,SampleDrop.Alpha);
+    }
+    Rain.Submit(Mesh,Drops);
 }

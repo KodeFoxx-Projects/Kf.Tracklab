@@ -15,6 +15,8 @@ def _cab(scene,m):
     _truck['glass'](scene,m,2.733,2.426,.817,1.37,2.355,'KESSEL T8')
     p=Part('Cab hinges, door stays, mirrors and header')
     p.box((1.815,0,1.276),(2.173,2.269,.256),m.paint,.065,axis=2,radius=.148,n=4)
+    if scene.get('race_seated',False):
+        run_path(str(Path(__file__).with_name('race_driver.py')))['seat_well'](p,m,'Kessel')
     p.box((.737,0,1.904),(.074,1.618,.576),m.black,.022,radius=.096,n=4)
     p.box((.699,0,1.905),(.014,1.573,.533),m.glass,.005,radius=.073,n=4)
     p.box((2.49,0,2.326),(.139,2.139,.119),m.accent,.031,axis=2,radius=.052)

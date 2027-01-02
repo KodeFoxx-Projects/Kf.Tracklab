@@ -1,14 +1,90 @@
 """TrackLab race suit, helmet, harness and grips fitted to each cockpit in metres."""
 
 
+# Seat offset from the GT pattern, steering centre X/Z, radius, rake,
+# column base X/Z and helmet piping. All coordinates in metres.
+TRUCK_SEATS = {
+    'Ironvale': ((.390,-.134,1.222), .495,1.894,.197,35, .826,1.696, (.81,.401,.052)),
+    'Kessel': ((1.770,-.136,.967), 1.913,1.603,.193,28, 2.329,1.362, (.20,.425,.791)),
+    'Boreal': ((1.440,-.136,.962), 1.675,1.571,.191,32, 1.984,1.356, (.045,.595,.604)),
+}
+
+
+def seat_well(p, m, model):
+    # The unoccupied cab box sealed over the seat. Replace its planar
+    # upper face with a lined depression, retaining every outside vertex.
+    (dx,dy,dz), *_ = TRUCK_SEATS[model]
+    top = max(v[2] for v in p.points)
+    i, = [i for i,f in enumerate(p.faces) if all(abs(p.points[j][2]-top)<1.e-6 for j in f)]
+    rim = [p.points[j] for j in p.faces.pop(i)]
+    p.indices.pop(i)
+    p.smooth.pop(i)
+    cx,cy = [(min(values)+max(values))*.5 for values in list(zip(*rim))[:2]]
+    rx,ry = [(.5*(max(values)-min(values))) for values in list(zip(*rim))[:2]]
+    def seat(z,t):
+        return [(dx-.125+t*.515*(x-cx)/rx,-.343+dy+t*.335*(y-cy)/ry,z) for x,y,_ in rim]
+    lip = seat(top,1.)
+    p.loft([rim,lip],m.paint,caps=False,smooth=False)
+    base = seat(dz+.171,.944)
+    p.loft([lip,seat(top-.01,.987),base],m.ink,caps=False,smooth=False)
+    p._face(tuple(range(len(p.points)-len(base),len(p.points))),m.ink,False)
+
+
+def truck_seat(p, m, model):
+    """Cab-specific fixed bucket, shoulder slots, anchors and steering column."""
+    from math import cos, sin, tau, radians
+    (dx,dy,dz),x,z,r,tilt,base_x,base_z,_ = TRUCK_SEATS[model]
+    y = -.343+dy
+    c,s = cos(radians(tilt)),sin(radians(tilt))
+    p.box((dx+.244,y,dz+.191),(.225,.345,.034),m.ink,.01)
+    p.box((dx-.124,y,dz+.268),(.516,.433,.117),m.ink,.042,radius=.07)
+    p.box((dx-.114,y,dz+.190),(.441,.356,.072),m.black,.018)
+    p.box((dx-.431,y,dz+.735),(.114,.434,.721),m.ink,.047,radius=.109,n=4)
+    p.box((dx-.376,y,dz+.564),(.088,.373,.317),m.black,.040,radius=.085)
+    p.box((dx-.375,y,dz+.943),(.037,.278,.210),m.black,.016,radius=.060)
+    p.rod((dx-.615,y-.241,dz+.721),(dx-.615,y+.241,dz+.721),.016,m.alloy,12)
+    for sign in (-1,1):
+        # Shell return and two bolted brackets link the back to the pan.
+        p.box((dx-.377,y+sign*.173,dz+.378),(.161,.074,.204),m.ink,.031,radius=.053)
+        p.rod((dx-.411,y+sign*.206,dz+.416),(dx-.308,y+sign*.206,dz+.304),.018,m.black)
+        for x0,z0 in ((-.411,.416),(-.308,.304)):
+            p.rod((dx+x0,y+sign*.22,dz+z0),(dx+x0,y+sign*.23,dz+z0),.011,m.alloy,6)
+        p.box((dx-.125,y+sign*.186,dz+.356),(.448,.062,.14),m.black,.02,radius=.04)
+        p.box((dx-.327,y+sign*.181,dz+.949),(.194,.05,.143),m.ink,.021,radius=.051)
+        p.box((dx-.363,y+sign*.084,dz+.797),(.026,.086,.041),m.black,.008)
+        p.box((dx-.348,y+sign*.084,dz+.797),(.009,.068,.024),m.ink,.004)
+        p.rod((dx-.615,y+sign*.217,dz+.721),(dx-.442,y+sign*.201,dz+.506),.015,m.alloy)
+        p.box((dx-.322,y+sign*.189,dz+.693),(.099,.045,.173),m.ink,.019)
+    # The wheel and individually curled fingertips share this tilted plane.
+    def rim(a):
+        return (x+s*r*cos(a),y+r*sin(a),z+c*r*cos(a))
+    p.rod((base_x,y,base_z),(x,y,z),.035,m.black,16)
+    p.hose([rim(tau*i/64) for i in range(65)],.016,m.ink,12)
+    p.hose([rim(.031*i) for i in range(-2,3)],.017,m.accent,14)
+    p.turn((x,y,z),(c,0,-s),[(-.033,.035),(-.030,.049),(-.016,.055),(.019,.052),(.034,.036)],m.black,24)
+    p.turn((x,y,z),(c,0,-s),[(-.036,.022),(-.032,.024)],m.alloy,20)
+    for j in range(6):
+        a=tau*j/6
+        p.rod((x-.035*c+s*.033*cos(a),y+.033*sin(a),z+.035*s+c*.033*cos(a)),
+              (x-.028*c+s*.033*cos(a),y+.033*sin(a),z+.028*s+c*.033*cos(a)),.004,m.alloy,6)
+    for a in (-1.72,1.72,3.14159):
+        p.rod((x,y,z),rim(a),.013,m.black,10)
+
+
 def build(model):
-    if model not in ('GT', 'FunCup'):
+    if model not in ('GT', 'FunCup', *TRUCK_SEATS):
         raise ValueError(f'No fitted driver for {model}')
     compact = model == 'FunCup'
     import bpy
     import bmesh
     from math import cos, sin, tau, copysign
     from mathutils import Vector
+
+    truck = model in TRUCK_SEATS
+    if truck:
+        from math import radians
+        (dx,dy,dz),wx,wz,wheel_r,tilt,_,_,trim = TRUCK_SEATS[model]
+        c,s = cos(radians(tilt)),sin(radians(tilt))
 
     def finish(label, color, metal, rough):
         existing = bpy.data.materials.get("Cockpit " + label)
@@ -30,7 +106,7 @@ def build(model):
     suede = finish("microsuede", (.023, .027, .036), .02, .87)
     rubber = finish("rubber", (.008, .010, .013), .04, .69)
     belts = finish("slate webbing", (.040, .080, .115), .07, .61)
-    ice = finish("ice blue", (.29, .59, .76), .22, .38)
+    ice = finish("helmet trim", trim, .22,.38) if truck else finish("ice blue", (.29, .59, .76), .22, .38)
     red = finish("safety red", (.65, .025, .009), .24, .33)
     lens = finish("display", (.003, .010, .018), .25, .16)
     parts = {}
@@ -43,6 +119,8 @@ def build(model):
             def seat(x,y,z):
                 return x+.166+.096*max(0.,-.34-x),y+.075,z+.186
             rows = [[seat(*p) for p in row] for row in rows]
+        if truck and group in ("helmet", "suit", "restraint"):
+            rows = [[(x+dx,y+dy,z+dz) for x,y,z in row] for row in rows]
         verts, faces = parts.setdefault((group, material), ([], []))
         start = len(verts)
         n = len(rows[0])
@@ -91,6 +169,8 @@ def build(model):
     # actual head surround before posing the fingers around the tilted rim.
     cy = -.343
     def wheel(u,v,d=0.):
+        if truck:
+            return (wx+s*v+c*d,cy+dy+u+copysign(wheel_r-.149-v*v/(2*wheel_r),u),wz+c*v-s*d)
         if compact:
             # .142 x .131 m ellipse tipped forwards by the steering rake.
             return (.233+.381*v+.925*d,-.268+.953*u,.938+.925*v-.381*d)
@@ -207,7 +287,29 @@ def build(model):
         def w(u,v,d=0.):
             return wheel(sign*u,v,d)
         group = "sleeves"
-        if compact:
+        if truck:
+            # Offsets come from the actual bucket, elbow cup and rim. Keep
+            # glove dimensions at 1:1 across the different wheel diameters.
+            def arm(x,y,z):
+                return Vector((x,cy+dy+sign*y,z))
+            a=arm(dx-.197,.166,dz+.740)
+            b=arm(dx-.206+.22*(wx-dx),.243,dz+.539)
+            g=Vector(w(.177,-.045,-.040))
+            def elbow(t):
+                return a.lerp(b,t)
+            def cuff(t):
+                return b.lerp(g,t)
+            sleeve(belts,[(arm(dx-.233,.133,dz+.751),.047,.048),
+                          (a,.067,.067),(elbow(.23),.069,.070),(elbow(.46),.062,.062),
+                          (elbow(.68),.058,.060),(elbow(.81),.061,.062),
+                          (elbow(.91),.057,.059),(b,.053,.054),(cuff(.12),.054,.054),
+                          (cuff(.25),.049,.051),(cuff(.46),.046,.048),
+                          (cuff(.68),.048,.050),(cuff(.83),.045,.046),(g,.034,.036)])
+            for color,t in ((shell,.36),(ice,.42)):
+                sleeve(color,[(elbow(u),.067,.068) for u in (t,t+.061)])
+            for color,t0,t1,r in ((pearl,.69,.76,.050),(shell,.76,.87,.049),(ice,.87,.90,.045)):
+                sleeve(color,[(cuff(u),r,r) for u in (t0,t1)])
+        elif compact:
             # Raised elbows above the Cup's enclosed sill, bent to reach the
             # short column. Cuff rings follow the change of sleeve section.
             def arm(x,y,z):
@@ -252,6 +354,15 @@ def build(model):
         tube(suede,[w(.156,-.026,-.037),w(.128,-.012,-.033),
                     w(.115,.006,-.022),w(.116,.018,-.015)],.014,12)
         tube(ice,[w(.190,-.028,-.030),w(.196,.001,-.034),w(.186,.029,-.028)],.003,7)
+        if truck:
+            group = "suit"
+            sleeve(belts,[(p(x,y,z),r,r) for x,y,z,r in [
+                (-.184,.077,.376,.064),(-.115,.079,.394,.071),(.010,.09,.401,.071),
+                (.095,.093,.405,.067),(.150,.093,.390,.065),(.182,.095,.349,.054),
+                (.211,.097,.285,.047),(.226,.101,.238,.037)]])
+            loft(suede,[(h,x,cy+sign*.101,a,b) for h,x,a,b in [
+                (.208,.259,.069,.043),(.226,.254,.067,.041),(.265,.235,.047,.038)]],.65,14)
+            continue
         if compact:
             continue  # The enclosed tub conceals legs and pedals.
         group = "suit"
