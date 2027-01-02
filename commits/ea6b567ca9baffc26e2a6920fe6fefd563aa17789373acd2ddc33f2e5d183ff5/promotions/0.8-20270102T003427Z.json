@@ -1,0 +1,11 @@
+{
+  "schema": "tracklab-qa-promotion-v1",
+  "version": "0.8",
+  "sha": "ea6b567ca9baffc26e2a6920fe6fefd563aa17789373acd2ddc33f2e5d183ff5",
+  "fromBranch": "qa/0.8",
+  "toBranch": "qa/main",
+  "promotedAtUtc": "20270102T003427Z",
+  "platform": "windows",
+  "linkedArtifacts": [],
+  "note": "Windows 33 Unreal, 3 import checks, 26 Node cases. Road pad at two sizes, 35 steering shots and two 48 kHz Unreal playback tests. Development fixture removed. Mac and physical devices pending."
+}
