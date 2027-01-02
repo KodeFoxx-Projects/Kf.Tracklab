@@ -48,16 +48,18 @@ struct FBox2
 struct FTools
 {
     FBox2 Boxes[Count]{};
-    int32 Fields[5] = {Point,Radius,Elevation,Banking,LocalWidth};
+    TArray<int32,TInlineAllocator<6>> Fields = {Point,Radius,Elevation,Banking,LocalWidth};
     static constexpr int32 Rail[] = {Select,DrawRoad,PanView,KerbTool,PositionTool,RoadTool,Grid,Pins};
 
     FTools(int32 Tool,float W,float H,float Side)
     {
-        if (Tool==PositionTool) { Fields[1]=East; Fields[2]=South; Fields[3]=Elevation; Fields[4]=Radius; }
-        if (Tool==KerbTool) { Fields[1]=Kerbs; Fields[2]=AutoKerbs; Fields[3]=LocalWidth; Fields[4]=RoadWidth; }
-        if (Tool==RoadTool) { Fields[1]=RoadWidth; Fields[2]=Closure; Fields[3]=TimingLine; Fields[4]=Banking; }
+        if (Tool==PositionTool) Fields = {Point,East,South,Elevation,Radius};
+        if (Tool==KerbTool) Fields = {Point,Kerbs,AutoKerbs,LocalWidth,RoadWidth};
+        if (Tool==RoadTool) Fields = {Point,RoadWidth,LocalWidth,TimingLine,Banking,Closure};
         Boxes[Point] = {Side+18,131,254,42};
-        for (int32 I=1; I<=4; ++I) Boxes[Fields[I]] = {Side+18,206.f+(I-1)*71,254,40};
+        for (int32 I=1; I<Fields.Num(); ++I)
+            Boxes[Fields[I]] = Tool==RoadTool ? FBox2{Side+18,200.f+(I-1)*57,254,32} :
+                                               FBox2{Side+18,206.f+(I-1)*71,254,40};
         Boxes[Insert] = {Side+18,477,123,40};
         Boxes[Remove] = {Side+149,477,123,40};
         Boxes[Revert] = {Side+18,525,123,38};
@@ -548,7 +550,7 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
         case South: P.Y += Step; break;
         case Radius: P.Radius += Step; break;
         case Elevation: P.Elevation += Direction*(bFine ? .1 : .5); break;
-        case Banking: P.Banking += Direction*(bFine ? .1 : .5); break;
+        case Banking: P.Banking = Direction ? P.Banking+Direction*(bFine ? .1 : .5) : 0.; break;
         case Kerbs:
         {
             constexpr int32 Modes = UE_ARRAY_COUNT(KerbNames);
@@ -556,8 +558,11 @@ void FTrackWorkshop::Apply(int32 Action, int32 Direction, bool bFine)
             break;
         }
         case LocalWidth:
-            P.Width = Direction ? (P.Width > 0. ? P.Width : D.Width)+Step*.1 : 0.;
+        {
+            const double Width = P.Width > 0. ? P.Width : D.Width;
+            P.Width = Direction ? FMath::Clamp(std::round((Width+Step*.1)*100.)/100.,1.,100.) : 0.;
             break;
+        }
         default: return;
     }
     Report(Document.SetPoint(Selected,P));
@@ -839,8 +844,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
     else if (!bModal)
     {
-        if (bBack) { Apply(Back,0,false); return; }
-        const bool bLine = Tool==RoadTool && Focus==TimingLine;
+        // B backs out of Road before leaving the workshop, as in the original editor.
+        const bool bRoad = Tool==RoadTool;
+        const bool bRoadBack = bRoad && !bToggle && !Press(EKeys::Escape) && Press(EKeys::Gamepad_FaceButton_Right);
+        if (bBack && !bRoadBack) { Apply(Back,0,false); return; }
+        const bool bLine = bRoad && Focus==TimingLine;
         const auto LineChoice = [&](bool bReset)
         {
             const auto* Apex=Venue->Apex(Selected);
@@ -854,7 +862,8 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
             Report(Document.SetTimingLine(Target,Venue->LengthM()));
             if (Run.Audio) Run.Audio->MenuCue(EMenuCue::Click);
         };
-        if (bClick && DriveBox.Has(MX,MY)) { Focus=Test; Apply(Test,1,false); }
+        if (bRoadBack) Apply(Select,1,false);
+        else if (bClick && DriveBox.Has(MX,MY)) { Focus=Test; Apply(Test,1,false); }
         else if (bClick && bOnMap)
         {
             double Best = 18.*18.;
@@ -995,12 +1004,14 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (bCtrl && Press(EKeys::N)) Apply(NewTrack,0,bFine);
         else if (bLine && (Press(EKeys::SpaceBar) || Press(EKeys::Gamepad_FaceButton_Left))) LineChoice(false);
         else if (bLine && (Press(EKeys::Delete) || Press(EKeys::Gamepad_FaceButton_Top))) LineChoice(true);
-        else if (Tool==RoadTool && Press(EKeys::PageUp)) Apply(Point,-1,false);
-        else if (Tool==RoadTool && Press(EKeys::PageDown)) Apply(Point,1,false);
+        else if (bRoad && (Focus==LocalWidth || Focus==Banking) &&
+                 (Press(EKeys::Delete) || Press(EKeys::Gamepad_FaceButton_Top))) Apply(Focus,0,false);
+        else if (bRoad && Press(EKeys::PageUp)) Apply(Point,-1,false);
+        else if (bRoad && Press(EKeys::PageDown)) Apply(Point,1,false);
         else if (Press(EKeys::Q) || Press(EKeys::Gamepad_LeftShoulder)) Apply(Point,-1,bFine);
         else if (Press(EKeys::E) || Press(EKeys::Gamepad_RightShoulder)) Apply(Point,1,bFine);
-        else if (Press(EKeys::Insert) || Press(EKeys::Gamepad_FaceButton_Top)) Apply(Insert,0,bFine);
-        else if (Press(EKeys::Delete) || Press(EKeys::Gamepad_FaceButton_Left)) Apply(Remove,0,bFine);
+        else if (Press(EKeys::Insert) || (!bRoad && Press(EKeys::Gamepad_FaceButton_Top))) Apply(Insert,0,bFine);
+        else if (Press(EKeys::Delete) || (!bRoad && Press(EKeys::Gamepad_FaceButton_Left))) Apply(Remove,0,bFine);
         else if (Press(EKeys::F5) || Press(EKeys::Gamepad_Special_Right)) Apply(Test,1,false);
         else if (Press(EKeys::Home)) Apply(Fit,1,false);
         else if (Press(EKeys::V)) Apply(bTilt ? PlanView : Tilt,1,false);
@@ -1015,10 +1026,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         else if (bEnter && bDraw && !D.bClosed && Focus == Point) Apply(Closure,1,false);
         else if (Vertical || (Horizontal && Focus>Closure))
         {
-            const int32 Order[] = {Point,Tools.Fields[1],Tools.Fields[2],Tools.Fields[3],Tools.Fields[4],
-                Insert,Remove,Revert,FinishTool,ZoomOut,ZoomIn,Fit,Preview,Undo,Redo,NewTrack,Open,Save,Back,Test,Tilt,PlanView,
-                Pins,Grid,RoadTool,PositionTool,KerbTool,PanView,DrawRoad,Select};
-            constexpr int32 Total = UE_ARRAY_COUNT(Order);
+            TArray<int32,TInlineAllocator<32>> Order;
+            Order.Append(Tools.Fields);
+            Order.Append({Insert,Remove,Revert,FinishTool,ZoomOut,ZoomIn,Fit,Preview,Undo,Redo,NewTrack,Open,Save,Back,
+                          Test,Tilt,PlanView,Pins,Grid,RoadTool,PositionTool,KerbTool,PanView,DrawRoad,Select});
+            const int32 Total = Order.Num();
             int32 Current = 0;
             while (Current<Total-1 && Order[Current]!=Focus) ++Current;
             Focus = Order[(Current+Total+(Vertical ? Vertical : Horizontal))%Total];
@@ -1216,7 +1228,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         const bool bHere = Focus==I, bHot = R.Has(MX,MY);
         if (I!=Point)
         {
-            Shell.Type(Rows[I],(R.X+1)*S,(R.Y-14)*S,16*S,bHere ? T.Highlight : T.Text,178*S,0.f,true);
+            const TCHAR* Label = Tool==RoadTool && I==RoadWidth ? TEXT("Default width") :
+                                 Tool==RoadTool && I==LocalWidth ? TEXT("Width at point") : Rows[I];
+            Shell.Type(Label,(R.X+1)*S,(R.Y-14)*S,16*S,bHere ? T.Highlight : T.Text,178*S,0.f,true);
             if (I==TimingLine)
                 Paint.Label(D.StartDistance.IsSet() ? TEXT("Custom") : TEXT("Auto"),R.X+R.W-2,R.Y-14,15,T.Muted,63,1.f);
             if (I==LocalWidth && D.Points.IsValidIndex(Selected))
@@ -1242,7 +1256,7 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     }
 
     const TCHAR* const Actions[] = {TEXT("Add point"),TEXT("Remove"),TEXT("Revert edits"),TEXT("Undo"),TEXT("Redo"),
-        TEXT("New"),TEXT("Open"),TEXT("Save copy"),bPad ? TEXT("B   Back") : TEXT("Esc   Back"),
+        TEXT("New"),TEXT("Open"),TEXT("Save copy"),!bPad ? TEXT("Esc   Back") : Tool==RoadTool ? TEXT("Exit design") : TEXT("B   Back"),
         TEXT("Move"),TEXT("Draw"),TEXT("Pan"),TEXT("Kerbs"),TEXT("Position"),TEXT("Road"),TEXT("Grid"),TEXT("Pins"),
         TEXT("Design"),TEXT("3D view"),TEXT("Drive"),TEXT("Preview lap"),TEXT("Fit"),TEXT(""),TEXT(""),bPad ? TEXT("Surface") : TEXT("Surface   S")};
     static_assert(UE_ARRAY_COUNT(Actions)==Count-Insert);
@@ -1288,6 +1302,11 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
     const TCHAR* Help = bDragging ? TEXT("Release to move    /    Shift  10 m snap    /    Esc  Cancel") :
         Focus==TimingLine ? (bPad ? TEXT("LB / RB   Choose point     X   Use     Y   Reset") :
             TEXT("Click road   /   Space   Use point   /   Delete   Reset")) :
+        Tool==RoadTool && Focus==RoadWidth ? TEXT("Applies to all points set to Auto.") :
+        Tool==RoadTool && Focus==LocalWidth ? (bPad ? TEXT("LT   0.01 m steps     Y   Use default width") :
+            TEXT("Shift   0.01 m steps     Delete   Use default width")) :
+        Tool==RoadTool && Focus==Banking ? (bPad ? TEXT("Y   Level the selected corner") :
+            TEXT("Delete   Level the selected corner")) :
         !bPins && !bPad ? TEXT("Press I to show corner pins.") :
         Tool==KerbTool && !bPad ? TEXT("Click a road edge to toggle its kerb. Shift resets.") :
         Focus==Kerbs ? TEXT("Kerb side follows the driving direction.") :
@@ -1302,8 +1321,9 @@ void FTrackWorkshop::Draw(AHUD& HUD, APlayerController& Controller, ATrackLabDri
         Focus==Banking ? TEXT("Tilt the road through this turn.") :
         TEXT("Drag    Move corner      Double-click    Add point");
     Paint.Label(Message.IsEmpty() || bDragging ? Help : Message,20,H-19,16,bError ? T.Highlight : T.Text,W-763);
-    Paint.Label(Focus==TimingLine ? (bPad ? TEXT("D-pad    10 m      LT    1 m      RS    Close road tools") :
+    Paint.Label(Focus==TimingLine ? (bPad ? TEXT("D-pad    10 m      LT    1 m      B    Close road tools") :
         TEXT("Arrows    10 m      Shift    1 m      PgUp / PgDn    Point      R    Close road tools")) :
+        bPad && Tool==RoadTool ? TEXT("D-pad    Adjust      LB / RB    Point      B    Close road tools") :
         bPad ? TEXT("D-pad    Adjust      LB / RB    Point      Y / X    Add / remove      Right stick    Pan") :
         TEXT("Right-drag    Pan      Scroll    Zoom      Q / E    Corner      Tab    Tools      V    View"),
         W-166,H-19,15,T.Muted,575,1.f);

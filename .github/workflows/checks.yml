@@ -42,7 +42,7 @@ jobs:
           node tools/version.mjs check
           node tools/release-media.mjs check
           node tools/check-radio.mjs
-          node --test tools/review-run.test.mjs tools/check-opening.test.mjs
+          node --test tools/review-run.test.mjs tools/check-opening.test.mjs tools/preview-download.test.mjs
       - name: Verify archive, privacy and lesson gates
         shell: bash
         run: |

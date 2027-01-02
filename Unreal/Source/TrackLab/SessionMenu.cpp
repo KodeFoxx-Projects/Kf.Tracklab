@@ -481,7 +481,14 @@ void ATrackLabHUD::DrawLapReview(ATrackLabDrive& Run)
     const FString State=FString::Printf(TEXT("%s   /   %s     %.1f  /  %.1f s      %.0f km/h"),
         R.bPlaying ? TEXT("REPLAY") : TEXT("PAUSED"),Names[R.Camera],R.Seconds,R.Duration,R.SpeedMps*3.6);
     Type(State,X+17*S,Y+23*S,19*S,T.Text,490*S,0,true);
-    const FString Detail=R.Dropped ? FString::Printf(TEXT("Silent   /   %d missing frames"),R.Dropped) : TEXT("Silent review");
+    FString Sound=TEXT("No audio");
+    if (Run.Audio)
+    {
+        if (Run.Audio->IsMuted()) Sound=bUsingPad ? TEXT("Muted") : TEXT("M   Unmute");
+        else if (!Run.Audio->VolumePercent()) Sound=bUsingPad ? TEXT("0%") : TEXT("]   Volume up");
+        else Sound=FString::Printf(TEXT("%s %d%%"),bUsingPad ? TEXT("Audio") : TEXT("M   Mute"),Run.Audio->VolumePercent());
+    }
+    const FString Detail=R.Dropped ? FString::Printf(TEXT("%s  /  %d missed"),*Sound,R.Dropped) : Sound;
     Type(Detail,X+735*S,Y+23*S,16*S,T.Muted,219*S,1,false);
     RoundPanel(X+17*S,Y+42*S,718*S,4*S,2*S,T.Muted);
     RoundPanel(X+17*S,Y+42*S,718*S*FMath::Clamp(float(R.Seconds/R.Duration),.006f,1.f),4*S,2*S,T.Highlight);

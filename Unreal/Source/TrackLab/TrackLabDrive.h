@@ -14,6 +14,7 @@
 #include "CarPaint.h"
 #include "TrackLabDrive.generated.h"
 
+namespace TrackLab::MotorAudio { struct FControls; struct FStrikes; }
 class ACameraActor;
 class ATrackLabCircuit;
 class AWorkshopTerrain;
@@ -182,6 +183,9 @@ private:
     void ResetRival();
     void AdvanceSession(double Dt, bool bInService);
     void FinishStep(double Dt);
+    friend class ATrackLabAudio;
+    TrackLab::MotorAudio::FStrikes* CaptureReviewHits();
+    void ReadReviewAudio(TrackLab::MotorAudio::FControls& Mix, TrackLab::MotorAudio::FStrikes& Events) const;
     struct FReviewData;
     TSharedPtr<FReviewData> ReviewData;
     void RecordReview(double Dt);

@@ -108,6 +108,83 @@ def _front(scene,m):
     p.link(scene)
 
 
+def _cooling(p,m):
+    """Rear auxiliary cooler and service connections, raked between the stays."""
+    def face(y,h,d=0):
+        return (-.322+.6*h-.8*d,y,1.176+.8*h+.6*d)
+
+    def casing(y,h,w,t,a,b,r,mat):
+        rings=[]
+        for d,j in ((a,.008),(a+.009,0),(b-.009,0),(b,.008)):
+            rings.append([face(y+u,h+v,d) for u,v in _parts['rounded'](w-j*2,t-j*2,r-j,1)])
+        p.loft(rings,mat,flip=True)
+
+    # Recessed core with pressed fins behind the two axial fan guards.
+    casing(0,0,1.083,.717,-.144,0,.033,m.ink)
+    for j in range(-14,15):
+        p.loft([[face(y,.021*j+h,d) for h,d in ((-.005,.001),(0,.006),(.003,.006))]
+                for y in (-.533,.533)],m.alloy,closed=False,caps=False,smooth=False)
+    for s in (-1,1):
+        casing(.568*s,0,.093,.764,-.157,.034,.029,m.black)
+        casing(0,s*.341,1.087,.053,-.14,.026,.018,m.alloy)
+        p.rod((-.247,.553*s,.825),face(.553*s,.298,-.119),.031,m.black)
+        for h in (-.32,.32):
+            p.rod(face(.571*s,h,.032),face(.571*s,h,.045),.015,m.alloy,6)
+
+        centre=.262*s
+        def radial(r,a,d):
+            return face(centre+r*cos(a),r*sin(a),d)
+        axis=(-.8,0,.6)
+        o=face(centre,0)
+        p.turn(o,axis,[(0,.254),(.069,.254),(.078,.248),(.078,.237),(.073,.232),(.008,.232)],
+               m.black,28,caps=False)
+        for i in range(7):
+            a=tau*i/7+.24*s
+            p.loft([[radial(r,a+lag+t,d) for t,d in ((0,.051),(0,.056),(arc,.026),(arc,.021))]
+                    for r,lag,arc in ((.05,0,.72),(.128,.16,.59),(.224,.39,.39))],m.black)
+        p.turn(o,axis,[(.008,.065),(.074,.065),(.084,.057),(.084,.028),(.095,.023)],m.black,16)
+        p.rod(radial(0,0,.09),radial(0,0,.103),.017,m.alloy,6)
+        for i in range(3):
+            a=tau*i/3+pi*.5
+            p.rod(radial(.043,a,.075),radial(.245,a+.27,.075),.009,m.alloy,6)
+        for r in (.128,.197):
+            p.hose([radial(r,tau*t,.082) for t in steps(24)],.004,m.black,5)
+
+        # Hose takeoffs and quick-release sleeves at the side tanks.
+        y=s*.574
+        p.hose([face(y,.372,-.065),(-.012,y,1.517),(.054,y,1.54),(.145,y,1.515),
+                (.29,y,1.342),(.408,y,1.317),(.769,y,1.317)],.037,m.ink)
+        for x in (.47,.592,.707):
+            p.rod((x,y,1.317),(x+.032,y,1.317),.045,m.alloy,10)
+        p.rod((.51,y,1.317),(.586,y,1.317),.04,m.accent,10)
+
+        # Seat each brace on a reinforced shoe on the rear cab wall.
+        p.box((.758,s*.82,2.1),(.215,.154,.212),m.black,.014,radius=.042)
+        for z in (2.028,2.174):
+            p.rod((.657,s*.772,z),(.631,s*.772,z),.015,m.alloy,6)
+        p.box((-1.141,s*1.082,1.048),(.156,.127,.088),m.black,.009)
+        for y in (.539,1.082):
+            p.rod((-1.178,s*y,1.122),(-1.178,s*y,1.141),.022,m.black,6)
+
+    # Split rear screen seal and retaining clips over the dark bulkhead.
+    p.box((.691,0,1.903),(.026,.034,.545),m.black,.006)
+    for y in (-.596,-.229,.229,.596):
+        p.box((.689,y,1.652),(.029,.049,.063),m.black,.005)
+        p.rod((.675,y,1.653),(.668,y,1.653),.01,m.alloy,6)
+
+    # Short crimped supply and return lines sit behind the matrix. The lower
+    # plug ends point up from the existing crossmember, clear of the saddle.
+    for i in (-1,0,1):
+        y=.264*i+.064
+        mat=m.accent if i==0 else m.black
+        p.hose([(.603,y,1.261),(.519,y,1.257),(.42,y,1.216),(.281,y,1.201),
+                (.205,y,1.223),face(y,.184,-.136)],.016,mat)
+        p.hose([(-1.119,y,.767),(-1.119,y,.907),(-1.09,y,.961),(-1.009,y,.995),
+                (-.911,y,.963),(-.81,y,.943),face(y,-.329,.018)],.019,mat)
+        p.rod((-1.119,y,.789),(-1.119,y,.826),.024,m.alloy,8)
+        p.rod(face(y,-.329,.022),face(y,-.329,.062),.031,m.black,6)
+
+
 def _rear(scene,m):
     p=Part('Rear undersling and turntable')
     _rear_parts['coupling'](p,m,False)
@@ -126,10 +203,7 @@ def _rear(scene,m):
     p.box((-2.913,0,.249),(.24,2.315,.096),m.alloy,.021)
     p.box((-2.972,0,.514),(.039,1.057,.248),m.black,.012)
     p.text('KESSEL T8',m.white,lambda u,v:(-2.998,-.883*u,.518+.126*v))
-    for i in (-1,0,1):
-        p.hose([(.623-1.742*t,.264*i+.064*cos(t*tau*17),
-                 1.261-.511*t+.06*sin(t*tau*17)-.292*sin(t*pi))
-                for t in steps(136)],.012,m.accent if i==0 else m.black,6)
+    _cooling(p,m)
     p.link(scene)
 
 

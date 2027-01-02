@@ -106,9 +106,48 @@ def _nose(scene,m):
     q.link(scene)
 
 
+def _deck(p,m):
+    """Flush service hatch and loaded stay feet on the sloping rear deck."""
+    def panel(x,y,h):
+        return x,y,1.176+.052*(x+2.776)/.335+h
+
+    def pad(x,y,w,t,h,r,mat):
+        p.loft([[panel(x+u,y+v,z) for u,v in _parts['rounded'](w-j,t-j,r-j/2,2)]
+                for z,j in ((-.008,0),(h-.004,0),(h,.007))],mat)
+
+    pad(-2.609,0,.316,1.109,.006,.054,m.ink)
+    pad(-2.609,0,.304,1.096,.011,.05,m.paint)
+    for s in (-1,1):
+        # Paired exit grilles sit on opposite sides of the hatch centre rib.
+        y=s*.251
+        pad(-2.607,y,.242,.4,.016,.027,m.ink)
+        for x in (-2.706,-2.628,-2.55):
+            p.loft([[panel(x+u,y+v,h*w) for u,h in
+                     ((-.009,.017),(-.012,.045),(-.006,.049),(.061,.021),
+                      (.065,.01),(.052,.01),(-.003,.039),(-.003,.017))]
+                    for v,w in ((-.192,.45),(-.175,.99),(.175,.99),(.192,.45))],m.black)
+        # Recessed turn latch, with the lock bar across the centre.
+        y=.495*s
+        pad(-2.63,y,.125,.061,.017,.022,m.black)
+        p.rod(panel(-2.653,y,.016),panel(-2.653,y,.025),.021,m.alloy,10)
+        p.rod(panel(-2.653,y-.012,.025),panel(-2.653,y+.012,.025),.004,m.ink,5)
+
+        # The aluminium stay intersects the deck at x=-2.676, y=±.700.
+        y=.7*s
+        pad(-2.67,y,.193,.181,.027,.049,m.black)
+        p.turn(panel(-2.67,y,.019),(.133,.014*s,.633),
+               [(0,.059),(.016,.052),(.043,.047),(.043,.032)],m.alloy,12,caps=False)
+        for j in (-1,1):
+            p.rod(panel(-2.67,y+.07*j,.023),panel(-2.67,y+.07*j,.036),.013,m.alloy,6)
+
+    # Recessed carrier and bezel retain the existing full-width stop strip.
+    p.box((-2.875,0,.971),(.049,2.035,.082),m.black,.009,radius=.035)
+
+
 def _tail(scene,m):
     p=Part('Tail louvres, wing pylons and diffuser')
     _rear_parts['duct'](p,m)
+    _deck(p,m)
     for s in (-1,1):
         p.rod((-2.251,s*.694,1.123),(-2.585,s*.712,1.743),.063,m.black,14)
         p.rod((-2.694,s*.698,1.104),(-2.561,s*.712,1.737),.033,m.alloy,12)

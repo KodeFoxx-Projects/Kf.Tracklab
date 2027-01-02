@@ -1,4 +1,5 @@
 #include "TrackLabDrive.h"
+#include "TrackLabAudio.h"
 #include "ReviewClock.h"
 #include "TrackLabSkids.h"
 #include "TrackLabEffects.h"
@@ -29,6 +30,8 @@ struct ATrackLabDrive::FReviewData
         int8 WindX, WindY;
         uint8 Spray[8]{};
         ATrackLabEffects::FReviewDrops Drops;
+        TrackLab::MotorAudio::FControls Mix;
+        TrackLab::MotorAudio::FStrikes Hits;
 
         void WheelSpray(int32 Wheel, const TrackLab::FRaceDynamics& Run)
         {
@@ -47,6 +50,8 @@ struct ATrackLabDrive::FReviewData
     };
 
     TrackLab::FReviewClock Clock;
+    TrackLab::MotorAudio::FStrikes NextHits;
+    int32 SoundSlot = 0;
     TArray<FFrame> Frames;
     TArray<FSlot> Slots;
     TArray<FTransform3f> Poses;
@@ -149,7 +154,40 @@ void ATrackLabDrive::ResetReview()
 
 void ATrackLabDrive::CutReview()
 {
-    if (ReviewData) ReviewData->bCut=true;
+    if (ReviewData)
+    {
+        ReviewData->bCut=true;
+        ReviewData->NextHits={};
+    }
+}
+
+// Game thread only. Actual player contacts and separation types survive
+// skipped capture ticks. Loose actors are hidden during review, so their
+// later Chaos bounces and all radio calls stay off the timeline.
+TrackLab::MotorAudio::FStrikes* ATrackLabDrive::CaptureReviewHits()
+{
+    return ReviewData && bCircuit && !Workshop && !bControlsBlocked && !Review.bActive ?
+        &ReviewData->NextHits : nullptr;
+}
+
+void ATrackLabDrive::ReadReviewAudio(TrackLab::MotorAudio::FControls& Mix,
+                                     TrackLab::MotorAudio::FStrikes& Events) const
+{
+    auto& D = *ReviewData;
+    const int32 At = D.Clock.Sample().A;
+    // The slot cursor is anchored at the new pose on entry and every
+    // seek. Advance it even while muted. Never fire a future hit early.
+    while (D.SoundSlot!=At)
+    {
+        D.SoundSlot=(D.SoundSlot+1)%D.Clock.Capacity;
+        Events.MergeContact(D.Frames[D.SoundSlot].Hits);
+    }
+    Mix=D.Frames[At].Mix;
+    if (Review.Camera!=0)
+    {
+        Mix.Cabin=0.;
+        Mix.Wipe[0]=Mix.Wipe[1]=0.;
+    }
 }
 
 void ATrackLabDrive::RecordReview(double Dt)
@@ -178,6 +216,9 @@ void ATrackLabDrive::RecordReview(double Dt)
     const int32 At = D.Clock.Record(Dt,Timing.bFinished || D.bCut);
     if (At<0) return;
     auto& Frame = D.Frames[At];
+    Frame.Mix = ATrackLabAudio::DrivingMix(this,1.);
+    Frame.Hits = D.NextHits;
+    D.NextHits = {};
     const auto* CameraLens = Camera->GetCameraComponent();
     Frame.Lens = FTransform3f(Camera->GetActorTransform());
     Frame.Origin = FVector3f(Car.X*100.,Car.Y*100.,Road.Z*100.);
@@ -267,6 +308,7 @@ bool ATrackLabDrive::BeginReview()
     }
     D.Clock.Seek(0.);
     D.Clock.Toggle();
+    D.SoundSlot = D.Clock.Sample().A;
     D.Last = INDEX_NONE;
     Review.Reason.Reset();
     Review.Camera = 0;
@@ -280,6 +322,7 @@ void ATrackLabDrive::EndReview()
 {
     if (!Review.bActive || !ReviewData) return;
     Review.bActive = Review.bPlaying = false;
+    if (Audio) Audio->SilenceReview();
     auto& D = *ReviewData;
     for (const auto& Slot : D.Slots)
         if (auto* Mesh=Slot.Mesh.Get())
@@ -312,6 +355,8 @@ void ATrackLabDrive::PauseReview()
 {
     if (!Review.bActive || !ReviewData) return;
     ReviewData->Clock.Toggle();
+    if (!ReviewData->Clock.bPlaying && Audio) Audio->SilenceReview();
+    ReviewData->SoundSlot = ReviewData->Clock.Sample().A;
     DrawReview(ReviewData->Clock.Cursor==0.);
 }
 
@@ -319,6 +364,8 @@ void ATrackLabDrive::SeekReview(double Seconds)
 {
     if (!Review.bActive || !ReviewData) return;
     ReviewData->Clock.Seek(Seconds);
+    if (Audio) Audio->SilenceReview();
+    ReviewData->SoundSlot = ReviewData->Clock.Sample().A;
     DrawReview(true);
 }
 

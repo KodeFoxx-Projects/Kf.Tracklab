@@ -221,21 +221,40 @@ def _running_gear(scene, m):
         for x in (-.978,.061):
             q.turn((x,s*.899,.525),(1,0,0),[(-.041,.261),(-.036,.27),
                                              (.036,.27),(.041,.261)],m.black,36,caps=False)
-        q.turn((-.422,s*.965,.742),(0,.38,1),[(0,.061),(.04,.061),(.053,.056)],m.rim,18)
+        # Filler necks follow the outside of the barrel and clear both cab sills.
+        q.turn((-.422,s*1.092,.670),(0,s*.8,.6),
+               [(0,.061),(.04,.061),(.053,.056)],m.rim,18)
         q.turn((1.269,s*.936,1.10),(0,0,1),[(0,.087),(.029,.11),(.658,.11),
                                              (.724,.119),(.735,.105)],m.alloy,32)
         q.turn((1.269,s*.936,1.82),(0,0,1),[(0,.126),(.058,.126),(.074,.112)],m.black,36)
-        q.rod((-.976,s*.901,.762),(-.976,s*.901,1.722),.129,m.black,28)
-        q.rod((-.976,s*.901,1.697),(-.976,s*.901,2.48),.098,m.alloy,36)
-        path = [(-.976-.179*(1-cos(.87*i/12)),s*.901,2.48+.179*sin(.87*i/12))
-                for i in range(13)]
-        q.hose(path,.098,m.alloy,36)
+
+        # The downpipe bends over the tank strap. Seat the muffler on the
+        # swept elbow, with a clamped, slotted heat guard on the outboard arc.
+        y=s*.901
+        elbow=[(-.735,y,.917)]
+        elbow.extend((-.826-.15*sin(a),y,1.067-.15*cos(a)) for a in (pi*j/12 for j in range(7)))
+        q.hose(elbow,.068,m.alloy,14)
+        q.turn((-.976,y,1.067),(0,0,1),
+               [(-.011,.075),(.004,.086),(.033,.127),(.613,.127),(.641,.113),(.655,.098)],m.black,24)
+        for j in range(9):
+            def strip(z,r):
+                return [(-.976+r*cos(a),y+s*r*sin(a),z)
+                        for a in (.42+.355*j-.138,.42+.355*j,.42+.355*j+.138)]
+            q.loft([strip(z,r) for z,r in ((1.141,.124),(1.167,.137),(1.527,.137),(1.552,.124))],
+                   m.alloy,closed=False,caps=False,flip=s<0)
+        q.rod((-.976,y,1.706),(-.976,y,2.48),.098,m.alloy,28)
+        path = [(-.976-.179*(1-cos(.87*i/9)),y,2.48+.179*sin(.87*i/9)) for i in range(10)]
+        q.hose(path,.098,m.alloy,28)
         q.turn(path[-1],(-.7643,0,.6448),[(-.004,.098),(.094,.101),(.111,.105),
-                                          (.111,.089),(.066,.084)],m.rim,36,caps=False)
-        q.rod((-1.066,s*.901,2.639),(-1.083,s*.901,2.653),.089,m.ink,36)
-        for z in (.886,1.586,2.093):
+                                          (.111,.089),(.042,.084)],m.rim,28,caps=False)
+        q.rod((-1.066,y,2.639),(-1.083,y,2.653),.089,m.ink,24)
+        for z,r in ((1.126,.133),(1.571,.133),(2.093,.104)):
             q.rod((-.718,s*.889,z),(-.974,s*.889,z),.029,m.alloy)
-            q.turn((-.976,s*.901,z),(0,0,1),[(-.029,.138),(.029,.138)],m.rim,28,caps=False)
+            q.turn((-.976,y,z),(0,0,1),
+                   [(-.028,r-.009),(-.025,r),(.025,r),(.028,r-.009)],m.rim,24,caps=False)
+            q.box((-.756,s*.869,z),(.078,.132,.102),m.black,.014)
+            for x in (-.783,-.747):
+                q.rod((x,s*.918,z),(x,s*.949,z),.012,m.rim,6)
     q.link(scene)
     arches = Part('Ironvale rear wheel guards')
     rear = Part('Rear guards, lamps and towing eyes')

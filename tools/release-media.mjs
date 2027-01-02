@@ -1,4 +1,5 @@
 import './check-radio.mjs';
+import { previewDownload } from './preview-download.mjs';
 import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +46,9 @@ const reviewing=id.startsWith('0.6-') && readme.includes('**0.6 is in review.**'
     readme.includes('**0.5 is the published release.**');
 // The preview and stable Windows builds may appear in either order.
 const preview=development && id.startsWith('0.7-');
-const downloadId=preview ? '0.6-20261229.014648' : development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
+const release=JSON.parse(readFileSync(resolve(root,'tools/release.json'),'utf8'));
+const winPreview=development && !preview && previewDownload(readme, release.version);
+const downloadId=winPreview ? release.previousPublishedBuildId : preview ? '0.6-20261229.014648' : development || reviewing ? downloads.find(file=>file.endsWith('-Windows.zip'))
     ?.match(/\/TrackLab-(\d+(?:\.\d+){1,3}-\d{8}\.\d{6})-Windows\.zip$/)?.[1] : id;
 if(!downloadId) throw new Error('Missing published Windows build ID');
 if((development || reviewing) && id.startsWith('0.6-') && downloadId!=='0.5-20261226.205758')
@@ -68,6 +71,7 @@ if(!olderFilms) {
     } finally { closeSync(fd); }
 }
 const expected=releaseFiles.map(file=>'v'+series+'/TrackLab-'+file);
+if(winPreview) expected.push(winPreview);
 if(preview) expected.push(
     'v0.7-preview.130AG/TrackLab-0.7-20261229.141855-Windows.zip',
     'v0.7-preview.130AG/Windows.sha256');
@@ -110,4 +114,4 @@ for(const name of media){
         throw new Error('Invalid PNG or non-looping GIF '+name);
 }
 const gifs=media.filter(name=>name.endsWith('.gif')).length;
-console.log('Verified README downloads for '+downloadId+(preview?' and Preview 130AG':'')+', local guide links, '+(media.length-gifs)+' stills and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));
+console.log('Verified README downloads for '+downloadId+(winPreview?' and '+winPreview:preview?' and Preview 130AG':'')+', local guide links, '+(media.length-gifs)+' stills and '+gifs+' looping GIF'+(gifs===1?'.':'s.'));

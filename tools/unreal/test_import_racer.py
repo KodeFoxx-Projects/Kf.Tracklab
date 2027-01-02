@@ -21,11 +21,16 @@ class VehicleImportTest(unittest.TestCase):
             car = root / 'FunCup'
             meshes = car / 'StaticMeshes'
             meshes.mkdir(parents=True)
-            for part in ('Wiper', 'WiperR', 'Driver', 'DriverHead'):
+            parts = ('Wiper', 'WiperR', 'Driver', 'DriverHead', 'Steering', 'UpperL', 'UpperR', 'ForeL', 'ForeR')
+            for part in parts:
                 (meshes / (part + '.uasset')).touch()
             # A stale head asset on disk can't replace its missing pivot.
             (car / 'pivots.csv').write_text('BodyFL\nWiper\nWiperR\nDriver\n')
             with self.assertRaisesRegex(ValueError, 'Missing DriverHead on FunCup'):
+                importer.verify_skins(root)
+            (car / 'pivots.csv').write_text('BodyFL\n' + '\n'.join(parts))
+            (meshes / 'ForeR.uasset').unlink()
+            with self.assertRaisesRegex(ValueError, 'Missing ForeR on FunCup'):
                 importer.verify_skins(root)
 
     def test_late_missing_mesh_restores_entire_batch(self):

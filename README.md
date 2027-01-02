@@ -6,6 +6,10 @@ Start a guided lap at Brands Hatch Indy, take the wheel with **T** or the gamepa
 
 ## Source changes after Preview 5
 
+- **Keep a custom corner width.** Open Road and adjust Width at point. Press Y or Delete on that row to use the default. B closes Road first. In the Preview 5 download, avoid X and Y outside Timing in this panel because they can change the number of corners.
+- **Watch the steering.** In the GT, Fun Cup, Kessel, Boreal and Ironvale, the driver turns the steering wheel with both hands. Try a turn in cockpit view and replay it from the chase camera. The Kessel now has a twin-fan radiator behind the cab. The Boreal has a vented rear deck and the Ironvale has a raised exhaust and tank fittings.
+- **Listen to a lap again.** Review now plays the player car’s engine, tyres, rain and impacts. M toggles mute. The new [driving mix](docs/Unreal-Audio.md) also lets you hear a jammed hub and the change in engine load as you lift off.
+
 - **Review a wet lap.** Pause in chase view as water falls from the car. Review now keeps individual drips in place as you step through the recording. The overhead camera leaves room around the rear lights of long trucks, even on an ultrawide display.
 - **Listen for surface changes.** Spray builds as you accelerate through standing water and fades on grass. The wiper sound follows the cockpit when the flatbed takes over.
 - **Catch the details.** The front camera keeps paintwork sharper at speed. The GT dashboard has a stitched instrument hood and vents. Watch for jackdaws folding their wings on the verge and opening them in flight.

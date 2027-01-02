@@ -110,7 +110,7 @@ wheel_set()
 body = part('gt_body')
 z_at, paint = body['gt_z'], body['gt_paint']
 part('gt_aero', tail=body['gt_tail'])
-part('gt_cabin')
+part('gt_cabin', articulated=bool(globals().get('quadrants')))
 carbon = finish('Autoclave charcoal', (.014,.017,.024), .38, .32, .3)
 grille = finish('Black chrome mesh', (.016,.018,.021), .66, .45)
 duct = finish('Intake shadow', (.002,.003,.004), .02, .87)

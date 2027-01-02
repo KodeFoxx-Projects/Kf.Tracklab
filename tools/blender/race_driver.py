@@ -4,9 +4,9 @@
 # Seat offset from the GT pattern, steering centre X/Z, radius, rake,
 # column base X/Z and helmet piping. All coordinates in metres.
 TRUCK_SEATS = {
-    'Ironvale': ((.390,-.134,1.222), .495,1.894,.197,35, .826,1.696, (.81,.401,.052)),
-    'Kessel': ((1.770,-.136,.967), 1.913,1.603,.193,28, 2.329,1.362, (.20,.425,.791)),
-    'Boreal': ((1.440,-.136,.962), 1.675,1.571,.191,32, 1.984,1.356, (.045,.595,.604)),
+    'Ironvale': ((.390,-.134,1.222), .578,1.910,.192,27, .826,1.696, (.81,.401,.052)),
+    'Kessel': ((1.770,-.136,.967), 1.955,1.652,.193,28, 2.329,1.362, (.20,.425,.791)),
+    'Boreal': ((1.440,-.136,.962), 1.675,1.643,.191,32, 1.984,1.356, (.045,.595,.604)),
 }
 
 
@@ -30,8 +30,14 @@ def seat_well(p, m, model):
     p._face(tuple(range(len(p.points)-len(base),len(p.points))),m.ink,False)
 
 
+def truck_hub(model):
+    (_,dy,_),x,z,*_ = TRUCK_SEATS[model]
+    return x,-.343+dy,z
+
+
 def truck_seat(p, m, model):
     """Cab-specific fixed bucket, shoulder slots, anchors and steering column."""
+    import bpy
     from math import cos, sin, tau, radians
     (dx,dy,dz),x,z,r,tilt,base_x,base_z,_ = TRUCK_SEATS[model]
     y = -.343+dy
@@ -59,6 +65,10 @@ def truck_seat(p, m, model):
     def rim(a):
         return (x+s*r*cos(a),y+r*sin(a),z+c*r*cos(a))
     p.rod((base_x,y,base_z),(x,y,z),.035,m.black,16)
+    scene = bpy.context.scene
+    moving = scene.get('race_moving_hands',False)
+    if moving:
+        p = type(p)('Truck steering rim','Steering')
     p.hose([rim(tau*i/64) for i in range(65)],.016,m.ink,12)
     p.hose([rim(.031*i) for i in range(-2,3)],.017,m.accent,14)
     p.turn((x,y,z),(c,0,-s),[(-.033,.035),(-.030,.049),(-.016,.055),(.019,.052),(.034,.036)],m.black,24)
@@ -69,9 +79,11 @@ def truck_seat(p, m, model):
               (x-.028*c+s*.033*cos(a),y+.033*sin(a),z+.028*s+c*.033*cos(a)),.004,m.alloy,6)
     for a in (-1.72,1.72,3.14159):
         p.rod((x,y,z),rim(a),.013,m.black,10)
+    if moving:
+        p.link(scene)
 
 
-def build(model):
+def build(model,articulated=False):
     if model not in ('GT', 'FunCup', *TRUCK_SEATS):
         raise ValueError(f'No fitted driver for {model}')
     compact = model == 'FunCup'
@@ -173,7 +185,7 @@ def build(model):
             return (wx+s*v+c*d,cy+dy+u+copysign(wheel_r-.149-v*v/(2*wheel_r),u),wz+c*v-s*d)
         if compact:
             # .142 x .131 m ellipse tipped forwards by the steering rake.
-            return (.233+.381*v+.925*d,-.268+.953*u,.938+.925*v-.381*d)
+            return (.294+.381*v+.925*d,-.268+.953*u,.926+.925*v-.381*d)
         return (.115+.219*v+.976*d,cy+u,.699+.976*v-.219*d)
     pearl = finish("porcelain lacquer", (.81,.845,.87), .13, .22)
     group = "helmet"
@@ -282,12 +294,44 @@ def build(model):
             axis = up.cross(tangent).normalized()
             rings.append([Vector(centre)+axis*(r*cos(tau*i/count))+up*(w*sin(tau*i/count)) for i in range(count)])
         sweep(mat,rings)
+        return rings
 
+    joints = {}
     for sign in (-1,1):
         def w(u,v,d=0.):
             return wheel(sign*u,v,d)
         group = "sleeves"
-        if truck:
+        if articulated:
+            # The gloves travel with the rim. Each tailored sleeve is split at
+            # its rounded elbow, with pivot centres measured on the sitting pose.
+            hand = 'L' if sign < 0 else 'R'
+            if truck:
+                a = Vector((dx-.170,cy+dy+sign*.178,dz+.737))
+                b = Vector((dx-.190+.22*(wx-dx),cy+dy+sign*.233,dz+.539))
+            elif compact:
+                a = Vector((-.025,-.268+sign*.183,.931))
+                b = Vector((.102,-.268+sign*.219,.789))
+            else:
+                a = Vector(p(-.165,.177,.737))
+                b = Vector(p(-.062,.224,.563))
+            g = Vector(w(.177,-.045,-.040))
+            group = 'Upper'+hand
+            joints[group] = a
+            def limb(mat, start, end, rows):
+                sleeve(mat,[(start.lerp(end,t),r*(.94 if compact else 1.),r*(.93 if compact else 1.019)) for t,r in rows],12)
+            limb(belts,a,b,[(-.20,.029),(-.13,.052),(.02,.060),(.20,.062),
+                            (.46,.055),(.63,.054),(.79,.055),(.89,.053),
+                            (1.,.049),(1.12,.04),(1.2,.018)])
+            for color,t in ((belts,.36),(ice,.42)):
+                limb(color,a,b,[(t,.060),(t+.06,.059)])
+            group = 'Fore'+hand
+            joints[group] = b
+            limb(belts,b,g,[(-.21,.02),(-.13,.042),(.006,.049),(.14,.051),
+                            (.31,.048),(.47,.044),(.61,.046),(.65,.044),
+                            (.85,.037),(.96,.033),(1.029,.026)])
+            for color,t0,t1,r in ((pearl,.69,.76,.048),(belts,.76,.87,.043),(ice,.87,.9,.041)):
+                limb(color,b,g,[(t0,r),(t1,r)])
+        elif truck:
             # Offsets come from the actual bucket, elbow cup and rim. Keep
             # glove dimensions at 1:1 across the different wheel diameters.
             def arm(x,y,z):
@@ -339,10 +383,28 @@ def build(model):
             for material,low,hi,r in ((pearl,.040,.055,.05),(shell,.055,.08,.048),(ice,.079,.084,.042)):
                 sleeve(material,[(p(x,.19-(x-.04)*.35,.618+(x-.04)*.84),r,r) for x in (low,hi)])
         group = "driving gloves"
-        sleeve(suede,[(w(u,v,d),r,h) for u,v,d,r,h in [
-            (.182,-.056,-.039,.039,.037),(.17,-.034,-.037,.035,.036),
-            (.164,.008,-.033,.033,.040),(.161,.035,-.027,.025,.032),
-            (.154,.045,-.017,.017,.024)]])
+        if articulated:
+            # Rounded suede return under the cuff, raised knuckle seam and two
+            # matching marks that follow the swept fabric over the back of the hand.
+            rings = sleeve(suede,[(w(u,v,d),r,h) for u,v,d,r,h in [
+                (.185,-.068,-.046,.011,.014),(.181,-.060,-.043,.026,.027),
+                (.177,-.049,-.040,.033,.031),(.173,-.033,-.037,.033,.034),
+                (.168,-.012,-.034,.033,.036),(.164,.008,-.033,.033,.036),
+                (.161,.027,-.029,.029,.033),(.157,.038,-.023,.024,.027),
+                (.154,.045,-.017,.017,.024),(.152,.051,-.012,.011,.012),
+                (.150,.053,-.009,.004,.006)]],16)
+            def stitch(row,column):
+                return rings[row][(4+column*sign)%16]
+            for j in (-2,2):
+                tube(shell,[stitch(i,j) for i in range(2,9)],.0019,6)
+            for i,mat in ((4,belts),(5,ice)):
+                tube(mat,[stitch(i,side).lerp(stitch(i+1,side),.31*(2-abs(side)))
+                          for side in range(-2,3)],.0026,7)
+        else:
+            sleeve(suede,[(w(u,v,d),r,h) for u,v,d,r,h in [
+                (.182,-.056,-.039,.039,.037),(.17,-.034,-.037,.035,.036),
+                (.164,.008,-.033,.033,.040),(.161,.035,-.027,.025,.032),
+                (.154,.045,-.017,.017,.024)]])
         for j in range(4):
             v = .036-.021*j
             # Individual fingertips curl forward and around the rim.
@@ -376,6 +438,10 @@ def build(model):
 
     for (name,mat),(vertices,faces) in parts.items():
         part = 'DriverHead' if name == 'helmet' else 'Driver'
+        if articulated and name=='driving gloves':
+            part = 'Steering'
+        elif name in joints:
+            part = name
         name = model+' '+name
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(vertices,[],faces)
@@ -390,4 +456,6 @@ def build(model):
         mesh.update()
         obj = bpy.data.objects.new(name + " " + mat.name,mesh)
         obj['race_driver'] = part
+        if part in joints:
+            obj['race_pivot'] = tuple(joints[part])
         bpy.context.scene.collection.objects.link(obj)

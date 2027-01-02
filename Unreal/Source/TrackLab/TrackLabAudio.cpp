@@ -142,8 +142,9 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         // Slip changes sign when reversing.
         const auto& Peak = W.PeakSlip;
         const bool bPeakLock = Peak.bLocked && Peak.LoadN > 0. && Peak.SpeedMps > 2.;
-        const bool bLocked = W.BrakeN > 0. && Car.SpeedMps > 2. && (bPeakLock ||
-            (std::abs(W.SlipRatio) > .92 && std::abs(W.RimMps) < .08 * Car.SpeedMps));
+        // The rotor can bind without brake input after a suspension failure.
+        const bool bLocked = bPeakLock || ((W.BrakeN > 0. || W.HubDragN > 0.) && Car.SpeedMps > 2. &&
+            std::abs(W.SlipRatio) > .92 && std::abs(W.RimMps) < .08 * Car.SpeedMps);
         if (bLocked)
         {
             // A 120 Hz lock may end before the last substep in this frame.
@@ -153,6 +154,18 @@ FControls FControls::Read(const FRaceDynamics& Car, int32 Count, bool bCabin, do
         }
         else C.Skid[S] = std::max(C.Skid[S], Scrub);
         const double Roll = bLocked ? 0. : Weight * Rolling * Unit(std::abs(W.RimMps) / 5.);
+        // Only a retained, turning hub dissipates rotor power. Use the
+        // stronger corner on each side so one rub never doubles in level.
+        if (!bLocked && W.HubDragN > 0.)
+        {
+            const double Power = W.HubDragN * std::abs(W.RimMps);
+            const double Bind = std::sqrt(Unit(Power / 4800.));
+            if (Bind > C.Hub[S])
+            {
+                C.Hub[S] = Bind;
+                C.HubStep[S] = std::abs(W.RimMps) / (6.283185307179586 * Car.Spec.WheelRadius * Rate);
+            }
+        }
         if (Roll > 0. && W.LockDamage > 0.)
         {
             // Signed spin relative to the worn patch, in the direction of travel.
@@ -214,6 +227,25 @@ void FStrikes::Add(const FRaceImpact& Impact)
     Graze[S] = Unit(Graze[S] + Strength * Glancing);
     // A surviving hinge creases the seam. Only a spawned part can tear free.
     Tear[S] = std::max(Tear[S], .43 * std::sqrt(Unit(Impact.HingeJ / 5.)));
+}
+
+void FStrikes::MergeContact(const FStrikes& Other)
+{
+    // One callback may span multiple captured frames. Preserve simultaneous
+    // contacts on both sides without copying the live radio cue.
+    for (int32 S=0; S<2; ++S)
+    {
+        Hit[S] = std::max(Hit[S],Other.Hit[S]);
+        Tear[S] = std::max(Tear[S],Other.Tear[S]);
+        Graze[S] = std::max(Graze[S],Other.Graze[S]);
+        Attack[S] = std::max(Attack[S],Other.Attack[S]);
+        Metal[S] = std::max(Metal[S],Other.Metal[S]);
+        Knock[S] = std::max(Knock[S],Other.Knock[S]);
+        Clink[S] = std::max(Clink[S],Other.Clink[S]);
+        Flap[S] = std::max(Flap[S],Other.Flap[S]);
+        Sheet[S] = std::max(Sheet[S],Other.Sheet[S]);
+        Shards[S] = std::max(Shards[S],Other.Shards[S]);
+    }
 }
 
 void FStrikes::Separate(EDebris Part, const FRaceImpact& Impact)
@@ -383,11 +415,33 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
         Phase += Cycle * Rpm / (120. * Rate);
         if (Phase >= Cycle) Phase -= Cycle;
         const double Engineer = Radio.Step(Speech);
-        const double Fire = Phase * T.Cylinders + .13 * std::sin(Phase);
-        const double Exhaust = std::sin(Fire) + (.27 + .21 * Load) * std::sin(2. * Fire)
-                             + .17 * std::sin(3. * Fire) + .21 * std::sin(2. * Phase);
-        const double Engine = Exhaust * (.109 + .16 * Load + .074 * T.Rev) * (1. - .68 * Shift)
-                            + .042 * T.Rev * std::sin(22. * Phase);
+        // One pressure pulse per firing event. Let each cylinder breathe
+        // differently and vary the pressure with an independent noise stream.
+        MotorSeed = 1664525u * MotorSeed + 1013904223u;
+        const double Air = MotorSeed / 2147483648. - 1.;
+        Breath += .083 * (Air - Breath);
+        Flutter += .003 * (Air - Flutter);
+        const bool bSix = T.Cylinders == 6;
+        const bool bFour = T.Cylinders == 4;
+        const double Bank = std::sin(.5 * T.Cylinders * Phase);
+        const double Crank = std::sin(2. * Phase);
+        const double Fire = Phase * T.Cylinders + .13 * std::sin(Phase)
+                          + (bFour ? .05 : .33) * Bank + .16 * Crank + 1.8 * Flutter;
+        // The closed throttle softens the note and lets the uneven pulses through.
+        const double Overrun = (1. - Load) * Speed;
+        const double Pressure = 1. + .22 * Bank + .16 * Crank + .65 * Breath
+                              + (1.8 + 5. * Overrun) * Flutter;
+        // A steep leading edge excites the exhaust and intake chambers.
+        // Narrower pulses sharpen under load. Limit bandwidth at high revs.
+        const double Shape = 4. + 5. * Load - 2. * T.Rev;
+        const double Wave = std::sin(Fire);
+        const double Combustion = Pressure * (3.35 + Load) * Wave / (1. + Shape * (1. - std::cos(Fire)));
+        Pipe.Step(Combustion, bFour ? .038 : bSix ? .019 : .029, .58);
+        Intake.Step(Combustion + Breath * (1.1 + Load + 3. * Overrun), bFour ? .138 : bSix ? .076 : .109, .26);
+        const double Exhaust = .69 * Combustion + .44 * Pipe.Velocity + .25 * Intake.Velocity
+                             + .23 * Crank + .17 * Bank + .36 * Flutter;
+        const double Engine = Exhaust * (.109 + .18 * Load + .058 * T.Rev - .044 * Overrun) * (1. - .68 * Shift)
+                            + .015 * T.Rev * std::sin(22. * Phase);
         for (int32 S = 0; S < 2; ++S)
         {
             auto& C = Side[S];
@@ -450,7 +504,25 @@ void FGenerator::Render(const FControls& T, const FStrikes& Events, int16* Out, 
             C.Ring += Pitch * C.RingVelocity;
             const double Floor = C.Grind * (.46 * C.Low + .16 * C.Mid + .08 * (Noise - C.Mid) + .09 * C.Band)
                                + .42 * C.Ring + C.Plough * (.77 * C.Low + .13 * C.Mid + .32 * C.Stone);
-            const double Contact = C.Hit * (4.1 * C.Low + .48 * C.Mid)
+            // Eccentric rotor contact sweeps past the pad once per turn.
+            // Independent of the tyre patch, floor scrape and one-shot debris.
+            double Rub = 0.;
+            if (T.Hub[S] > 0. || C.Hub > 0.)
+            {
+                C.Hub += .0015 * (T.Hub[S] - C.Hub);
+                C.HubPhase += T.HubStep[S];
+                if (C.HubPhase >= 1.) C.HubPhase -= 1.;
+                const double Pass = std::max(0., 1. - 6. * std::abs(C.HubPhase - .5));
+                const double ContactLevel = C.Hub * (.48 + .91 * Pass);
+                Rub = ContactLevel * (.095 * (Noise - C.Mid) + .088 * C.Mid)
+                    + .15 * C.Rotor.Step(ContactLevel * Noise, .193, .098);
+                if (T.Hub[S] <= 0. && C.Hub < .00001)
+                {
+                    C.Hub = C.HubPhase = 0.;
+                    C.Rotor = {};
+                }
+            }
+            const double Contact = Rub + C.Hit * (4.1 * C.Low + .48 * C.Mid)
                                  + Rasp * (.18 * (Noise - C.Mid) + .27 * (C.Mid - C.Low) + .13 * C.Squeal)
                                  + C.Attack * (.38 * Noise + .32 * C.Mid)
                                  + C.Metal * (.21 * C.Band + .31 * (C.Mid - C.Low))
@@ -520,18 +592,30 @@ void UTrackLabMotorWave::SetMenu(TrackLab::EMenuCue Cue,double Level)
 void UTrackLabMotorWave::Announce(TrackLab::ERecoveryCue Cue)
 {
     FScopeLock Lock(&Guard);
-    if (Target.Gain>0. || Cue==TrackLab::ERecoveryCue::Cancel) Pending.Cue = Cue;
+    if (!bReview && (Target.Gain>0. || Cue==TrackLab::ERecoveryCue::Cancel)) Pending.Cue = Cue;
 }
 
-void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input)
+void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input,
+                                const TrackLab::MotorAudio::FStrikes* ReviewHits)
 {
     FScopeLock Lock(&Guard);
-    if (Input.Gain > 0.) Target = Input;
+    if (Input.Gain > 0.)
+    {
+        if (bReview != (ReviewHits!=nullptr))
+        {
+            bReview = ReviewHits!=nullptr;
+            bRestart = true;
+            Pending = {};
+        }
+        Target = Input;
+        if (ReviewHits) Pending.MergeContact(*ReviewHits);
+    }
     else
     {
         // Fade the current engine and contact tails. A default control frame
         // would switch to eight cylinders and first gear during the fade.
         Target.Gain = 0.;
+        if (bReview) bRestart = true;
         Pending = {};
     }
 }
@@ -539,19 +623,19 @@ void UTrackLabMotorWave::Update(const TrackLab::MotorAudio::FControls& Input)
 void UTrackLabMotorWave::Strike(const TrackLab::FRaceImpact& Impact)
 {
     FScopeLock Lock(&Guard);
-    if (Target.Gain > 0.) Pending.Add(Impact);
+    if (!bReview && Target.Gain > 0.) Pending.Add(Impact);
 }
 
 void UTrackLabMotorWave::Separate(TrackLab::MotorAudio::EDebris Part, const TrackLab::FRaceImpact& Impact)
 {
     FScopeLock Lock(&Guard);
-    if (Target.Gain > 0.) Pending.Separate(Part, Impact);
+    if (!bReview && Target.Gain > 0.) Pending.Separate(Part, Impact);
 }
 
 void UTrackLabMotorWave::Bounce(TrackLab::MotorAudio::EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM)
 {
     FScopeLock Lock(&Guard);
-    if (Target.Gain > 0.) Pending.Bounce(Part, bRight, ImpulseNs, MassKg, DistanceM);
+    if (!bReview && Target.Gain > 0.) Pending.Bounce(Part, bRight, ImpulseNs, MassKg, DistanceM);
 }
 
 int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
@@ -560,9 +644,13 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     TrackLab::MotorAudio::FControls Snapshot;
     TrackLab::MotorAudio::FStrikes Events;
     TrackLab::MotorAudio::FMenuEvents Menu;
+    bool bResetMix, bSpeech;
     {
         FScopeLock Lock(&Guard);
         Snapshot = Target;
+        bResetMix = bRestart && Snapshot.Gain>0.;
+        if (bResetMix) bRestart = false;
+        bSpeech = !bReview;
         Events = Pending;
         Pending = {};
         Menu = MenuEvents;
@@ -570,7 +658,10 @@ int32 UTrackLabMotorWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumS
     }
     OutAudio.SetNumUninitialized(NumSamples * int32(sizeof(int16)));
     int16* Samples = reinterpret_cast<int16*>(OutAudio.GetData());
-    Generator.Render(Snapshot, Events, Samples, NumSamples / 2, Speech.Num() ? Speech.GetData() : nullptr);
+    // Only the audio callback owns the generator. Fading a pause never
+    // carries the last collision, gear change or voice through a seek.
+    if (bResetMix) Generator = {};
+    Generator.Render(Snapshot, Events, Samples, NumSamples / 2, bSpeech && Speech.Num() ? Speech.GetData() : nullptr);
     // One slot per clip. A focus tick must not cut off a confirmation or
     // the second impulse of a switch. Retriggering the same clip replaces it.
     for (int32 I=0; I<TrackLab::MenuClipCount; ++I)
@@ -635,7 +726,9 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const ATrackLabDrive* Source = Vehicle.Get();
-    const bool bActive = Source && Source->bReady && !Source->bControlsBlocked && !Source->bPadLost && FApp::HasFocus();
+    const bool bReview = Source && Source->Review.bActive;
+    const bool bActive = Source && Source->bReady && (!Source->bControlsBlocked || bReview) &&
+                         !Source->bPadLost && FApp::HasFocus();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (bActive && PC)
     {
@@ -645,17 +738,40 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
     }
     if (!Wave) return;
     MenuCue(TrackLab::EMenuCue::Silent);
+    if (bReview)
+    {
+        TrackLab::MotorAudio::FControls Snapshot;
+        TrackLab::MotorAudio::FStrikes Events;
+        if (Source->Review.bPlaying) Source->ReadReviewAudio(Snapshot,Events);
+        Snapshot.Gain = bActive && Source->Review.bPlaying && !bMuted ? Volume*.01 : 0.;
+        Wave->Update(Snapshot,&Events);
+        return;
+    }
     if (!bActive || bMuted || Volume == 0)
     {
         Wave->Update({});
         return;
     }
+    auto Mix = DrivingMix(Source, Volume*.01);
+    if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
+    {
+        for (int32 S=0; S<2; ++S)
+        {
+            Mix.Wrench[S] = Crew->ToolActivity().Wrench[S];
+            Mix.Cloth[S] = Crew->ToolActivity().Cloth[S];
+        }
+    }
+    Wave->Update(Mix);
+}
+
+TrackLab::MotorAudio::FControls ATrackLabAudio::DrivingMix(const ATrackLabDrive* Source, double Gain)
+{
     const FString& Id = Source->CarId;
     const bool bSix = Id == TEXT("Vela") || Id == TEXT("Ironvale") || Id == TEXT("M2") ||
                       Id == TEXT("Kessel") || Id == TEXT("Boreal") || Id == TEXT("Montier") || Id == TEXT("Aster");
     const int32 Cylinders = (Id == TEXT("FunCup") || Id == TEXT("Clio")) ? 4 : bSix ? 6 : 8;
     // Keep the hood and open single-seaters on the exterior microphone.
-    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CabinActive(), Volume * .01);
+    auto Mix = TrackLab::MotorAudio::FControls::Read(Source->Car, Cylinders, Source->CabinActive(), Gain);
     // Falling rain follows the weather. Tyre spray follows each contact patch,
     // including the Workshop's water film and wet patches after the rain.
     if (Source->RainOnVehicle()) Mix.Rain = Source->HasScreen(Id) ? 1. : .45;
@@ -668,15 +784,7 @@ void ATrackLabAudio::Tick(float DeltaSeconds)
         Mix.Wipe[0]=Motion*(.80+.40*Sweep);
         Mix.Wipe[1]=Motion*(1.20-.40*Sweep);
     }
-    if (const auto* Crew = Source->ActiveCrew(); IsValid(Crew))
-    {
-        for (int32 S=0; S<2; ++S)
-        {
-            Mix.Wrench[S] = Crew->ToolActivity().Wrench[S];
-            Mix.Cloth[S] = Crew->ToolActivity().Cloth[S];
-        }
-    }
-    Wave->Update(Mix);
+    return Mix;
 }
 
 void ATrackLabAudio::Announce(TrackLab::ERecoveryCue Cue)
@@ -692,6 +800,8 @@ void ATrackLabAudio::Announce(TrackLab::ERecoveryCue Cue)
 
 void ATrackLabAudio::Contact(const TrackLab::FRaceImpact& Hit)
 {
+    if (auto* Run = Vehicle.Get())
+        if (auto* Hits = Run->CaptureReviewHits()) Hits->Add(Hit);
     if (Wave && !bMuted && Volume > 0 && FApp::HasFocus()) Wave->Strike(Hit);
 }
 
@@ -709,7 +819,10 @@ void ATrackLabAudio::WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit
     if (!Wave || !IsValid(Piece)) return;
     if (auto* Body = Cast<UPrimitiveComponent>(Piece->GetRootComponent()))
     {
-        if (!bMuted && Volume > 0 && FApp::HasFocus()) Wave->Separate(DebrisMaterial(*Body), Hit);
+        const auto Part = DebrisMaterial(*Body);
+        if (auto* Run = Vehicle.Get())
+            if (auto* Hits = Run->CaptureReviewHits()) Hits->Separate(Part,Hit);
+        if (!bMuted && Volume > 0 && FApp::HasFocus()) Wave->Separate(Part, Hit);
         Body->SetNotifyRigidBodyCollision(true);
         Body->OnComponentHit.AddDynamic(this, &ATrackLabAudio::OnDebrisHit);
     }
@@ -740,6 +853,12 @@ void ATrackLabAudio::ToggleMute()
     bMuted = !bMuted;
     SaveLevels();
     MenuCue(TrackLab::EMenuCue::Silent);
+}
+
+void ATrackLabAudio::SilenceReview()
+{
+    // A seek followed by play can land entirely between two audio callbacks.
+    if (Wave) Wave->Update({});
 }
 
 void ATrackLabAudio::SaveLevels() const

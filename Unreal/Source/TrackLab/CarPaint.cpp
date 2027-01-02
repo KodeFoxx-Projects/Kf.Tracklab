@@ -180,7 +180,9 @@ void ATrackLabDrive::UseWetSurfaces(bool bWet)
             Mesh->SetMaterial(I,Wet);
         }
     };
-    for (auto& Pair : Visuals) Visit(Pair.Value.Mesh);
+    // The cockpit rim shares the livery accent but is sheltered from rain.
+    for (auto& Pair : Visuals)
+        if (Pair.Key!=TEXT("Steering")) Visit(Pair.Value.Mesh);
     // ReleasePart copies the mounted component's current overrides, so parts
     // lost after the shower started must also participate in restoration.
     for (const auto& Piece : Debris)

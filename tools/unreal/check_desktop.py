@@ -2,6 +2,7 @@
 
 Requires a development TrackLabEditor build, prepared Indy and GT assets,
 UE_ROOT and Pillow. Use --size 1440x900 for the larger desktop check.
+Use --input road for only the simulated gamepad road-editing check.
 Use --profiles for a separate driver naming, settings and paint round trip.
 Use --review to compare wet live and recorded cameras either side of a cut.
 """
@@ -44,6 +45,22 @@ PAD_EDIT = (
     (47, "Gamepad_Special_Right"), (54, "Gamepad_FaceButton_Right", 79), (76, "shot"),
     (82, "Gamepad_Special_Right"), (90, "shot"), (94, "Gamepad_FaceButton_Right"),
     (101, "shot"), (111, "Quit"),
+)
+# In Road, X outside Timing must never delete a point. Preserve a local
+# width while changing the default, snap the line and bank the next point.
+PAD_ROAD = (
+    (4, "Gamepad_Special_Left"), (7, "shot"), (8, "Gamepad_RightThumbstick"),
+    (10, "Gamepad_FaceButton_Left"), (11, "Gamepad_DPad_Down"),
+    (12, "Gamepad_LeftTriggerAxis axis 0.9 4"), (14, "Gamepad_DPad_Right"),
+    (16, "Gamepad_DPad_Up"), (18, "Gamepad_DPad_Right"), (20, "Gamepad_DPad_Down"), (22, "shot"),
+    (23, "Gamepad_RightShoulder"), (24, "Gamepad_DPad_Down"), (26, "Gamepad_FaceButton_Left"),
+    (27, "Gamepad_DPad_Down"), (29, "Gamepad_DPad_Right"), (31, "shot"),
+    (32, "LeftControl", 35), (33, "S"),
+    # Y resets banking, timing and local width. B returns to Design before exiting.
+    (36, "Gamepad_FaceButton_Top"), (37, "Gamepad_DPad_Up"), (39, "Gamepad_FaceButton_Top"),
+    (40, "Gamepad_DPad_Up"), (42, "Gamepad_LeftShoulder"), (43, "Gamepad_FaceButton_Top"),
+    (45, "Gamepad_FaceButton_Right"), (47, "shot"), (48, "LeftControl", 51), (49, "S"),
+    (52, "Gamepad_FaceButton_Right"), (58, "shot"), (62, "Quit"),
 )
 PAD_DRIVE = (
     (8, "Gamepad_FaceButton_Bottom"), (14, "Gamepad_RightTriggerAxis axis 0.8 26"), (36, "shot"),
@@ -223,7 +240,7 @@ def verify(profile, log, sequence, size):
               and rows[2][1:4] == rows[3][1:4], "Expected two live views followed by frozen simulation")
         return verify_review(frames)
     copies = list(profile.rglob("*.tracklab"))
-    gamepad = sequence in (PAD_EDIT, PAD_DRIVE, STEERING)
+    gamepad = sequence in (PAD_EDIT, PAD_ROAD, PAD_DRIVE, STEERING)
     for i, (blocked, speed, x, y, lit, theme, pad, forward) in enumerate(rows):
         check(lit == "1", f"Frame {i} left lit rendering")
         check(pad == ("1" if gamepad else "0"), f"Wrong input prompts at frame {i}")
@@ -244,6 +261,21 @@ def verify(profile, log, sequence, size):
         if not moving:
             check((x, y) == rows[0][2:4], f"Parked position changed at frame {i}")
 
+    if sequence == PAD_ROAD:
+        check(len(copies) == 2, "Expected two saved copies, one after B left Road")
+        edited, reset = sorted((json.loads(p.read_text(encoding="utf-8-sig"))["circuit"] for p in copies),
+                               key=lambda c: "startDistance" not in c)
+        points = edited["points"]
+        check([p["radius"] for p in points] == [65, 55, 60, 55, 45, 55], "A road shortcut changed the corners")
+        check(math.isclose(edited["width"], 12.1) and points[0].pop("width", None) == 12.01 and
+              points[1].pop("banking", None) == .5 and edited.pop("startDistance", 0) > 0,
+              "Expected independent width, bank and timing edits")
+        check(edited == reset, "Reset should remove just the three overrides")
+        design, road, _, returned, menu = (frame.crop((125, 13, 158, 71)) for frame in frames)
+        check(difference(design, returned) < difference(design, road) and difference(returned, menu) > 5.,
+              "B must return to Design, then close the workshop")
+        print("Road editing preserved six corners, point and default widths, reset and two-step Back")
+        return
     if sequence != EDIT:
         check(not copies, "An unsaved session created a circuit")
     if sequence == STEERING:
@@ -374,7 +406,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", choices=("960x600", "1440x900"), default="960x600")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--input", choices=("all", "keyboard", "gamepad", "steering"), default="all")
+    mode.add_argument("--input", choices=("all", "keyboard", "gamepad", "road", "steering"), default="all")
     mode.add_argument("--review", action="store_true", help="compare live and replay exposure across a wet TV cut")
     mode.add_argument("--wet-paint", action="store_true", help="check the first dry to wet GT material swap and back")
     mode.add_argument("--profiles", action="store_true", help="check driver isolation and livery reload across restarts")
@@ -394,6 +426,8 @@ def main():
         sessions.extend((("Themes", THEMES), ("Edit", EDIT)))
     if args.input in ("all", "gamepad"):
         sessions.extend((("PadEdit", PAD_EDIT), ("PadDrive", PAD_DRIVE)))
+    if args.input in ("all", "gamepad", "road"):
+        sessions.append(("PadRoad", PAD_ROAD))
     if args.input in ("all", "steering"):
         sessions.append(("Steering", STEERING))
     if args.review:

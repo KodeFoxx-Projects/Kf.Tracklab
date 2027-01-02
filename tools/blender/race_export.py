@@ -96,6 +96,7 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     scene['race_ue_text'] = True
     scene['race_split_wipers'] = bool(quadrants)
     scene['race_seated'] = bool(quadrants)
+    scene['race_moving_hands'] = bool(quadrants) and model in TRUCKS
     if model in MONSTERS:
         result = script('race_monster')['build'](scene,model)
     else:
@@ -104,7 +105,7 @@ def components(model,crush,quadrants=None,right=False,blade_rows=None):
     if quadrants and not crush and model not in ('Vela','Montier'):
         result['pivots'].update(script('race_wipers')['build'](scene,model,blade_rows))
     if quadrants and not crush and model in ('FunCup',*TRUCKS):
-        script('race_driver')['build'](model)
+        script('race_driver')['build'](model,articulated=True)
     if right:
         quadrants['reverse_jig'](scene)
     if crush and quadrants:
@@ -893,6 +894,14 @@ def main():
             if quadrants and model in ('GT','FunCup',*TRUCKS):
                 for name in ('Driver','DriverHead'):
                     asset.add(name,grouped[name],(0,0,0),deps)
+                if model in TRUCKS:
+                    hub = script('race_driver')['truck_hub'](model)
+                else:
+                    hub = (.115,-.343,.699) if model=='GT' else (.294,-.268,.926)
+                asset.add('Steering',grouped['Steering'],hub,deps)
+                for name in ('UpperL','ForeL','UpperR','ForeR'):
+                    links = grouped[name]
+                    asset.add(name,links,tuple(links[0]['race_pivot']),deps)
             for name in ('Wiper','WiperR'):
                 if name in pivots:
                     asset.add(name,grouped[name],pivots[name],deps)

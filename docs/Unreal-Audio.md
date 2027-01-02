@@ -2,13 +2,23 @@
 
 [TrackLabAudio.cpp](../Unreal/Source/TrackLab/TrackLabAudio.cpp) generates stereo PCM16 at 48 kHz. The game thread snapshots the drivetrain, wheel loads, slip, surface and impacts. The audio thread owns the oscillators, filters and envelopes. The preview includes three recorded engineer calls. It needs no external audio installation.
 
+In source builds after Preview 5, the four-, six- and eight-cylinder engines generate firing pulses at the simulated crank speed. Exhaust and intake filters shape the sound as load falls and the gearbox shifts. These effects use no recordings. Listen for a metallic rub on the side of a damaged wheel that stays attached. Binding can lock the wheel even after you lift off the brake. The hub sound stops on separation.
+
 ## Driver settings and controls
 
 - In **Quick drive** or **Paused**, open **Settings**. Use **Volume** to adjust the level in five-point steps and **Sound** to toggle mute. Use left and right on the keyboard or controller, or click the corresponding half of the row. During driving, **M** toggles mute and `[` and `]` adjust the level.
 - Each [local driver](Unreal-Desktop.md#switch-drivers) starts at 65% with sound on. Mute and volume are saved separately in the driver's `Preferences.ini`. Raising the level leaves mute engaged. If the level is zero, unmuting alone still gives silence. Changing cars or liveries keeps the same preferences.
 - The session menu, venue selector and Workshop share four [interface effects](Unreal-Preview-Credits.md). A short tick follows keyboard or controller focus changes. Selection, Back and confirmation have distinct sounds. The effects follow the game volume, mute and window focus. Repeating an action replaces its own sound. A focus change lets a confirmation finish.
 - The session menu and Workshop editor fade driving audio out. Resume driving or start a Workshop test to hear the current mix. In a circuit session, **T** or the controller's **X** button exchanges control with the guide in place. The engine follows the same player car. The optional rival has no independent engine mix.
-- The [Godot sound guide](Sound-and-interface.md) describes a mix desk, music and team radio. The Unreal preview has one driving mix. **F6** opens diagnostics. There is no driver voice selector, menu soundtrack or recorded audio replay. **Watch a lap** drives the simulation live.
+- The [Godot sound guide](Sound-and-interface.md) describes a mix desk, music and team radio. The Unreal preview has one driving mix. **F6** opens diagnostics. There is no driver voice selector or menu soundtrack. **Watch a lap** drives the simulation live.
+
+### Review audio in source builds after Preview 5
+
+**Review** reconstructs the player car's stereo mix from the last 20 seconds of driving. The 30 Hz timeline stores vehicle and surface controls plus contact events. It stores no microphone or speaker recording. Engine speed, load, gear, rain and tyre contact follow the recorded car. Recorded cockpit views also reproduce the cabin filter and wiper. Chase and overhead switch to the exterior mix. Left and right impacts follow the side of the car.
+
+Pause, seek or leave Review to fade the mix. A seek skips intervening impacts. Play through the same contact again to hear it once more. **M** and **[** / **]** control the same mute and volume as driving. Radio, pit tools, the rival and later bounces of hidden loose parts stay out of Review.
+
+For a listening check, finish a wet drive soon after clipping a rail. Review the contact, pause during the sound, skip back twice and play through it. Compare the cockpit with chase, then leave Review and retry. Listen for stale impacts or repeated engineer calls after a seek or restart.
 
 ### Recovery radio
 

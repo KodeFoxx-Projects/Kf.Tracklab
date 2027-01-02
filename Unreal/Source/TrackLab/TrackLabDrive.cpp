@@ -1,5 +1,6 @@
 #include "TrackLabDrive.h"
 #include "DriverHeadPose.h"
+#include "DriverSteeringPose.h"
 #include "FleetWipers.inl"
 #include "LocalProfile.h"
 #include "TrackLabDamage.h"
@@ -1105,6 +1106,26 @@ void ATrackLabDrive::PositionVehicle()
         Head->Mesh->SetVisibility(true);
         const bool bNeutral = bReduceMotion || (!Workshop && (bSelecting || ServiceTime>=0. || Recovery.Parked()));
         Head->Mesh->SetWorldTransform(TrackLab::DriverHeadPose(Car,ChassisFrame,bNeutral));
+    }
+    if (const auto* Rim = Visuals.Find(TEXT("Steering")))
+    {
+        const TrackLab::FDriverSteeringPose Hands(Car,!Workshop && (bSelecting || ServiceTime>=0. || Recovery.Parked()));
+        auto Attach = [&](const FVisual& Part, const FTransform& Local)
+        {
+            Part.Mesh->SetVisibility(true);
+            Part.Mesh->SetWorldTransform(Local*ChassisFrame);
+        };
+        Attach(*Rim,FTransform(Hands.Twist,Rim->Centre));
+        for (int32 I=0; I<2; ++I)
+        {
+            const auto* Upper = Visuals.Find(I ? TEXT("UpperR") : TEXT("UpperL"));
+            const auto* Fore = Visuals.Find(I ? TEXT("ForeR") : TEXT("ForeL"));
+            if (!Upper || !Fore) continue;
+            FTransform A,B;
+            Hands.Arm(I ? 1. : -1.,Rim->Centre,Upper->Centre,Fore->Centre,A,B);
+            Attach(*Upper,A);
+            Attach(*Fore,B);
+        }
     }
     Pose(TEXT("Glass"),!bScreen);
     Pose(TEXT("WreckGlass"),bScreen,bRight);

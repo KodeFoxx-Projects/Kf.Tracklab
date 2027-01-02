@@ -47,6 +47,7 @@ struct FControls
     double Wrench[2]{}, Cloth[2]{}, Wipe[2]{};
     double Rpm = 0., Rev = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Rain = 0.;
     double Skid[2]{}, Locked[2]{}, Water[2]{}, Grass[2]{}, Gravel[2]{}, Kerb[2]{};
+    double Hub[2]{}, HubStep[2]{};
     double Scrape[2]{}, Grind[2]{}, Sparks[2]{}, Plough[2]{};
     int32 Cylinders = 8, Gear = 1;
     static FControls Read(const FRaceDynamics& Car, int32 Cylinders, bool bCabin, double Gain);
@@ -61,6 +62,7 @@ struct FStrikes
     double Attack[2]{}, Metal[2]{}, Knock[2]{}, Clink[2]{};
     double Flap[2]{}, Sheet[2]{}, Shards[2]{};
     void Add(const FRaceImpact& Impact);
+    void MergeContact(const FStrikes& Other);
     void Separate(EDebris Part, const FRaceImpact& Impact);
     void Bounce(EDebris Part, bool bRight, double ImpulseNs, double MassKg, double DistanceM);
 };
@@ -105,12 +107,16 @@ struct FGenerator
         double Grind = 0., Plough = 0., Ring = 0., RingVelocity = 0.;
         FDebrisSound Pieces;
         FPitTools Tools;
-        FResonance Tread;
+        FResonance Tread, Rotor;
+        double Hub = 0., HubPhase = 0.;
         double Leaves = 0., Mud = 0., Grit = 0.;
     };
     FChannel Side[2];
     uint32 Seed = 830119;
     double Phase = 0., Rpm = 0., Load = 0., Speed = 0., Gain = 0., Cabin = 0., Shift = 0., Rain = 0.;
+    uint32 MotorSeed = 250633u;
+    double Breath = 0., Flutter = 0.;
+    FResonance Pipe, Intake;
     double KerbPhase = 0.;
     int32 Gear = 0;
     FRecoveryVoice Radio;
@@ -126,7 +132,8 @@ class UTrackLabMotorWave : public USoundWaveProcedural
 
 public:
     virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
-    void Update(const TrackLab::MotorAudio::FControls& Input);
+    void Update(const TrackLab::MotorAudio::FControls& Input,
+                const TrackLab::MotorAudio::FStrikes* ReviewHits = nullptr);
     void LoadRadio();
     void LoadMenuCues();
     void SetMenu(TrackLab::EMenuCue Cue, double Level);
@@ -143,6 +150,7 @@ private:
     FCriticalSection Guard;
     TrackLab::MotorAudio::FControls Target;
     TrackLab::MotorAudio::FStrikes Pending;
+    bool bReview = false, bRestart = false;
     TrackLab::MotorAudio::FGenerator Generator;
 };
 
@@ -154,6 +162,7 @@ class ATrackLabAudio : public AActor
 public:
     ATrackLabAudio();
     void Follow(ATrackLabDrive* Source);
+    static TrackLab::MotorAudio::FControls DrivingMix(const ATrackLabDrive* Source, double Gain);
     void Announce(TrackLab::ERecoveryCue Cue);
     void Contact(const TrackLab::FRaceImpact& Hit);
     void WatchDebris(AActor* Piece, const TrackLab::FRaceImpact& Hit);
@@ -163,6 +172,7 @@ public:
     int32 VolumePercent() const { return Volume; }
     void LoadPreferences();
     void AdjustVolume(int32 DeltaPercent);
+    void SilenceReview();
     void ToggleMute();
     void MenuCue(TrackLab::EMenuCue Cue);
 

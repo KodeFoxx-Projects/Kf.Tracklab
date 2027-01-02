@@ -257,10 +257,11 @@ def build_gt_cabin():
         for dz in (-.024,0,.024):
             tube(rubber,[(.513,y,.297+dz),(.52,y,.297+dz)],.005,8)
 
-    group = "GT quick release wheel"
+    group = "GT steering column"
     def wheel(u,v,d=0):
         return (.115+.219*v+.976*d,-.343+u,.699+.976*v-.219*d)
     tube(graphite,[wheel(0,0),wheel(0,0,.325)],.042,24)
+    group = "GT quick release wheel"
     tube(gold,[wheel(0,0,.022),wheel(0,0,.063)],.048,28)
     perimeter = []
     for j in range(88):
@@ -293,6 +294,8 @@ def build_gt_cabin():
         mesh.materials.append(mat)
         mesh.update()
         obj = bpy.data.objects.new(name + " " + mat.name,mesh)
+        if name == 'GT quick release wheel':
+            obj['race_driver'] = 'Steering'
         bpy.context.scene.collection.objects.link(obj)
 
 
@@ -300,4 +303,4 @@ build_gt_cabin()
 
 from pathlib import Path
 from runpy import run_path
-run_path(str(Path(__file__).with_name('race_driver.py')))['build']('GT')
+run_path(str(Path(__file__).with_name('race_driver.py')))['build']('GT',articulated=globals().get('articulated',False))
