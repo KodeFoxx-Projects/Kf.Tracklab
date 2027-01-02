@@ -1,0 +1,30 @@
+{
+  "schema": "tracklab-qa-media-v1",
+  "sha": "ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62",
+  "platform": "windows",
+  "recordedAtUtc": "20270102T012442Z",
+  "caption": "Windows Shipping 1440x900 Epic, extracted Preview 7. Boot, brake, Workshop and seven in-car laps.",
+  "files": [
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-01-Menu.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-02-Drive.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-03-Brake.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-04-Workshop.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Boreal-00.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Boreal-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Boreal-07.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-FunCup-00.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-FunCup-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-FunCup-07.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-GT-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-GT-07.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Ironvale-00.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Ironvale-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Ironvale-07.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Kessel-00.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Kessel-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Montier-03.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Montier-07.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Vela-00.png",
+    "commits/ef2b834b4c5146d891bf32b99695bc9f080c93f7f5ab2b607f7cb2f4cf66bf62/media/windows-20270102T012442Z-Shipping7-Range-Vela-03.png"
+  ]
+}
